@@ -12,3 +12,30 @@ jobs:
       - run: uv sync --locked
       - run: uv run ruff check src tests
       - run: uv run pytest -q
+
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t flattop .
+      - name: Smoke-test the image
+        run: |
+          docker run -d --name flattop -p 8000:8000 -v flattop_data:/data flattop
+          for i in $(seq 1 30); do curl -sf localhost:8000/api/scenarios && break; sleep 1; done
+          curl -sf -o /dev/null localhost:8000/
+          curl -sf -X POST localhost:8000/api/games -H 'content-type: application/json' -d '{}' > /dev/null
+          docker exec flattop test -s /data/flattop.db
+
+  deploy:
+    needs: [test, image]
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: deploy
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+      - run: flyctl deploy --remote-only --ha=false
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
