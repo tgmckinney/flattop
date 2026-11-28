@@ -135,6 +135,7 @@ class Store:
     def __init__(self, path: str | Path) -> None:
         self.path = str(path)
         with self._conn() as c:
+            c.execute("PRAGMA journal_mode=WAL")  # stays set in the file; Litestream backup needs WAL
             c.executescript(SCHEMA)
 
     @contextmanager

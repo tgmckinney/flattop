@@ -25,6 +25,20 @@ jobs:
           curl -sf -o /dev/null localhost:8000/
           curl -sf -X POST localhost:8000/api/games -H 'content-type: application/json' -d '{}' > /dev/null
           docker exec flattop test -s /data/flattop.db
+      - name: Test backup, shutdown sync and restore (Litestream to a local directory)
+        run: |
+          docker run -d --name backup -p 8001:8000 -e LITESTREAM_CONFIG=/etc/litestream-ci.yml \
+            -v backup_data:/data -v backup_replica:/backup flattop
+          for i in $(seq 1 30); do curl -sf localhost:8001/api/scenarios > /dev/null && break; sleep 1; done
+          for g in 1 2; do curl -sf -X POST localhost:8001/api/games -H 'content-type: application/json' -d '{}' > /dev/null; done
+          docker kill -s INT backup
+          test "$(docker wait backup)" = 0 || { docker logs backup; exit 1; }
+          docker logs backup 2>&1 | tail -20
+          n=$(docker run --rm -v backup_replica:/backup flattop sh -c \
+            'litestream restore -config /etc/litestream-ci.yml -o /tmp/r.db "$FLATTOP_DB" > /dev/null &&
+             python -c "import sqlite3; print(sqlite3.connect(\"/tmp/r.db\").execute(\"SELECT count(*) FROM games\").fetchone()[0])"')
+          echo "games in restored copy: $n"
+          test "$n" = 2
 
   deploy:
     needs: [test, image]

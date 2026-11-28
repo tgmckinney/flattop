@@ -1,0 +1,6 @@
+# CI only: replicate to a local directory to test backup, shutdown sync and restore without a bucket.
+dbs:
+  - path: ${FLATTOP_DB}
+    replica:
+      type: file
+      path: /backup

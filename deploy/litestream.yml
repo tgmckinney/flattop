@@ -1,0 +1,14 @@
+# Continuous backup of the game database to the Fly Tigris bucket.
+# Fly sets BUCKET_NAME, AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY as app secrets (flyctl storage create).
+snapshot:
+  interval: 24h
+  retention: 720h  # keep 30 days of restore points
+
+dbs:
+  - path: ${FLATTOP_DB}
+    replica:
+      type: s3
+      bucket: ${BUCKET_NAME}
+      path: flattop
+      endpoint: fly.storage.tigris.dev
+      region: auto
