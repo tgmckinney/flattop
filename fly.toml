@@ -1,0 +1,22 @@
+# Deploys run from GitHub Actions on merge to main (see .github/workflows/ci.yml).
+# flattop.georgewyrd.com is the main address: flattop.fly.dev is blocked on some corporate networks.
+app = "flattop"
+primary_region = "iad"
+
+[build]
+
+# One machine only: the game state is a SQLite file on this volume.
+[mounts]
+  source = "flattop_data"
+  destination = "/data"
+
+[http_service]
+  internal_port = 8000
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"
