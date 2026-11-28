@@ -3,7 +3,7 @@
 app = "flattop"
 primary_region = "iad"
 
-# Litestream passes the stop signal to the server, then sends the last writes to the bucket.
+# Litestream passes the stop signal to the server, then sends the last writes to the R2 bucket.
 kill_signal = "SIGINT"
 kill_timeout = "30s"
 
