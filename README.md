@@ -17,7 +17,7 @@ WW2 Pacific carrier campaign aid. The engine runs in phases, with simultaneous o
 | `scenarios/` | Scenario JSON (Eastern Solomons, approximate) |
 | `store.py` | SQLite sessions: seats, phase submissions, append-only action log |
 | `server.py` | FastAPI app; a seat token is the only credential |
-| `web/` | Plotting-table page (MapLibre, no build step); open `/?seat=<token>` |
+| `web/` | Plotting-table page (MapLibre 5, no build step); open `/?seat=<token>`. Shaded relief and depth bands come from the open AWS Terrain Tiles. If they cannot load, the map shows flat land |
 
 ## Server
 
