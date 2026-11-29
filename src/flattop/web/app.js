@@ -139,12 +139,35 @@ function gridLabels() {
 }
 const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 
+// Shaded relief from open elevation tiles: a height tint on land, depth bands at sea, hillshade over both.
+// The flat land fill sits under it, so the map keeps its coastlines if the tiles cannot load.
+const RELIEF_TILES = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png";
+const RELIEF_CREDIT = '<a href="https://registry.opendata.aws/terrain-tiles/" target="_blank">Elevation: Terrain Tiles (AWS Open Data)</a>';
+const RELIEF_COLORS = [
+  -8000, "#06121c", -4000, "#0a1c2b", -2000, "#0e2537", -200, "#16354d", -20, "#24506b", 0, "#2f5f78",
+  1, "#3b4a3a", 300, "#4d5a3f", 800, "#6b6a48", 1500, "#857a5a", 2500, "#a49a86",
+];
+function addRelief() {
+  map.addSource("land", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+  map.addLayer({ id: "land", type: "fill", source: "land", paint: { "fill-color": css("--land"), "fill-outline-color": "#6b7d68" } });
+  map.addSource("dem", { type: "raster-dem", tiles: [RELIEF_TILES], encoding: "terrarium", tileSize: 256, maxzoom: 12 });
+  map.addLayer({ id: "relief", type: "color-relief", source: "dem",
+    paint: { "color-relief-color": ["interpolate", ["linear"], ["elevation"], ...RELIEF_COLORS] } });
+  map.addLayer({ id: "hillshade", type: "hillshade", source: "dem",
+    paint: { "hillshade-exaggeration": ["interpolate", ["linear"], ["zoom"], 4, 0.2, 6, 0.3, 8, 0.5],
+             "hillshade-shadow-color": "#02080e", "hillshade-highlight-color": "#6f8fa8", "hillshade-illumination-direction": 315 } });
+  // Zoomed out, the tiles blur small islands into the sea: a faint coastline picks them out, then fades as the relief sharpens.
+  map.addLayer({ id: "coast", type: "line", source: "land",
+    paint: { "line-color": "#b9c9a8", "line-width": 0.8, "line-opacity": ["interpolate", ["linear"], ["zoom"], 5, 0.7, 7, 0] } });
+}
+
 function initMap() {
   map = new maplibregl.Map({
     container: "map",
     style: { version: 8, sources: {}, layers: [{ id: "sea", type: "background", paint: { "background-color": css("--sea") } }] },
     center: [161, -9], zoom: 5.2, attributionControl: false,
   });
+  map.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: RELIEF_CREDIT }), "bottom-right");
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-left");
   map.addControl(new maplibregl.ScaleControl({ unit: "nautical" }), "bottom-left");
   map.addControl(new CloudToggle(), "top-left");
@@ -153,6 +176,7 @@ function initMap() {
   map.on("move", placeClouds);
   map.on("resize", placeClouds);
   map.on("load", async () => {
+    addRelief();
     map.addSource("grid", { type: "geojson", data: graticule() });
     // Etched graticule: a light lip offset down-right of a dark groove, as if cut into a plate lit from the top-left.
     const major = (a, b) => ["case", ["get", "major"], a, b];
@@ -161,8 +185,6 @@ function initMap() {
       paint: { "line-color": css("--grid-lip"), "line-width": major(1, 0.8), "line-opacity": fadeMinor([0.55, 0.5]), "line-translate": [0.9, 0.9] } });
     map.addLayer({ id: "grid", type: "line", source: "grid",
       paint: { "line-color": css("--grid-groove"), "line-width": major(1.6, 1.1), "line-opacity": fadeMinor([1, 1]) } });
-    map.addSource("land", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
-    map.addLayer({ id: "land", type: "fill", source: "land", paint: { "fill-color": css("--land"), "fill-outline-color": "#6b7d68" } });
     map.addSource("weather", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
     // The clouds themselves are an HTML overlay (see clouds below); this outline only shows while they are hidden.
     map.addLayer({ id: "weather-line", type: "line", source: "weather", layout: { visibility: Clouds.on ? "none" : "visible" },
