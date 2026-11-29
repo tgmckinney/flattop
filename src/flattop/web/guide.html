@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flattop: Solo Play Quick Guide</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='3' y='3' width='10' height='10' transform='rotate(45 8 8)' fill='%23e8c15a'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --sea: #0e2233; --ink: #e6e1d3; --dim: #9aa6b2; --line: #2a4560; --panel: #13283b; --accent: #e8c15a;
+    font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--sea); }
+  header { display: flex; gap: 24px; align-items: baseline; padding: 8px 16px; background: #0a1a28; border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 18px; margin: 0; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+  header a { margin-left: auto; }
+  a { color: var(--accent); }
+  main { max-width: 760px; margin: 0 auto; padding: 24px 20px 64px; }
+  h2 { font-size: 26px; margin: 0 0 4px; }
+  h3 { font-size: 14px; text-transform: uppercase; letter-spacing: .08em; color: var(--accent); margin: 36px 0 8px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .lead { color: var(--dim); margin: 0 0 8px; }
+  b { color: #fff; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; background: var(--panel); }
+  th, td { text-align: left; vertical-align: top; padding: 7px 10px; border: 1px solid var(--line); }
+  th { color: var(--dim); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
+  ul, ol { padding-left: 22px; }
+  li { margin: 4px 0; }
+  .note { background: var(--panel); border-left: 3px solid var(--accent); padding: 8px 12px; }
+  nav ol { columns: 2; font-size: 14px; }
+</style>
+</head>
+<body>
+<header><h1>Flattop</h1><a href="/">New game</a></header>
+<main>
+<h2>Solo Play Quick Guide</h2>
+<p class="lead">In solo play you command one side and the bot commands the other. Neither side sees the other's ships until it finds them.</p>
+<nav><ol>
+  <li><a href="#start">Start a solo game</a></li>
+  <li><a href="#map">Read the map</a></li>
+  <li><a href="#orders">Give orders</a></li>
+  <li><a href="#clock">Run the clock</a></li>
+  <li><a href="#battles">Battles</a></li>
+  <li><a href="#bot">Tips against the bot</a></li>
+</ol></nav>
+
+<h3 id="start">Start a solo game</h3>
+<p>Open the <a href="/">new game page</a>, fill in the form, and click <b>Create game</b>.</p>
+<table>
+  <tr><th>Field</th><th>Pick</th><th>What it does</th></tr>
+  <tr><td>Scenario</td><td>Eastern Solomons</td><td>23–25 August 1942. The game ends at 23:50 on 25 August.</td></tr>
+  <tr><td>Mode</td><td>Solo</td><td>You play one side. The bot plays the other.</td></tr>
+  <tr><td>Your side</td><td>Allied or Japan</td><td>The side you command.</td></tr>
+  <tr><td>Air strikes</td><td>Auto-resolve</td><td>The computer fights air attacks. Tabletop pauses the game so you can fight them on the table and enter the result.</td></tr>
+  <tr><td>Surface actions</td><td>Same as air strikes</td><td>The same choice for gun and torpedo battles between ships.</td></tr>
+  <tr><td>Weather</td><td>Scenario or Random</td><td>Scenario uses the historical cloud fronts. Random makes new fronts each game.</td></tr>
+  <tr><td>Phase length</td><td>60 minutes</td><td>How far the clock moves when you click Next phase.</td></tr>
+</table>
+<p class="note">The form then shows your seat link. <b>Bookmark it.</b> The link is the only key to your game. If you lose it, you cannot get back in.</p>
+
+<h3 id="map">Read the map</h3>
+<p>The map shows only what your side knows. Enemy ships appear as contacts, never as true positions.</p>
+<ul>
+  <li><b>Your forces:</b> a diamond is a task force and a square is a base. Click one on the map, or in the Your forces list, to select it.</li>
+  <li><b>Contacts:</b> a ring marks an enemy sighting, with its id and its age in minutes. The shaded circle around it shows how far off the report can be. As a contact ages, its estimated position moves and its circle grows.</li>
+  <li><b>Weather:</b> cloud fronts hide ships from search aircraft. The clouds button at the top left shows or hides them. A force under cloud shows “Under cloud” in its panel.</li>
+  <li><b>Clock:</b> the header shows the game time and ☀ day or ☾ night. Searches and strikes launch by day only. Ships can still meet and fight at night.</li>
+  <li><b>Log:</b> the panel lists what your side saw and did, newest last.</li>
+</ul>
+
+<h3 id="orders">Give orders</h3>
+<p>Select a force, set its orders in its panel, and check them in <b>Orders this phase</b>. Click ✕ to remove an order. Moves and CAP stay in effect until you change them. Each search and strike launches once.</p>
+<ul>
+  <li><b>Move:</b> type a speed in knots (up to 32), click <b>Set waypoint</b>, then click the map. <b>Stop</b> halts the force.</li>
+  <li><b>CAP:</b> type the number of fighters to keep over the force, then click <b>Set</b>. CAP fighters meet enemy strikes before they reach your ships.</li>
+  <li><b>Search:</b> by day, pick an aircraft type and a count, and give a bearing arc. Each aircraft covers about 10° of arc. Click <b>Add</b>. The map shows the sector before you send it.</li>
+  <li><b>Strike:</b> by day, and only when you have a contact. Pick the target contact and the number of each aircraft type. The panel shows the intercept range and bearing, and turns red if the target is past the strike radius. Click <b>Add strike</b>.</li>
+</ul>
+<p>A carrier with a damaged flight deck cannot launch or recover aircraft. Its panel says so.</p>
+
+<h3 id="clock">Run the clock</h3>
+<p>The clock moves only when you send your orders. The bot plans its own side at the same time, and you never wait for it.</p>
+<ul>
+  <li><b>Next phase (60 min):</b> the clock moves one phase, the length you set at setup.</li>
+  <li><b>Run until something happens:</b> the clock runs until an event needs you. Use it to skip quiet hours.</li>
+</ul>
+<p>The run stops when:</p>
+<ul>
+  <li>Your side sights the enemy, or an enemy search plane finds you.</li>
+  <li>An air strike hits, or a surface contact or surface action starts.</li>
+  <li>Dawn or dusk arrives.</li>
+  <li>A force reaches its waypoint.</li>
+</ul>
+<p>Read the log after each stop, change orders, and send again. The header shows “scenario ended” when the game is over.</p>
+
+<h3 id="battles">Battles</h3>
+<p>With <b>Auto-resolve</b>, the computer fights each battle and the log reports what your side saw. Enemy losses come as sightings, such as “a ship seen sinking”, not as names.</p>
+<p>With <b>Tabletop</b>, the game pauses at each battle and shows <b>Battle awaiting result</b>:</p>
+<ol>
+  <li>Read the battle sheet. It lists the aircraft, CAP and ships on each side.</li>
+  <li>Fight the battle on your table with your own rules.</li>
+  <li>Type the losses: aircraft lost, and damage to each ship.</li>
+  <li>Click <b>Enter result</b>. The clock can run again.</li>
+</ol>
+<p>Damage control can repair some hits at sea over the next hours. A sunk ship never comes back.</p>
+
+<h3 id="bot">Tips against the bot</h3>
+<p>The bot sees only what its own side has found, the same as you. It plays by these habits:</p>
+<table>
+  <tr><th>The bot</th><th>So you</th></tr>
+  <tr><td>Searches each day, and sends planes into cloud fronts</td><td>Cloud hides you only for a while. Move after you are seen.</td></tr>
+  <tr><td>Strikes fresh contacts as soon as they are in range</td><td>Keep CAP up by day once enemy search planes find you.</td></tr>
+  <tr><td>Hides its carriers under cloud when threatened</td><td>Search the fronts near its last contact.</td></tr>
+  <tr><td>Moves its carriers away from your ships after dark</td><td>Strike at first light, before its carriers open the range.</td></tr>
+  <tr><td>Sends warship groups after contacts they can reach before dawn</td><td>Keep carriers clear of known enemy surface groups at night.</td></tr>
+  <tr><td>Runs transports for their objective, and turns them away from your carriers by day</td><td>Watch the route to the objective.</td></tr>
+  <tr><td>Retires a group that is badly damaged</td><td>A crippled group is a target that runs. Finish it fast or let it go.</td></tr>
+</table>
+</main>
+</body>
+</html>

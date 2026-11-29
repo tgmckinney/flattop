@@ -10,6 +10,7 @@ header { display: flex; gap: 24px; align-items: baseline; padding: 8px 16px; bac
 header h1 { font-size: 18px; margin: 0; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
 #clock { font: 600 16px ui-monospace, Menlo, monospace; }
 #status { color: var(--dim); margin-left: auto; }
+#guide-link { color: var(--accent); font-size: 13px; white-space: nowrap; }
 main { flex: 1; min-height: 0; }
 #game { display: flex; }
 #game[hidden], #setup[hidden] { display: none; }
