@@ -3,6 +3,10 @@
 app = "flattop"
 primary_region = "iad"
 
+# Litestream passes the stop signal to the server, then sends the last writes to the R2 bucket.
+kill_signal = "SIGINT"
+kill_timeout = "30s"
+
 [build]
 
 # One machine only: the game state is a SQLite file on this volume.

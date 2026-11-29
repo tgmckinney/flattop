@@ -34,6 +34,21 @@ FLATTOP_DB=flattop.db uv run flattop-server   # map: http://127.0.0.1:8000/  API
 Each submission asks for `phase` (fixed minutes) or `run` (until an interrupt). The more cautious request wins.
 Only events a player can see stop their clock. With two hidden players that means public events only; in solo the bot re-plans on its own events without stopping yours.
 
+
+### Deploy and backup
+
+Merges to `main` deploy to Fly (app `flattop`, one machine, `iad`) from GitHub Actions. The site is https://flattop.georgewyrd.com.
+The database is `/data/flattop.db` on a Fly volume. Litestream (`deploy/`) sends each write to the Cloudflare R2 bucket in `BUCKET_NAME`, takes a daily snapshot, and keeps 30 days of restore points.
+At start, if the database file is missing and a backup exists, the machine restores it from R2. Without `BUCKET_NAME`, the server starts without backup.
+
+To restore a copy on the machine (`fly ssh` is blocked on the work network):
+
+```sh
+flyctl machine exec <machine-id> 'litestream restore -o /tmp/restore.db /data/flattop.db' -a flattop
+```
+
+Add `-timestamp 2026-11-28T12:00:00Z` to restore the database as it was at that time.
+
 ## Weather
 
 Scenarios list fronts (`weather` in the JSON): a circle that drifts in a straight line and exists between `start` and `end`.
