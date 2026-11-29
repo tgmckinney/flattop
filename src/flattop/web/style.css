@@ -85,3 +85,12 @@ pre { white-space: pre-wrap; font-size: 12px; background: #0c1d2c; padding: 8px;
 .maplibregl-ctrl-attrib.maplibregl-compact { background: rgba(10, 26, 40, .85); color: var(--dim); font-size: 11px; }
 .maplibregl-ctrl-attrib a { color: var(--dim); }
 .maplibregl-ctrl-attrib-button { filter: invert(.8); }
+
+/* Light sea: dark text with a pale halo, so labels read on the light map. */
+.light-sea .tag { color: #10202e; text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 2px #fff; }
+.light-sea .sym.plane { text-shadow: 0 0 3px #fff; }
+.light-sea .gl { color: #2c4d68; text-shadow: 0 0 2px #fff, 0 0 2px #fff; }
+.light-sea .gl.major { color: #1b3850; }
+.light-sea .maplibregl-ctrl-attrib.maplibregl-compact { background: rgba(255, 255, 255, .8); color: #345; }
+.light-sea .maplibregl-ctrl-attrib a { color: #345; }
+.light-sea .maplibregl-ctrl-attrib-button { filter: none; }

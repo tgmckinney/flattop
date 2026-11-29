@@ -143,34 +143,81 @@ const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v
 // The flat land fill sits under it, so the map keeps its coastlines if the tiles cannot load.
 const RELIEF_TILES = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png";
 const RELIEF_CREDIT = '<a href="https://registry.opendata.aws/terrain-tiles/" target="_blank">Elevation: Terrain Tiles (AWS Open Data)</a>';
-const RELIEF_COLORS = [
-  -8000, "#06121c", -4000, "#0a1c2b", -2000, "#0e2537", -200, "#16354d", -20, "#24506b", 0, "#2f5f78",
-  1, "#3b4a3a", 300, "#4d5a3f", 800, "#6b6a48", 1500, "#857a5a", 2500, "#a49a86",
-];
+// Two map looks the player can switch between. Only the map changes; the panels stay dark.
+const SEA_KEY = "flattop.sea";
+const SEA_THEMES = {
+  dark: {
+    sea: "#0e2233", land: "#3b4a3a", landEdge: "#6b7d68", coast: "#b9c9a8", gridGroove: "#050f18", gridLip: "#4d7ea6",
+    relief: [-8000, "#06121c", -4000, "#0a1c2b", -2000, "#0e2537", -200, "#16354d", -20, "#24506b", 0, "#2f5f78",
+             1, "#3b4a3a", 300, "#4d5a3f", 800, "#6b6a48", 1500, "#857a5a", 2500, "#a49a86"],
+    shadow: "#02080e", highlight: "#6f8fa8", shade: [0.2, 0.3, 0.5],
+  },
+  light: {
+    sea: "#9fd3ef", land: "#e6e0b8", landEdge: "#b8b088", coast: "#8f8a64", gridGroove: "#7ea7c6", gridLip: "#e8f6fd",
+    relief: [-8000, "#5fadde", -5000, "#7cbde6", -3000, "#93c9ec", -1500, "#a9d5f0", -200, "#c0e2f4", -20, "#d8eff8", 0, "#e6f5fa",
+             1, "#e9e4be", 300, "#ddd6a6", 800, "#cfc490", 1500, "#bfb17c", 2500, "#d9d1bf"],
+    shadow: "#6b6f52", highlight: "#ffffff", shade: [0.1, 0.18, 0.4],
+  },
+};
+const Sea = { name: (() => { try { return localStorage.getItem(SEA_KEY) === "light" ? "light" : "dark"; } catch { return "dark"; } })() };
+const seaTheme = () => SEA_THEMES[Sea.name];
+const shadeAmount = (t) => ["interpolate", ["linear"], ["zoom"], 4, t.shade[0], 6, t.shade[1], 8, t.shade[2]];
+const reliefColor = (t) => ["interpolate", ["linear"], ["elevation"], ...t.relief];
+
+function setSea(name) {
+  Sea.name = name;
+  try { localStorage.setItem(SEA_KEY, name); } catch { /* private window: just don't remember */ }
+  const t = seaTheme();
+  map.getContainer().classList.toggle("light-sea", name === "light");
+  map.setPaintProperty("sea", "background-color", t.sea);
+  map.setPaintProperty("land", "fill-color", t.land);
+  map.setPaintProperty("land", "fill-outline-color", t.landEdge);
+  map.setPaintProperty("relief", "color-relief-color", reliefColor(t));
+  map.setPaintProperty("hillshade", "hillshade-exaggeration", shadeAmount(t));
+  map.setPaintProperty("hillshade", "hillshade-shadow-color", t.shadow);
+  map.setPaintProperty("hillshade", "hillshade-highlight-color", t.highlight);
+  map.setPaintProperty("coast", "line-color", t.coast);
+  map.setPaintProperty("grid", "line-color", t.gridGroove);
+  map.setPaintProperty("grid-lip", "line-color", t.gridLip);
+  SeaToggle.btn.textContent = name === "light" ? "☾ Dark sea" : "☀ Light sea";
+  SeaToggle.btn.setAttribute("aria-pressed", String(name === "light"));
+}
+
+class SeaToggle {
+  onAdd() {
+    SeaToggle.btn = h("button", { type: "button", title: "Switch between the dark and the light map",
+      onclick: () => setSea(Sea.name === "light" ? "dark" : "light") }, "");
+    this.el = h("div", { class: "maplibregl-ctrl maplibregl-ctrl-group wx-toggle" }, SeaToggle.btn);
+    return this.el;
+  }
+  onRemove() { this.el.remove(); }
+}
 function addRelief() {
   map.addSource("land", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
-  map.addLayer({ id: "land", type: "fill", source: "land", paint: { "fill-color": css("--land"), "fill-outline-color": "#6b7d68" } });
+  const t = seaTheme();
+  map.addLayer({ id: "land", type: "fill", source: "land", paint: { "fill-color": t.land, "fill-outline-color": t.landEdge } });
   map.addSource("dem", { type: "raster-dem", tiles: [RELIEF_TILES], encoding: "terrarium", tileSize: 256, maxzoom: 12 });
   map.addLayer({ id: "relief", type: "color-relief", source: "dem",
-    paint: { "color-relief-color": ["interpolate", ["linear"], ["elevation"], ...RELIEF_COLORS] } });
+    paint: { "color-relief-color": reliefColor(t) } });
   map.addLayer({ id: "hillshade", type: "hillshade", source: "dem",
-    paint: { "hillshade-exaggeration": ["interpolate", ["linear"], ["zoom"], 4, 0.2, 6, 0.3, 8, 0.5],
-             "hillshade-shadow-color": "#02080e", "hillshade-highlight-color": "#6f8fa8", "hillshade-illumination-direction": 315 } });
+    paint: { "hillshade-exaggeration": shadeAmount(t),
+             "hillshade-shadow-color": t.shadow, "hillshade-highlight-color": t.highlight, "hillshade-illumination-direction": 315 } });
   // Zoomed out, the tiles blur small islands into the sea: a faint coastline picks them out, then fades as the relief sharpens.
   map.addLayer({ id: "coast", type: "line", source: "land",
-    paint: { "line-color": "#b9c9a8", "line-width": 0.8, "line-opacity": ["interpolate", ["linear"], ["zoom"], 5, 0.7, 7, 0] } });
+    paint: { "line-color": t.coast, "line-width": 0.8, "line-opacity": ["interpolate", ["linear"], ["zoom"], 5, 0.7, 7, 0] } });
 }
 
 function initMap() {
   map = new maplibregl.Map({
     container: "map",
-    style: { version: 8, sources: {}, layers: [{ id: "sea", type: "background", paint: { "background-color": css("--sea") } }] },
+    style: { version: 8, sources: {}, layers: [{ id: "sea", type: "background", paint: { "background-color": seaTheme().sea } }] },
     center: [161, -9], zoom: 5.2, attributionControl: false,
   });
   map.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: RELIEF_CREDIT }), "bottom-right");
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-left");
   map.addControl(new maplibregl.ScaleControl({ unit: "nautical" }), "bottom-left");
   map.addControl(new CloudToggle(), "top-left");
+  map.addControl(new SeaToggle(), "top-left");
   Clouds.layer = h("div", { id: "clouds", class: Clouds.on ? "" : "off", "aria-hidden": "true" });
   map.getContainer().append(Clouds.layer);
   map.on("move", placeClouds);
@@ -182,9 +229,9 @@ function initMap() {
     const major = (a, b) => ["case", ["get", "major"], a, b];
     const fadeMinor = (opacity) => ["interpolate", ["linear"], ["zoom"], 4, major(opacity[0], 0), 5, major(...opacity)]; // 1° lines go when zoomed out
     map.addLayer({ id: "grid-lip", type: "line", source: "grid",
-      paint: { "line-color": css("--grid-lip"), "line-width": major(1, 0.8), "line-opacity": fadeMinor([0.55, 0.5]), "line-translate": [0.9, 0.9] } });
+      paint: { "line-color": seaTheme().gridLip, "line-width": major(1, 0.8), "line-opacity": fadeMinor([0.55, 0.5]), "line-translate": [0.9, 0.9] } });
     map.addLayer({ id: "grid", type: "line", source: "grid",
-      paint: { "line-color": css("--grid-groove"), "line-width": major(1.6, 1.1), "line-opacity": fadeMinor([1, 1]) } });
+      paint: { "line-color": seaTheme().gridGroove, "line-width": major(1.6, 1.1), "line-opacity": fadeMinor([1, 1]) } });
     map.addSource("weather", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
     // The clouds themselves are an HTML overlay (see clouds below); this outline only shows while they are hidden.
     map.addLayer({ id: "weather-line", type: "line", source: "weather", layout: { visibility: Clouds.on ? "none" : "visible" },
@@ -199,6 +246,7 @@ function initMap() {
     map.on("move", gridLabels);
     map.on("resize", gridLabels);
     gridLabels();
+    setSea(Sea.name);
     try {
       const topo = await (await fetch("https://unpkg.com/world-atlas@2.0.2/land-50m.json")).json();
       map.getSource("land").setData(topojson.feature(topo, topo.objects.land));
