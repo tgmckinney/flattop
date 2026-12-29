@@ -62,11 +62,11 @@ A JSON file in the package holds classes by key. Pydantic validates it at load. 
 
 `Ship` gains optional `cls`, `hull_no` and `aa` (an override of the class rating; the only override in this version **(call)**).
 
-One function returns the ratings of a ship. All current uses of `SHIP_CLASSES` in `model.py`, `engine.py`, `resolve.py` and `sheet.py` go through it. A ship with no `cls` gets a generic class for her type, with the values that type has today and a generic outline. Saved games use this path, so they open and keep their odds.
+All current uses of `SHIP_CLASSES` in `model.py`, `engine.py`, `resolve.py` and `sheet.py` read the ship's own ratings. A ship with no `cls` gets a generic class for her type, with the values that type has today and a generic outline. Saved games use this path, so they open and keep their odds.
 
-**A game keeps the ratings it started with (call).** At creation, the game state stores the ratings of every class its ships use, as it already does for `aircraft_types`. A later edit to the library changes new games only. The ratings function, the resolvers, the sheets and both pages read this stored copy. Outlines are not stored: they come from the library, so a better drawing appears in every game.
+**A game keeps the ratings it started with (call).** At creation, each ship gets a copy of her ratings, saved with the game. A later edit to the library changes new games only. The engine, the resolvers, the sheets and both pages read this copy. Outlines are not stored: they come from the library, so a better drawing appears in every game.
 
-The stored copy covers both sides, so a player view must carry only the classes of that side's own ships. The full list would reveal the enemy's order of battle. The umpire state carries all of them. Battle sheets and the end report carry the classes of the ships they show.
+Because the ratings sit on the ship, a player view carries only those of the player's own ships. A separate list of all classes in the game would reveal the enemy's order of battle.
 
 A public endpoint serves the library outlines and names. It holds reference data for all classes and says nothing about who is in a game. `app.js` takes capacity, hangar and deck limits from the game data instead of its own copies: `CAPACITY`, `HANGAR`, `DECK_OUT`, and the deck limits written into `operational()`.
 
@@ -175,7 +175,7 @@ The report is computed on request from the saved state. It needs no new table.
 
 - Python 3.14, FastAPI, Pydantic, SQLite. Plain JavaScript, no build step.
 - The engine stays deterministic, and `step` never changes its input.
-- `view()` stays the only source of player data. Hits travel inside a side's own ships. The stored class ratings are the one new field that must be filtered by side. The existing leak test must also cover hits, class keys, stored class ratings and hull numbers.
+- `view()` stays the only source of player data. Hits and ratings travel inside a side's own ships, so nothing new needs blanking. The existing leak test must also cover hits, class keys, stored class ratings and hull numbers.
 - Seeded tests may change outcome because AA changes. Update an expected value only when AA explains it.
 - README and `guide.html` describe the new page, ratings and report.
 
