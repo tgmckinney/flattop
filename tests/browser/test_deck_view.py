@@ -291,11 +291,13 @@ def test_clear_for_takeoff_only_when_the_strike_can_go(open_page, site, seat, ch
     expect(page.get_by_text("Clear for takeoff")).to_have_count(int(shows))
 
 
-def test_no_bar_cuts_its_words(open_page, site, seat):
+@pytest.mark.parametrize("font", ["system-ui", "Verdana, 'DejaVu Sans'"])
+def test_no_bar_cuts_its_words(open_page, site, seat, font):
     s = morning()
     park(s, "Enterprise", landed={"SBD": 12})
     site.put(seat, s)
     page = open_page(f"/?seat={seat}{ENTERPRISE}", width=1000)
+    page.add_style_tag(content=f":root {{ font-family: {font} !important; }}")  # some systems have a wide font
     add_strike(page, F4F=8, SBD=4)
     page.get_by_label("Fighters to keep up").fill("6")
     page.get_by_role("button", name="Set the patrol of Enterprise").click()
