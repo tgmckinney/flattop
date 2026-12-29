@@ -7,10 +7,13 @@ WW2 Pacific carrier campaign aid. The engine runs in phases, with simultaneous o
 | Module | Role |
 |---|---|
 | `model.py` | `GameState`: umpire truth (task forces, bases, contacts, missions, log) |
-| `orders.py` | Per-phase orders: move, CAP, search, strike |
+| `orders.py` | Per-phase orders: move, CAP, flight deck, search, strike |
 | `engine.py` | `step()` (fixed phase), `advance()` (run until something happens), `resolve_pending()` (tabletop result in) |
 | `resolve.py` | Air: `AutoResolver` (seeded) and `TabletopResolver` (pauses for the umpire). Surface: `AutoSurfaceResolver` and `TabletopSurfaceResolver` |
-| `bot.py` | Solo opponent: reads only its own `SideView`; searches, holds CAP, strikes fresh contacts, closes to strike range, retires when crippled, hides under cloud when threatened, searches into fronts. Carrier groups steam away from enemy ships after dark. Warship groups hunt contacts they can reach before dawn. Transport groups run for their scenario `objective` and turn away from enemy carriers by day |
+| `deck.py` | Flight deck work: one tick at a time for one task force. Knows nothing about the enemy |
+| `forecast.py` | The next two hours on each deck, and the warnings. Runs the engine's own code on a copy with no enemy |
+| `balance.py` | Computer against computer, to measure the flight deck rules: `uv run python -m flattop.balance 24` |
+| `bot.py` | Solo opponent: reads only its own `SideView`; searches, holds CAP, strikes fresh contacts, arms a strike at night, sets its decks to land first until it knows of a carrier, closes to strike range, retires when crippled, hides under cloud when threatened, searches into fronts. Carrier groups steam away from enemy ships after dark. Warship groups hunt contacts they can reach before dawn. Transport groups run for their scenario `objective` and turn away from enemy carriers by day |
 | `view.py` | `view(state, side)`: the only thing a player client should receive |
 | `weather.py` | Generated weather: random fronts for a game, from a seed |
 | `ships.py` | The ship library (`data/ship_classes.json`): classes with ratings and outlines |
@@ -78,15 +81,36 @@ If you change a class later, games in progress do not change. A ship with no cla
 
 To add a class, add an entry to `data/ship_classes.json`. The tests check that its values other than AA and speed match its type.
 
-Each hit is kept in the history of the ship with its time, cause (`bomb`, `torpedo`, `gunfire` or `unknown`) and points.
+Each hit is kept in the history of the ship with its time, cause (`bomb`, `torpedo`, `gunfire`, `fire` or `unknown`) and points.
 A bomb or gunfire hit is 1 point and a torpedo hit is 2.
 In a tabletop result, send `hits`. If you send only `ship_damage`, the cause is `unknown`.
 
-**Time out of action** is 14 days, plus 13 for each bomb point, 35 for each torpedo point and 8 for each gunfire point.
+**Time out of action** is 14 days, plus 13 for each bomb or fire point, 35 for each torpedo point and 8 for each gunfire point.
 A point patched at sea counts half. Multiply by 0.6 for destroyers and transports, and by 0.8 for light cruisers. The constants are in `repair.py`.
 
 **The forces page** (`/forces.html?seat=<token>`) shows the fleet, a record for each ship, and print cards for the table.
 When the scenario ends and no battle awaits a result, each seat can read the report at `GET /api/seats/<token>/report`. It shows both sides.
+
+## Flight decks
+
+Each carrier has her own air group (`Ship.deck`). `TaskForce.air` holds only floatplanes. A game saved before this change moves to the new rules when it loads.
+
+| Rule | CV | CVL |
+|---|---|---|
+| Planes brought up, taken down, launched or landed in 10 minutes | 12 (8 if damaged) | 8 |
+| Most planes on deck, and in one strike | 36 | 24 |
+
+- A strike arms below for 30 minutes, comes up, then launches. Carriers of one group that send one strike start their launch together. A part that is more than 30 minutes late stays behind.
+- While a strike is on deck, nothing lands, and no patrol or scouts leave. Planes that land take on fuel on deck for 30 minutes.
+- Planes that come home to a closed deck use another open carrier of the group. If there is none, they circle for 30 minutes, then divert or ditch.
+- Each carrier has a standing order: `strike_first` or `landings_first`.
+- A patrol changes every 2 hours and can stay up for 1 more hour. Only fighters in the air defend the group.
+- In an air attack, extra damage = points from the hits × (planes caught ÷ deck limit, at most 1), to the nearest point, half up. Bombs burn planes on deck. Torpedoes burn planes armed below. Each point of damage also destroys 3 planes aboard.
+- A scout that reports carriers in clear air has a 1 in 3 chance to say if planes are on deck (12 or more on one carrier).
+
+The rates and limits are constants in `deck.py`.
+
+`POST /api/seats/<token>/preview` takes draft orders. It returns the forecast and decks of that player, or 422 with the reason an order is refused. It changes nothing.
 
 ## Surface action
 
@@ -121,6 +145,9 @@ Properties the tests enforce:
 - `step` never mutates its input.
 - Player views carry no enemy ids, names or true positions; every allied/japan API response over a full strike cycle is checked for this.
 - The bot's orders depend only on its side's view (moving an unseen enemy changes nothing), and its private events never stop the player's clock.
+- Crew work never makes or loses a plane, and a deck never holds more than its limit.
+- The forecast is the same if every enemy unit moves or goes away.
+- Players never get data on the enemy's decks. In a solo tabletop battle, the player sees only what is on deck.
 - Weather is the same in both views, and moving an unseen enemy under cloud changes nothing in the other side's view.
 - Ids are counted per side, so gaps in your own ids reveal nothing about the enemy.
 - A surface action comes from contact plus range, is the same for the same seed, and does not repeat inside the cooldown.

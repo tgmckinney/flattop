@@ -14,7 +14,6 @@ const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const taskForces = () => (F.body.view ?? F.body.state).task_forces;
 /** After the scenario ends the report opens both sides' records. */
 const knownForces = () => (F.report ? Object.values(F.report.sides).flatMap((s) => s.task_forces) : taskForces());
-const isCarrier = (s) => s.type === "CV" || s.type === "CVL";
 const className = (s) => (s.cls && s.type !== "AP" ? `${Ships.outline(s).name}-class ${TYPE_NAME[s.type]}` : Ships.outline(s).name);
 const fmtDate = (iso) => { const [y, m, d] = iso.split("-").map(Number); return `${d} ${MONTHS[m - 1]} ${y}`; };
 
@@ -22,7 +21,7 @@ const fmtDate = (iso) => { const [y, m, d] = iso.split("-").map(Number); return 
 function groupSection(tf) {
   const afloat = tf.ships.filter((s) => !isSunk(s)), carriers = afloat.filter(isCarrier).length;
   const facts = [`${plural(afloat.length, "ship")} afloat`, carriers && plural(carriers, "carrier"), `total AA ${afloat.reduce((a, s) => a + s.ratings.aa, 0)}`,
-    sum(tf.air) > 0 && `aircraft: ${airText(tf.air)}`].filter(Boolean).join(", ");
+    sum(aboard(tf)) > 0 && `aircraft aboard: ${airText(aboard(tf))}`].filter(Boolean).join(", ");
   return h("section", { class: "group" }, h("div", { class: "group-head" }, h("h2", {}, tf.name), h("p", {}, facts), afloat.length > 0 && h("a", { class: "button", href: link("print", "tf", tf.id) }, "Print cards")),
     Ships.fleet(tf.ships, { rowM: NARROW.matches ? 285 : 600, href: (s) => link("ship", tf.id, s.name) }));
 }
@@ -33,7 +32,7 @@ function fleetView(tfs = taskForces()) {
 }
 
 // --- ship record -----------------------------------------------------------------------------
-const CAUSE = { bomb: "Bomb", torpedo: "Torpedo", gunfire: "Gunfire", fire: "Fire", unknown: "Cause not recorded" };
+const CAUSE = { bomb: "Bomb", torpedo: "Torpedo", gunfire: "Gunfire", fire: "Fire among aircraft", unknown: "Cause not recorded" };
 function hitState(ship, hit) {
   if (isSunk(ship)) return "";
   const part = hit.patched > 0 && hit.patched < hit.points ? ` (${hit.patched} of ${hit.points} patched)` : "";
@@ -76,25 +75,35 @@ function shipView(tf, s) {
             ? h("table", {}, s.hits.map((hit, i) => h("tr", {}, h("td", {}, i + 1), h("td", {}, hit.time ? fmtTime(hit.time) : "Time not recorded"),
               h("td", {}, `${CAUSE[hit.cause]}, ${plural(hit.points, "point")}`), h("td", {}, hitState(s, hit)))))
             : h("p", {}, "No hits so far.")),
-          h("section", {}, h("h2", {}, "Out of action"), outOfAction(s)))))];
+          h("section", {}, h("h2", {}, "Out of action"), outOfAction(s)), airGroup(s))))];
+}
+
+/** A carrier's air group and what is on her deck now. Orders for it are on the map page. */
+function airGroup(s) {
+  if (!s.deck || isSunk(s)) return null;
+  const d = s.deck, up = d.patrols.reduce((a, p) => a + sum(p.aircraft), 0), landed = onDeck(d) - sum(d.strike?.up);
+  const rows = [["Aboard", airText(aboardShip(d))], ["Strike on deck", airText(d.strike?.up)], ["Armed or arming below", armedBelow(d) || "None"], ["Just landed", landed || "None"], ["Patrol in the air", up || "None"]];
+  return h("section", {}, h("h2", {}, "Aircraft"), h("table", {}, rows.map(([k, v]) => h("tr", {}, h("td", {}, k), h("td", {}, v)))), dangerText(s, d).map((t) => h("p", { class: "alert" }, t)));
 }
 
 // --- print cards -----------------------------------------------------------------------------
 const CARD_M = 275; // width of every drawing in metres: one scale for all cards
 
-function card(s, side) {
-  const r = s.ratings;
+function card(s, side, caught) {
+  const r = s.ratings, d = s.deck;
+  const aboard = caught ? caughtText(caught) : d && (dangerText(s, d).join(" ") || "No planes on deck, none armed");
   return h("article", { class: `card ${side}` },
     h("header", {}, h("h3", {}, s.name), h("span", {}, s.hull_no)), h("p", {}, className(s)),
     Ships.silhouette(s, { width: CARD_M }),
     h("dl", {}, [["AA", r.aa], ["Guns", r.guns], ["Torpedoes", r.torpedoes], ["Speed", r.speed_kn]].map(([k, v]) => h("div", {}, h("dt", {}, k), h("dd", {}, v)))),
+    aboard && h("p", { class: "caught" }, aboard),
     h("footer", {}, Ships.boxes(s), h("span", {}, `${plural(r.capacity, "point")} ${r.capacity === 1 ? "sinks" : "sink"} her`)));
 }
-const cards = (ships, side) => h("div", { class: "cards" }, Ships.sorted(ships.filter((s) => !isSunk(s))).map((s) => card(s, side)));
+const cards = (ships, side, caught = []) => h("div", { class: "cards" }, Ships.sorted(ships.filter((s) => !isSunk(s))).map((s) => card(s, side, caught.find((c) => c.ship === s.name))));
 const printBar = () => h("p", { class: "bar" }, h("a", { href: "#" }, "All ships"), h("button", { class: "button", onclick: () => print() }, "Print"));
 const legend = () => h("p", { class: "legend" }, "Cross off one box for each point of damage. The box with a thick edge closes the flight deck.");
 
-function battleSheet({ engagement: e, doctrine, points_per_hit: points }) {
+function battleSheet({ engagement: e, doctrine, points_per_hit: points, caught }) {
   const types = (F.body.view ?? F.body.state).aircraft_types;
   const list = (air) => { const l = Object.entries(air).filter(([, n]) => n > 0); return l.length ? h("ul", {}, l.map(([k, n]) => h("li", {}, `${n} × ${types[k].name}`))) : h("p", {}, "None"); };
   const row = (k, ...v) => h("div", {}, h("dt", {}, k), h("dd", {}, v));
@@ -106,8 +115,8 @@ function battleSheet({ engagement: e, doctrine, points_per_hit: points }) {
           sides.map((s) => row(`${SIDE_NAME[s]} torpedo factor`, doctrine[s].torpedo_factor))]
           : [row("Attacker", SIDE_NAME[e.attacker_side]), row("Attacking aircraft", list(e.attackers)), row("Defending CAP", list(e.defender_cap)),
             row("Total AA of the target group", e.ships.filter((s) => !isSunk(s)).reduce((a, s) => a + s.ratings.aa, 0))]),
-      h("p", {}, Object.entries(points).map(([c, n]) => `${CAUSE[c]} hit: ${plural(n, "point")}.`).join(" ")), legend(), h("p", {}, "Enter the result on the map page: damage points for each ship, by cause.")),
-    ...sides.map((s) => h("section", { class: "deal" }, h("h2", {}, SIDE_NAME[s]), cards(ships[s], s)))];
+      h("p", {}, Object.entries(points).map(([c, n]) => `${CAUSE[c]} hit: ${plural(n, "point")}.`).join(" ")), legend(), h("p", {}, "Enter the result on the map page: damage points for each ship, by cause.", caught.length > 0 && " Enter the hits as you rolled them: the game adds the fire damage to carriers.")),
+    ...sides.map((s) => h("section", { class: "deal" }, h("h2", {}, SIDE_NAME[s]), cards(ships[s], s, caught)))];
 }
 
 function printView(kind, id) {

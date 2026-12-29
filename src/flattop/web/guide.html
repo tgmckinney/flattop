@@ -39,6 +39,7 @@
   <li><a href="#start">Start a solo game</a></li>
   <li><a href="#map">Read the map</a></li>
   <li><a href="#orders">Give orders</a></li>
+  <li><a href="#deck">Run the flight decks</a></li>
   <li><a href="#clock">Run the clock</a></li>
   <li><a href="#battles">Battles</a></li>
   <li><a href="#forces">Forces and the final report</a></li>
@@ -65,20 +66,54 @@
   <li><b>Your forces:</b> a diamond is a task force and a square is a base. Click one on the map, or in the Your forces list, to select it.</li>
   <li><b>Contacts:</b> a ring marks an enemy sighting, with its id and its age in minutes. The shaded circle around it shows how far off the report can be. As a contact ages, its estimated position moves and its circle grows.</li>
   <li><b>Weather:</b> cloud fronts hide ships from search aircraft. The clouds button at the top left shows or hides them. A force under cloud shows “Under cloud” in its panel.</li>
-  <li><b>Clock:</b> the header shows the game time and ☀ day or ☾ night. Searches and strikes launch by day only. Ships can still meet and fight at night.</li>
+  <li><b>Clock:</b> the header shows the game time and ☀ day or ☾ night. Searches and strikes launch by day only. You can arm a carrier strike at night. Ships can still meet and fight at night.</li>
   <li><b>Log:</b> the panel lists what your side saw and did, newest last.</li>
   <li><b>Map look:</b> the <b>Light sea</b> button switches the map to a light chart, and <b>Dark sea</b> switches it back. Your browser remembers the choice.</li>
 </ul>
 
 <h3 id="orders">Give orders</h3>
-<p>Select a force, set its orders in its panel, and check them in <b>Orders this phase</b>. Click ✕ to remove an order. Moves and CAP stay in effect until you change them. Each search and strike launches once.</p>
+<p>Select a force, set its orders in its panel, and check them in <b>Orders this phase</b>. Click ✕ to remove an order. Moves, CAP and the standing order of a carrier stay in effect until you change them. Each search and strike launches once.</p>
 <ul>
   <li><b>Move:</b> type a speed in knots (up to 32), click <b>Set waypoint</b>, then click the map. <b>Stop</b> halts the force.</li>
-  <li><b>CAP:</b> type the number of fighters to keep over the force, then click <b>Set</b>. CAP fighters meet enemy strikes before they reach your ships.</li>
-  <li><b>Search:</b> by day, pick an aircraft type and a count, and give a bearing arc. Each aircraft covers about 10° of arc. Click <b>Add</b>. The map shows the sector before you send it.</li>
-  <li><b>Strike:</b> by day, and only when you have a contact. Pick the target contact and the number of each aircraft type. The panel shows the intercept range and bearing, and turns red if the target is past the strike radius. Click <b>Add strike</b>.</li>
+  <li><b>CAP:</b> type the number of fighters that each carrier or base keeps up by day, then click <b>Set</b>. CAP fighters meet enemy strikes before they reach your ships. Only fighters in the air can do this.</li>
+  <li><b>Search:</b> by day, pick an aircraft type and a count, and give a bearing arc. Each aircraft covers about 10° of arc. Click <b>Add search</b>. Floatplanes do not need a flight deck, so use them first. The map shows the sector before you send it.</li>
+  <li><b>Strike from a base:</b> by day, and only when you have a contact. It leaves at once.</li>
+  <li><b>Strike from a carrier:</b> by day or night. Pick a target: a contact, a point on the map, or no target yet. Type the number of each aircraft type for each carrier. Then choose what the strike does when it is armed. The panel shows the intercept range and bearing, and turns red if the target is past the strike radius. Click <b>Add strike</b>.</li>
 </ul>
 <p>A carrier with a damaged flight deck cannot launch or recover aircraft. Its panel says so.</p>
+
+<h3 id="deck">Run the flight decks</h3>
+<p>A carrier strike takes time, and planes on deck are a danger to their own ship. Select a carrier force to see each deck. A filled box is an armed plane on deck. An outlined box is a plane still to come up. A striped box is a plane that has just landed.</p>
+<table>
+  <tr><th>Strike</th><th>Arm below</th><th>Bring up</th><th>Launch</th><th>Order to last plane away</th></tr>
+  <tr><td>12 planes</td><td>30 min</td><td>10 min</td><td>10 min</td><td>50 min</td></tr>
+  <tr><td>24 planes</td><td>30 min</td><td>20 min</td><td>20 min</td><td>70 min</td></tr>
+  <tr><td>36 planes</td><td>30 min</td><td>30 min</td><td>30 min</td><td>90 min</td></tr>
+</table>
+<ul>
+  <li><b>Crew:</b> a carrier moves 12 planes in 10 minutes. A light carrier, or a damaged carrier, moves 8.</li>
+  <li><b>Room:</b> 36 planes fit on deck, or 24 on a light carrier. A strike from one carrier cannot be larger than that.</li>
+  <li><b>One job at a time:</b> while a strike is on deck, nothing lands and no patrol or scouts leave.</li>
+  <li><b>Landing:</b> planes that land take on fuel on deck for 30 minutes. Then they go below. A strike of 36 that comes home can be away again after two and a half hours.</li>
+  <li><b>Closed deck:</b> planes that come home to a closed deck land on another open carrier of the force. If there is none, they circle for 30 minutes. Then they go to another deck or field in reach, or they ditch. You get a warning 30 minutes before.</li>
+  <li><b>Patrol:</b> the crew changes it every two hours. If the deck is closed, the fighters can stay up for one more hour.</li>
+</ul>
+<p>When it is armed, a strike can do one of three things:</p>
+<ul>
+  <li><b>Bring up and launch:</b> it leaves as soon as it can. If the target is out of reach, it waits below.</li>
+  <li><b>Bring up and wait on deck:</b> it can leave in 10 to 30 minutes, but the deck is closed and the ship is in danger.</li>
+  <li><b>Wait below:</b> it can leave in 20 to 60 minutes, and the deck stays open.</li>
+</ul>
+<p>The <b>standing order</b> says who goes first when a strike and returning planes both need the deck. With <b>Strike first</b>, planes that come home can run out of fuel. With <b>Landings first</b>, the strike waits, or goes back below. You can change it at any time.</p>
+<p>When a carrier is hit from the air, the planes that are caught aboard burn. Bombs burn planes on deck. Torpedoes burn planes that are armed below. The table shows the extra damage points:</p>
+<table>
+  <tr><th>Points from the hits</th><th>12 planes caught of 36</th><th>18 of 36</th><th>36 of 36</th></tr>
+  <tr><td>1</td><td>0</td><td>1</td><td>1</td></tr>
+  <tr><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+  <tr><td>3</td><td>1</td><td>2</td><td>3</td></tr>
+</table>
+<p>Each point of damage also destroys three planes aboard. Your scouts sometimes report “Planes on deck” or “Decks clear”. That is the time to strike, or to wait.</p>
+<p>The panel shows what your orders will do before you send them. “Not current” means that it does not match your orders yet.</p>
 
 <h3 id="clock">Run the clock</h3>
 <p>The clock moves only when you send your orders. The bot plans its own side at the same time, and you never wait for it.</p>
@@ -92,6 +127,7 @@
   <li>An air strike hits, or a surface contact or surface action starts.</li>
   <li>Dawn or dusk arrives.</li>
   <li>A force reaches its waypoint.</li>
+  <li>A strike is ready on deck, or must wait, or planes come home to a closed deck.</li>
 </ul>
 <p>Read the log after each stop, change orders, and send again. The header shows “scenario ended” when the game is over.</p>
 
@@ -101,7 +137,7 @@
 <ol>
   <li>Read the battle sheet. It lists the aircraft, CAP and ships on each side. Click <b>Print cards</b> for a card for each ship.</li>
   <li>Fight the battle on your table with your own rules.</li>
-  <li>Type the losses: aircraft lost, and the damage points to each ship from bombs, torpedoes or gunfire. A bomb or gunfire hit is 1 point. A torpedo hit is 2 points.</li>
+  <li>Type the losses: aircraft lost, and the damage points to each ship from bombs, torpedoes or gunfire. A bomb or gunfire hit is 1 point. A torpedo hit is 2 points. Enter the hits as you rolled them. The game adds the fire damage from planes caught aboard.</li>
   <li>Click <b>Enter result</b>. The clock can run again.</li>
 </ol>
 <p>Damage control can repair some hits at sea over the next hours. A sunk ship never comes back.</p>
@@ -111,7 +147,7 @@
 <ul>
   <li><b>Fleet:</b> each task force with its ships at one scale. A filled box is a point of damage. The box with a thick edge closes the flight deck.</li>
   <li><b>AA:</b> anti-aircraft fire, from 1 to 10. The total for the group sets the chance that flak hits each enemy bomber, up to a limit of 30%.</li>
-  <li><b>Ship record:</b> click a ship to see her ratings, each hit, and how long she needs in a dockyard. A hit patched at sea still needs dockyard time.</li>
+  <li><b>Ship record:</b> click a ship to see her ratings, each hit, the aircraft of a carrier, and how long she needs in a dockyard. A hit patched at sea still needs dockyard time.</li>
   <li><b>Print cards:</b> prints a card for each ship, eight to a page.</li>
   <li><b>After the battle:</b> when the scenario ends, this link shows the losses of both sides and how many carriers each side has fit for service in the weeks that follow.</li>
 </ul>
@@ -121,7 +157,8 @@
 <table>
   <tr><th>The bot</th><th>So you</th></tr>
   <tr><td>Searches each day, and sends planes into cloud fronts</td><td>Cloud hides you only for a while. Move after you are seen.</td></tr>
-  <tr><td>Strikes fresh contacts as soon as they are in range</td><td>Keep CAP up by day once enemy search planes find you.</td></tr>
+  <tr><td>Arms a strike at night and keeps it below. Launches on a fresh contact in range</td><td>Its first strike can be in the air an hour after it finds you. Keep CAP up by day.</td></tr>
+  <tr><td>Lets planes land first until it knows of a carrier, and strikes first after that</td><td>Hit it while its deck is full. A strike on deck doubles your bomb hits.</td></tr>
   <tr><td>Hides its carriers under cloud when threatened</td><td>Search the fronts near its last contact.</td></tr>
   <tr><td>Moves its carriers away from your ships after dark</td><td>Strike at first light, before its carriers open the range.</td></tr>
   <tr><td>Sends warship groups after contacts they can reach before dawn</td><td>Keep carriers clear of known enemy surface groups at night.</td></tr>
