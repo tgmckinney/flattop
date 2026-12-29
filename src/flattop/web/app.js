@@ -19,7 +19,14 @@ function bearing(a, b) {
   const x = Math.cos(rad(a.lat)) * Math.sin(rad(b.lat)) - Math.sin(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.cos(rad(b.lon - a.lon));
   return (deg(Math.atan2(y, x)) + 360) % 360;
 }
-const ll = (p) => [p.lon, p.lat];
+const wrapLon = (lon) => (lon >= -180 && lon <= 180 ? lon : ((((lon + 180) % 360) + 360) % 360) - 180);
+// The map draws longitudes without a jump at 180°: each point goes to the copy of the world nearest the middle of the game.
+let midLon = 161;
+const ll = (p) => [Math.abs(p.lon - midLon) <= 180 ? p.lon : midLon + wrapLon(p.lon - midLon), p.lat];
+const inArea = (p, a = S.d.area) => !a || (p.lat >= a.south && p.lat <= a.north && (((p.lon - a.west) % 360) + 360) % 360 <= areaWidth(a));
+const areaWidth = (a) => (((a.east - a.west) % 360) + 360) % 360;
+/** West, south, east, north for the map. East can pass 180. */
+const areaBox = (a) => [a.west, a.south, a.west + areaWidth(a), a.north];
 // Where a strike will meet a moving contact; mirrors the aim in engine._apply_strike.
 function intercept(from, c, aircraft, types) {
   const ks = Object.entries(aircraft).filter(([, n]) => n > 0).map(([k]) => k);
@@ -52,15 +59,15 @@ function norm(body) {
   if (body.view) {
     const v = body.view;
     return { side: v.side, time: v.time, isDay: v.is_day, tfs: v.task_forces, bases: v.airbases, contacts: v.contacts,
-             searches: v.searches, strikes: v.strikes, log: v.log, types: v.aircraft_types, weather: v.weather, forecast: v.forecast };
+             searches: v.searches, strikes: v.strikes, log: v.log, types: v.aircraft_types, weather: v.weather, forecast: v.forecast, area: v.area };
   }
   const s = body.state;
   const tod = s.time.slice(11, 19);
   return {
     side: null, time: s.time, isDay: s.daylight.sunrise <= tod && tod < s.daylight.sunset,
     tfs: s.task_forces, bases: s.airbases, searches: s.searches, strikes: s.strikes, log: s.log, types: s.aircraft_types,
-    weather: body.weather ?? [], forecast: {},
-    contacts: s.contacts.map((c) => ({ ...c, estimated_pos: c.reported_pos, uncertainty_nm: c.error_nm, age_minutes: null })),
+    weather: body.weather ?? [], forecast: {}, area: s.area,
+    contacts: s.contacts.map((c) => ({ ...c, near: body.near?.[c.id], estimated_pos: c.reported_pos, uncertainty_nm: c.error_nm, age_minutes: null })),
   };
 }
 const units = () => [...S.d.tfs, ...S.d.bases];
@@ -71,7 +78,7 @@ const operational = (u) => (isTf(u) ? u.ships.some(deckOpen) : u.operational);
 
 // --- map -------------------------------------------------------------------------------------
 let map;
-const GRID = { west: 140, east: 180, south: -30, north: 5 };
+const GRID = { west: 90, east: 230, south: -50, north: 65 }; // the theatre: 90°E to 130°W
 function graticule() {
   const f = [], { west, east, south, north } = GRID;
   for (let lon = west; lon <= east; lon += 1) f.push({ type: "Feature", properties: { major: lon % 5 === 0 }, geometry: { type: "LineString", coordinates: [[lon, south], [lon, north]] } });
@@ -79,19 +86,20 @@ function graticule() {
   return { type: "FeatureCollection", features: f };
 }
 // Degree scale along the top and left edges, like a chart border. HTML, so no glyph server is needed.
-const GRID_LABEL_MIN_PX = 44; // closer than this, label only every 5°
+const GRID_LABEL_MIN_PX = 44; // closer than this, label fewer lines
 function fmtDeg(v, pos, neg) { return `${Math.abs(v)}°${v < 0 ? neg : v > 0 ? pos : ""}`; }
+const fmtLon = (v) => (Math.abs(wrapLon(v)) === 180 ? "180°" : fmtDeg(wrapLon(v), "E", "W"));
 function gridLabels() {
   const box = map.getContainer().querySelector(".grid-labels");
   const b = map.getBounds(), { width, height } = map.getContainer().getBoundingClientRect();
-  const step = map.project([161, -9]).x - map.project([160, -9]).x >= GRID_LABEL_MIN_PX ? 1 : 5;
+  const degPx = map.project([161, -9]).x - map.project([160, -9]).x, step = [1, 5, 10].find((n) => n * degPx >= GRID_LABEL_MIN_PX) ?? 30;
   // Latitude labels start below the top-left controls (zoom, clouds toggle, whatever is added there later).
   const ctrls = map.getContainer().querySelector(".maplibregl-ctrl-top-left");
   const latTop = (ctrls ? ctrls.getBoundingClientRect().bottom - map.getContainer().getBoundingClientRect().top : 84) + 10;
   const out = [];
   for (let lon = Math.ceil(Math.max(b.getWest(), GRID.west) / step) * step; lon <= Math.min(b.getEast(), GRID.east); lon += step) {
     const x = map.project([lon, b.getNorth()]).x;
-    if (x > 56 && x < width - 24) out.push(h("span", { class: `gl lon${lon % 5 ? "" : " major"}`, style: `left:${x}px` }, fmtDeg(lon, "E", "W")));
+    if (x > 56 && x < width - 24) out.push(h("span", { class: `gl lon${lon % 5 ? "" : " major"}`, style: `left:${x}px` }, fmtLon(lon)));
   }
   for (let lat = Math.ceil(Math.max(b.getSouth(), GRID.south) / step) * step; lat <= Math.min(b.getNorth(), GRID.north); lat += step) {
     const y = map.project([b.getWest(), lat]).y;
@@ -105,17 +113,18 @@ const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v
 // The flat land fill sits under it, so the map keeps its coastlines if the tiles cannot load.
 const RELIEF_TILES = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png";
 const RELIEF_CREDIT = '<a href="https://registry.opendata.aws/terrain-tiles/" target="_blank">Elevation: Terrain Tiles (AWS Open Data)</a>';
+const PLACES_CREDIT = '<a href="https://www.geonames.org/" target="_blank">Places: GeoNames (CC BY 4.0)</a>';
 // Two map looks the player can switch between. Only the map changes; the panels stay dark.
 const SEA_KEY = "flattop.sea";
 const SEA_THEMES = {
   dark: {
-    sea: "#0e2233", land: "#3b4a3a", landEdge: "#6b7d68", coast: "#b9c9a8", gridGroove: "#050f18", gridLip: "#4d7ea6",
+    sea: "#0e2233", land: "#3b4a3a", landEdge: "#6b7d68", coast: "#b9c9a8", gridGroove: "#050f18", gridLip: "#4d7ea6", outside: "#03080d", edge: "#8fb3cf",
     relief: [-8000, "#06121c", -4000, "#0a1c2b", -2000, "#0e2537", -200, "#16354d", -20, "#24506b", 0, "#2f5f78",
              1, "#3b4a3a", 300, "#4d5a3f", 800, "#6b6a48", 1500, "#857a5a", 2500, "#a49a86"],
     shadow: "#02080e", highlight: "#6f8fa8", shade: [0.2, 0.3, 0.5],
   },
   light: {
-    sea: "#9fd3ef", land: "#e6e0b8", landEdge: "#b8b088", coast: "#8f8a64", gridGroove: "#7ea7c6", gridLip: "#e8f6fd",
+    sea: "#9fd3ef", land: "#e6e0b8", landEdge: "#b8b088", coast: "#8f8a64", gridGroove: "#7ea7c6", gridLip: "#e8f6fd", outside: "#46657d", edge: "#2c4d68",
     relief: [-8000, "#5fadde", -5000, "#7cbde6", -3000, "#93c9ec", -1500, "#a9d5f0", -200, "#c0e2f4", -20, "#d8eff8", 0, "#e6f5fa",
              1, "#e9e4be", 300, "#ddd6a6", 800, "#cfc490", 1500, "#bfb17c", 2500, "#d9d1bf"],
     shadow: "#6b6f52", highlight: "#ffffff", shade: [0.1, 0.18, 0.4],
@@ -141,6 +150,8 @@ function setSea(name) {
   map.setPaintProperty("coast", "line-color", t.coast);
   map.setPaintProperty("grid", "line-color", t.gridGroove);
   map.setPaintProperty("grid-lip", "line-color", t.gridLip);
+  map.setPaintProperty("outside", "fill-color", t.outside);
+  map.setPaintProperty("area-edge", "line-color", t.edge);
   SeaToggle.btn.textContent = name === "light" ? "☾ Dark sea" : "☀ Light sea";
   SeaToggle.btn.setAttribute("aria-pressed", String(name === "light"));
 }
@@ -169,17 +180,39 @@ function addRelief() {
     paint: { "line-color": t.coast, "line-width": 0.8, "line-opacity": ["interpolate", ["linear"], ["zoom"], 5, 0.7, 7, 0] } });
 }
 
+/** Dim everything outside the game area, and draw its edge. */
+function addArea(area) {
+  const t = seaTheme(), rings = [];
+  if (area) {
+    const [w, s, e, n] = areaBox(area), far = midLon - 180;
+    rings.push([[far, -85], [far + 360, -85], [far + 360, 85], [far, 85], [far, -85]], [[w, s], [w, n], [e, n], [e, s], [w, s]]);
+  }
+  const shape = (geometry) => ({ type: "geojson", data: { type: "FeatureCollection", features: area ? [{ type: "Feature", properties: {}, geometry }] : [] } });
+  map.addSource("outside", shape({ type: "Polygon", coordinates: rings }));
+  map.addSource("area-edge", shape({ type: "LineString", coordinates: rings[1] }));
+  map.addLayer({ id: "outside", type: "fill", source: "outside", paint: { "fill-color": t.outside, "fill-opacity": 0.5, "fill-antialias": false } });
+  map.addLayer({ id: "area-edge", type: "line", source: "area-edge", paint: { "line-color": t.edge, "line-width": 1.2, "line-opacity": 0.8 } });
+}
+
 function initMap() {
+  const area = (S.body.view ?? S.body.state).area;
+  if (area) midLon = area.west + areaWidth(area) / 2;
   map = new maplibregl.Map({
     container: "map",
     style: { version: 8, sources: {}, layers: [{ id: "sea", type: "background", paint: { "background-color": seaTheme().sea } }] },
-    center: [161, -9], zoom: 5.2, attributionControl: false,
+    ...(area ? { bounds: areaBox(area), fitBoundsOptions: { padding: 12 } } : { center: [161, -9], zoom: 5.2 }), attributionControl: false,
   });
-  map.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: RELIEF_CREDIT }), "bottom-right");
+  map.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: [RELIEF_CREDIT, PLACES_CREDIT] }), "bottom-right");
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-left");
   map.addControl(new maplibregl.ScaleControl({ unit: "nautical" }), "bottom-left");
   map.addControl(new CloudToggle(), "top-left");
+  map.addControl(new PlaceToggle(), "top-left");
   map.addControl(new SeaToggle(), "top-left");
+  Places.layer = h("div", { class: "places" });
+  map.getCanvasContainer().append(Places.layer);
+  map.on("move", drawPlaces);
+  map.on("resize", () => { Places.size = null; drawPlaces(); });
+  loadPlaces();
   Clouds.layer = h("div", { id: "clouds", class: Clouds.on ? "" : "off", "aria-hidden": "true" });
   map.getContainer().append(Clouds.layer);
   map.on("move", placeClouds);
@@ -194,6 +227,7 @@ function initMap() {
       paint: { "line-color": seaTheme().gridLip, "line-width": major(1, 0.8), "line-opacity": fadeMinor([0.55, 0.5]), "line-translate": [0.9, 0.9] } });
     map.addLayer({ id: "grid", type: "line", source: "grid",
       paint: { "line-color": seaTheme().gridGroove, "line-width": major(1.6, 1.1), "line-opacity": fadeMinor([1, 1]) } });
+    addArea(area);
     map.addSource("weather", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
     // The clouds themselves are an HTML overlay (see clouds below); this outline only shows while they are hidden.
     map.addLayer({ id: "weather-line", type: "line", source: "weather", layout: { visibility: Clouds.on ? "none" : "visible" },
@@ -215,6 +249,95 @@ function initMap() {
     } catch { toast("Coastlines could not be loaded; the plot still works."); }
     drawMap();
   });
+}
+
+// --- places ----------------------------------------------------------------------------------
+// Names of real places, quieter than any unit. They are HTML, so no glyph server is needed, and they sit under
+// the markers in the map's own container, so a click or a drag on a name still reaches the map.
+const PLACES_KEY = "flattop.places";
+const RANK_ZOOM = { 1: 0, 2: 5.5, 3: 6.8 }; // the zoom at which each rank appears
+const PLACE_KINDS = ["airfield", "anchorage", "port", "town", "island"]; // the first that fits gives the mark
+const Places = {
+  on: (() => { try { return localStorage.getItem(PLACES_KEY) !== "off"; } catch { return true; } })(),
+  all: [], layer: null, els: new Map(), // place id -> { el, w, hgt }
+};
+
+function setPlaces(on) {
+  Places.on = on;
+  try { localStorage.setItem(PLACES_KEY, on ? "on" : "off"); } catch { /* private window: just don't remember */ }
+  PlaceToggle.show();
+  drawPlaces();
+}
+
+class PlaceToggle {
+  static show() {
+    PlaceToggle.btn.classList.toggle("off", !Places.on);
+    PlaceToggle.btn.setAttribute("aria-pressed", String(Places.on));
+    PlaceToggle.btn.title = Places.on ? "Hide place names" : "Show place names";
+  }
+  onAdd() {
+    PlaceToggle.btn = h("button", { type: "button", onclick: () => setPlaces(!Places.on) }, "⌖ Places");
+    PlaceToggle.show();
+    this.el = h("div", { class: "maplibregl-ctrl maplibregl-ctrl-group wx-toggle" }, PlaceToggle.btn);
+    return this.el;
+  }
+  onRemove() { this.el.remove(); }
+}
+
+async function loadPlaces() {
+  try { Places.all = await api("/api/places"); } // major places come first, so they get their room first
+  catch { return toast("Place names could not be loaded; the plot still works."); }
+  Places.all.sort((a, b) => a.rank - b.rank);
+  drawPlaces();
+}
+
+function placeEl(p) {
+  if (!Places.els.has(p.id)) {
+    const kind = PLACE_KINDS.find((k) => p.kinds.includes(k)) ?? "water";
+    const el = h("div", { class: `place r${p.rank} is-${kind}`, title: p.modern ? `${p.name} (now ${p.modern})` : p.name, "data-place": p.id },
+      kind !== "water" && h("i", {}), h("span", {}, p.name));
+    Places.layer.append(el);
+    const name = el.querySelector("span");
+    Places.els.set(p.id, { el, water: kind === "water", w: name.offsetWidth, hgt: name.offsetHeight });
+  }
+  return Places.els.get(p.id);
+}
+
+/** The size of the map, and the box at the top left that its buttons cover. */
+function mapSize() {
+  const m = map.getContainer().getBoundingClientRect(), b = map.getContainer().querySelector(".maplibregl-ctrl-top-left").getBoundingClientRect();
+  return { width: m.width, height: m.height, buttons: [0, 0, b.right - m.left, b.bottom - m.top] };
+}
+
+/** Put a name on each place that this zoom calls for, where no unit and no more important name is in the way. */
+function drawPlaces() {
+  if (!Places.layer || !S.d) return;
+  Places.layer.hidden = !Places.on;
+  if (!Places.on) return;
+  const zoom = map.getZoom(), bases = new Set(S.d.bases.map((b) => b.name));
+  const { width, height, buttons } = Places.size ??= mapSize();
+  const taken = S.markers.flatMap((m) => {
+    const p = map.project(m.getLngLat()), t = m.tagBox;
+    return [[p.x - 10, p.y - 10, p.x + 10, p.y + 10], ...(t ? [[p.x + t.x, p.y + t.y, p.x + t.x + t.w, p.y + t.y + t.h]] : [])];
+  });
+  taken.push(buttons);
+  const free = (boxes) => boxes.every((a) => taken.every((b) => a[2] < b[0] || a[0] > b[2] || a[3] < b[1] || a[1] > b[3]));
+  const shown = new Set();
+  for (const p of Places.all) {
+    if (zoom < RANK_ZOOM[p.rank] || bases.has(p.name) || !inArea(p.pos)) continue;
+    const { x, y } = map.project(ll(p.pos));
+    if (x < -80 || y < -20 || x > width + 80 || y > height + 20) continue;
+    const { el, water, w, hgt } = placeEl(p), half = hgt / 2, mark = [x - 4, y - 4, x + 4, y + 4];
+    const spots = water ? [[-w / 2, -half]] : [[7, -half], [-7 - w, -half], [-w / 2, 5], [-w / 2, -5 - hgt]]; // right, left, below, above
+    const box = ([dx, dy]) => [x + dx, y + dy, x + dx + w, y + dy + hgt];
+    const spot = spots.find((s) => free(water ? [box(s)] : [mark, box(s)]));
+    if (!spot) continue;
+    taken.push(box(spot), ...(water ? [] : [mark]));
+    shown.add(p.id);
+    el.style.transform = `translate(${x}px, ${y}px)`;
+    el.lastChild.style.transform = `translate(${spot[0]}px, ${spot[1]}px)`;
+  }
+  for (const [id, { el }] of Places.els) el.classList.toggle("shown", shown.has(id));
 }
 
 // --- clouds ----------------------------------------------------------------------------------
@@ -416,8 +539,11 @@ function declutter() {
     // Start the label clear of any symbol sitting just to the right of this one.
     const push = Math.max(0, ...pts.filter((q) => Math.abs(q.y - p.y) < 16 && q.x > p.x && q.x - p.x < 24).map((q) => q.x - p.x));
     const tag = m.getElement().querySelector(".tag");
-    if (tag) Object.assign(tag.style, { top: `${-1 + n * 14}px`, left: `${18 + push}px` });
+    if (!tag) return;
+    Object.assign(tag.style, { top: `${-1 + n * 14}px`, left: `${18 + push}px` });
+    m.tagBox = { x: 11 + push, y: -8 + n * 14, w: tag.offsetWidth, h: tag.offsetHeight }; // from the middle of the marker
   });
+  drawPlaces();
 }
 
 function targetContact(id) {
@@ -433,7 +559,7 @@ function targetContact(id) {
 }
 function onMapClick(e) {
   if (!S.picking || !S.selected) return;
-  const p = { lat: +e.lngLat.lat.toFixed(3), lon: +e.lngLat.lng.toFixed(3) };
+  const p = { lat: +e.lngLat.lat.toFixed(3), lon: +wrapLon(e.lngLat.lng).toFixed(3) };
   if (S.picking === "aim") {
     S.form.strike.aim = p;
     stopPicking();
@@ -530,6 +656,7 @@ function unitPanel(u) {
         S.picking === "move" ? "Click the map…" : "Set waypoint"),
       h("button", { onclick: () => { S.draft.moves = S.draft.moves.filter((o) => o.tf_id !== u.id).concat({ tf_id: u.id, waypoint: null, speed_kn: 0 }); render(); } }, "Stop")));
     sec.append(h("div", { class: "muted small" }, u.waypoint ? `Heading for ${fmtPos(u.waypoint)} at ${u.speed_kn} kn` : "Stopped"));
+    if (draftMove?.waypoint && !inArea(draftMove.waypoint)) sec.append(h("div", { class: "small hit" }, "This waypoint is outside the game area."));
   }
   const wx = weatherOver(u.pos);
   if (wx.length) sec.append(h("div", { class: "small cloud" }, `☁ Under cloud: ${wx.map((w) => w.name).join(", ")}`));
@@ -656,7 +783,8 @@ function contactsPanel() {
     cs.length ? h("ul", { class: "list small" }, cs.map((c) => h("li", { class: "click", onclick: () => targetContact(c.id) },
       h("b", { class: enemyOf(c.side ?? S.d.side) }, c.id),
       h("span", {}, `${c.description}${c.target_id ? ` (${c.target_id})` : ""} · course ${Math.round(c.reported_course)}°, ${Math.round(c.reported_speed_kn)} kn`
-        + (c.age_minutes != null ? ` · ${c.age_minutes} min old, ±${Math.round(c.uncertainty_nm)} nm` : "")))))
+        + (c.age_minutes != null ? ` · ${c.age_minutes} min old, ±${Math.round(c.uncertainty_nm)} nm` : "")
+        + (c.near ? ` · ${c.near}` : "")))))
       : h("div", { class: "muted small" }, "None. Send searches out at dawn."));
 }
 

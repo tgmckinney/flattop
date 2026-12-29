@@ -5,10 +5,9 @@ from __future__ import annotations
 import random
 from datetime import timedelta
 
-from flattop.geo import Area, Pos, bearing_deg, wrap_lon
+from flattop.geo import Area, Pos, bearing_deg, compass, wrap_lon
 from flattop.model import Front, GameState
 
-COMPASS = ("north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west")
 FRONTS_PER_DAY = 3.0
 THICK_RADIUS_NM = 90  # fronts this large are thick cloud; smaller ones are squalls
 
@@ -53,8 +52,7 @@ def generate_weather(
         radius = round(rng.uniform(40, 120))
         thick = radius >= THICK_RADIUS_NM
         c = area.centre
-        where = "centre" if abs(pos.lat - c.lat) + abs(wrap_lon(pos.lon - c.lon)) < 0.5 else COMPASS[
-            round(bearing_deg(c, pos) / 45) % 8]
+        where = "centre" if abs(pos.lat - c.lat) + abs(wrap_lon(pos.lon - c.lon)) < 0.5 else compass(bearing_deg(c, pos))
         fronts.append(Front(
             id=f"R{i + 1}",
             name=f"{'Front' if thick else 'Squalls'} {i + 1} ({where})",

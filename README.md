@@ -7,6 +7,7 @@ WW2 Pacific carrier campaign aid. The engine runs in phases, with simultaneous o
 | Module | Role |
 |---|---|
 | `model.py` | `GameState`: umpire truth (task forces, bases, contacts, missions, log) |
+| `places.py` | The places of the Pacific war (`data/places.json`), and words for a position: "60 nm north-east of Tulagi" |
 | `orders.py` | Per-phase orders: move, CAP, flight deck, search, strike |
 | `engine.py` | `step()` (fixed phase), `advance()` (run until something happens), `resolve_pending()` (tabletop result in) |
 | `resolve.py` | Air: `AutoResolver` (seeded) and `TabletopResolver` (pauses for the umpire). Surface: `AutoSurfaceResolver` and `TabletopSurfaceResolver` |
@@ -54,6 +55,17 @@ flyctl machine exec <machine-id> 'litestream restore -o /tmp/restore.db /data/fl
 ```
 
 Add `-timestamp 2026-11-28T12:00:00Z` to restore the database as it was at that time.
+
+## Places and the game area
+
+A scenario has an optional `area`: `west`, `east`, `south` and `north` in degrees. If `west` is greater than `east`, the area crosses the 180° line. The map opens on the area. The computer keeps its ships inside it. A player can leave, and gets one line in the log.
+
+`data/places.json` has one list for all scenarios. Each base in a scenario needs an entry with the same name.
+
+- `rank`: 1 shows at every zoom, 2 from zoom 5.5, 3 from zoom 6.8. Reports use only ranks 1 and 2.
+- `kinds`: what the place was during the war as a whole, not on one date.
+- `wide`: a large island. Reports do not measure from the middle of it.
+- `source`: where the position was checked. Most positions come from [GeoNames](https://www.geonames.org/) (CC BY 4.0).
 
 ## Weather
 

@@ -66,6 +66,21 @@ pre { white-space: pre-wrap; font-size: 12px; background: #0c1d2c; padding: 8px;
 .gl.lat { left: 6px; transform: translateY(-50%); }
 .maplibregl-canvas.picking { cursor: crosshair; }
 
+/* Place names: quiet, under every marker. A click on one goes through to the map. */
+.places { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.place { position: absolute; left: 0; top: 0; visibility: hidden; color: #c3cfd6; font-size: 10.5px; line-height: 13px; white-space: nowrap; text-shadow: 0 0 2px #04101a, 0 0 3px #04101a, 0 0 3px #04101a; }
+.place.shown { visibility: visible; pointer-events: auto; }
+.place span { position: absolute; left: 0; top: 0; }
+.place.r1 { font-size: 11.5px; line-height: 14px; color: #d8e1e6; } .place.r3 { font-size: 10px; color: #b1bfc8; }
+.place.is-water { font-style: italic; color: #9fc3dc; letter-spacing: .03em; } .place.is-water.r1 { letter-spacing: .12em; }
+.place i { position: absolute; left: -3px; top: -3px; width: 6px; height: 6px; box-sizing: border-box; background: currentColor; box-shadow: 0 0 2px #04101a; }
+.place.is-port i { border-radius: 50%; }
+.place.is-town i { border-radius: 50%; left: -2px; top: -2px; width: 4px; height: 4px; }
+.place.is-anchorage i { border-radius: 50%; background: none; border: 1.5px solid currentColor; }
+.place.is-island i { left: -2px; top: -2px; width: 4px; height: 4px; transform: rotate(45deg); }
+.place.is-airfield i { left: -4px; top: -4px; width: 8px; height: 8px; clip-path: polygon(38% 0, 62% 0, 62% 38%, 100% 38%, 100% 62%, 62% 62%, 62% 100%, 38% 100%, 38% 62%, 0 62%, 0 38%, 38% 38%); }
+.maplibregl-canvas.picking ~ .places .place { cursor: crosshair; }
+
 /* Clouds float above every marker but under the map controls, and never catch clicks. */
 #clouds { position: absolute; inset: 0; z-index: 1; overflow: hidden; pointer-events: none; transition: opacity .4s ease; }
 #clouds.off { opacity: 0; }
@@ -89,6 +104,8 @@ pre { white-space: pre-wrap; font-size: 12px; background: #0c1d2c; padding: 8px;
 /* Light sea: dark text with a pale halo, so labels read on the light map. */
 .light-sea .tag { color: #10202e; text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 2px #fff; }
 .light-sea .sym.plane { text-shadow: 0 0 3px #fff; }
+.light-sea .place { color: #33424c; text-shadow: 0 0 2px #fff, 0 0 3px #fff, 0 0 3px #fff; } .light-sea .place.r1 { color: #1f2c35; }
+.light-sea .place.is-water { color: #1d5279; } .light-sea .place i { box-shadow: 0 0 2px #fff; }
 .light-sea .gl { color: #2c4d68; text-shadow: 0 0 2px #fff, 0 0 2px #fff; }
 .light-sea .gl.major { color: #1b3850; }
 .light-sea .maplibregl-ctrl-attrib.maplibregl-compact { background: rgba(255, 255, 255, .8); color: #345; }

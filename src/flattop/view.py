@@ -20,6 +20,7 @@ from flattop.model import (
     StrikeMission,
     TaskForce,
 )
+from flattop.places import near
 
 
 class ContactView(BaseModel):
@@ -32,6 +33,7 @@ class ContactView(BaseModel):
     reported_course: float
     reported_speed_kn: float
     description: str
+    near: str | None = None  # words for `estimated_pos`
 
 
 class WeatherView(BaseModel):
@@ -83,7 +85,7 @@ def view(state: GameState, side: Side, *, with_forecast: bool = True) -> SideVie
             id=c.id, reported_at=c.reported_at, age_minutes=round(age_hours(c, state.time) * 60),
             reported_pos=c.reported_pos, estimated_pos=pos, uncertainty_nm=round(unc, 1),
             reported_course=c.reported_course, reported_speed_kn=c.reported_speed_kn,
-            description=c.description,
+            description=c.description, near=near(pos),
         ))
     return SideView(
         side=side,

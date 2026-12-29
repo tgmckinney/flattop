@@ -3,11 +3,14 @@
 from datetime import timedelta
 
 import pytest
-from test_engine import AUTO, JP, US
+from test_deck import report
+from test_engine import AUTO, JP, US, staged
 
 from flattop.engine import DEFAULT_INTERRUPTS, advance, step
-from flattop.geo import Area, Pos, destination
+from flattop.geo import Area, Pos, bearing_deg, destination, distance_nm, fmt_pos
 from flattop.model import GameState
+from flattop.orders import Orders, SearchOrder
+from flattop.places import near, places
 from flattop.scenario import list_scenarios, load_scenario
 from flattop.view import view
 
@@ -92,3 +95,65 @@ def test_both_sides_see_the_area():
     s = load_scenario("eastern_solomons")
     assert view(s, US).area == view(s, JP).area == s.area == Area(south=-18, north=0, west=146, east=170)
     assert s.end - s.time > timedelta(days=2)
+
+
+# --- the place list -----------------------------------------------------------------------------
+
+
+def test_place_list_is_sound():
+    ps = places()
+    assert 100 <= len(ps) <= 150 and len({p.id for p in ps}) == len({p.name for p in ps}) == len(ps)
+    theatre = Area(south=-50, north=60, west=95, east=-150)
+    for p in ps:
+        assert theatre.contains(p.pos) and p.kinds and p.source, p.id
+        assert p.kinds == ["water"] or "water" not in p.kinds, p.id
+        assert p.modern != p.name
+    for name in ("Port Moresby", "Rabaul", "Shortland", "Truk", "Tulagi", "Nouméa", "Midway", "Pearl Harbor"):
+        assert next(p for p in ps if p.name == name).rank == 1
+
+
+@pytest.mark.parametrize("name", list_scenarios())
+def test_each_scenario_base_is_a_place(name):
+    by_name = {p.name: p for p in places()}
+    for b in load_scenario(name).airbases:
+        assert distance_nm(by_name[b.name].pos, b.pos) <= 10, b.name
+
+
+def test_near():
+    tulagi = next(p.pos for p in places() if p.name == "Tulagi")
+    assert near(destination(tulagi, 45, 3)) == "near Tulagi"
+    assert near(destination(tulagi, 45, 61)) == "60 nm north-east of Tulagi"
+    assert near(Pos(lat=30, lon=-150)) is None  # more than 200 nm from every place
+    lunga = next(p for p in places() if p.name == "Lunga Point")
+    assert lunga.rank == 3 and "Lunga" not in near(lunga.pos)
+    malaita = next(p for p in places() if p.name == "Malaita")
+    assert "Malaita" not in near(malaita.pos)  # 90 nm long: a distance from its middle would mislead
+    coral = next(p for p in places() if p.name == "Coral Sea")
+    assert "Coral Sea" not in (near(coral.pos) or "")
+
+
+def _search_game() -> GameState:
+    s = load_scenario("eastern_solomons")
+    s.weather = []
+    s = staged(s)
+    s.searches = []
+    return s
+
+
+def test_sighting_names_a_place_from_the_reported_position():
+    s = _search_game()
+    kb = s.tf("KB")
+    brg = bearing_deg(s.tf("TF16").pos, kb.pos)
+    o = Orders(searches=[SearchOrder(source_id="TF16", ship="Enterprise", aircraft="SBD", count=8,
+                                     bearing_from=(brg - 20) % 360, bearing_to=(brg + 20) % 360)])
+    s = step(s, {US: o}, minutes=240, resolver=AUTO).state
+    c = next(c for c in s.contacts if c.side is US and c.target_id == "KB")
+    e = next(e for e in s.log if e.kind == "sighting" and US in e.visible_to and e.refs["contact"] == c.id)
+    assert f"at {fmt_pos(c.reported_pos)}, {near(c.reported_pos)}, course" in e.text
+
+
+def test_contacts_have_the_words_for_where_they_are_now():
+    s = _search_game()
+    report(s, "KB")
+    v = next(iter(view(s, US).contacts))
+    assert v.near == near(v.estimated_pos)

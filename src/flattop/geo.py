@@ -8,6 +8,7 @@ from typing import Self
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 EARTH_RADIUS_NM = 3440.065
+COMPASS = ("north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west")
 
 
 class Pos(BaseModel):
@@ -100,6 +101,11 @@ def in_sector(bearing: float, start: float, end: float) -> bool:
 def sector_width(start: float, end: float) -> float:
     w = (end - start) % 360
     return 360.0 if w == 0 else w
+
+
+def compass(bearing: float) -> str:
+    """The nearest of the eight compass points."""
+    return COMPASS[round(bearing / 45) % 8]
 
 
 def fmt_pos(p: Pos) -> str:
