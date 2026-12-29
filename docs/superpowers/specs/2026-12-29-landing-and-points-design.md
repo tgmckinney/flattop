@@ -1,6 +1,6 @@
 # Landing and points
 
-Status: draft 2026-12-29, awaiting approval. Checked once by a fresh reviewer. Project 1 of 4 for open play.
+Status: approved 2026-12-29. Checked once by a fresh reviewer. Project 1 of 4 for open play.
 
 Items marked **(call)** are the author's decisions, open to correction. Everything else was agreed in conversation or is a fact about the code.
 
