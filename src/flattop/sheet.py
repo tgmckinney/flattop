@@ -26,7 +26,8 @@ def engagement_sheet(e: Engagement, types: dict[str, AircraftType]) -> str:
         *[f"| {s.name} | {s.type} | {s.damage} | {s.ratings.capacity} | {s.ratings.aa} |"
           for s in e.ships],
         "",
-        "Return result as EngagementResult JSON: attacker_losses, cap_losses, ship_damage (by ship name).",
+        "Return result as EngagementResult JSON: attacker_losses, cap_losses, hits (a list of ship, cause, points).",
+        "Cause is bomb or torpedo.",
     ]
     return "\n".join(lines)
 
@@ -48,5 +49,6 @@ def surface_sheet(a: SurfaceAction, doctrine: dict[Side, Doctrine]) -> str:
             *[f"| {s.name} | {s.type} | {s.damage} | {s.ratings.capacity} | {s.ratings.guns} "
               f"| {s.ratings.torpedoes} | {s.radar_nm:g} |" for s in a.ships[side]],
         ]
-    lines += ["", "Return result as SurfaceResult JSON: ship_damage by side, then by ship name."]
+    lines += ["", "Return result as SurfaceResult JSON: hits by side (a list of ship, cause, points).",
+              "Cause is gunfire or torpedo."]
     return "\n".join(lines)

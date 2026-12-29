@@ -26,6 +26,8 @@ from flattop.model import (
     Event,
     EventKind,
     GameState,
+    Hit,
+    HitReport,
     SearchMission,
     Ship,
     Side,
@@ -450,7 +452,7 @@ def _apply_result(state: GameState, e: Engagement, r: EngagementResult, out: lis
             n -= take
     target = state.tf(e.target_tf)
     assert target is not None
-    hit, sunk = _damage_tf(state, target, r.ship_damage, _rng(state, f"hits:{e.id}"), out)
+    hit, sunk = _damage_tf(state, target, r.hits, _rng(state, f"hits:{e.id}"), out)
 
     defender = target.side
     lost_att = sum(r.attacker_losses.values())
@@ -468,25 +470,34 @@ def _apply_result(state: GameState, e: Engagement, r: EngagementResult, out: lis
     _turn_home(state, m)
 
 
-def _hit(ship: Ship, d: int, rng: random.Random) -> None:
+def _hit(ship: Ship, report: HitReport, at: datetime, rng: random.Random) -> None:
     """Add damage. Each new point is repairable at sea with chance REPAIRABLE_P. A sunk ship has nothing to repair."""
-    d = min(d, ship.ratings.capacity - ship.damage)
+    d = min(report.points, ship.ratings.capacity - ship.damage)
     if d <= 0:
         return
+    hit = Hit(time=at, cause=report.cause, points=d)
+    ship.hits.append(hit)
     ship.damage += d
-    ship.repairable = 0 if ship.sunk else ship.repairable + sum(rng.random() < REPAIRABLE_P for _ in range(d))
+    if ship.sunk:
+        ship.repairable = 0
+        for h in ship.hits:
+            h.repairable = 0
+        return
+    hit.repairable = sum(rng.random() < REPAIRABLE_P for _ in range(d))
+    ship.repairable += hit.repairable
 
 
-def _damage_tf(state: GameState, tf: TaskForce, damage: Mapping[str, int], rng: random.Random,
+def _damage_tf(state: GameState, tf: TaskForce, hits: list[HitReport], rng: random.Random,
                out: list[Event]) -> tuple[list[str], list[str]]:
-    """Apply damage by ship name. Returns (hit, sunk) names. Aircraft go down with the last carrier."""
+    """Apply hits by ship name. Returns (hit, sunk) names. Aircraft go down with the last carrier."""
     hit: list[str] = []
     sunk: list[str] = []
     for ship in tf.ships:
-        d = damage.get(ship.name, 0)
-        if d <= 0 or ship.sunk:
+        mine = [h for h in hits if h.ship == ship.name]
+        if not mine or ship.sunk:
             continue
-        _hit(ship, d, rng)
+        for h in mine:
+            _hit(ship, h, state.time, rng)
         (sunk if ship.sunk else hit).append(ship.name)
     carrier_lost = any(s.name in sunk and s.type in ("CV", "CVL") for s in tf.ships)
     if carrier_lost and tf.air and not any(s.type in ("CV", "CVL") and not s.sunk for s in tf.ships):
@@ -610,7 +621,7 @@ def _apply_surface(state: GameState, act: SurfaceAction, res: SurfaceResult, out
     assert all(tfs.values())
     seen_as = {side: _seen_as(state, act, side, tfs[side.enemy]) for side in tfs}  # before damage
     rng = _rng(state, f"hits:{act.id}")
-    losses = {side: _damage_tf(state, tf, res.ship_damage.get(side, {}), rng, out) for side, tf in sorted(tfs.items())}
+    losses = {side: _damage_tf(state, tf, res.hits.get(side, []), rng, out) for side, tf in sorted(tfs.items())}
     for side, tf in sorted(tfs.items()):
         hit, sunk = losses[side]
         e_hit, e_sunk = losses[side.enemy]
@@ -659,6 +670,9 @@ def _damage_control(state: GameState, hours: float, busy: set[str], out: list[Ev
             deck_was_out = ship.deck_out
             ship.damage -= 1
             ship.repairable -= 1
+            if (h := next((h for h in ship.hits if h.repairable > 0), None)) is not None:  # the oldest first
+                h.repairable -= 1
+                h.patched += 1
             deck = " Her flight deck is in use again." if deck_was_out and not ship.deck_out else ""
             _emit(state, out, "repaired", f"{ship.name}: damage control repaired one hit.{deck}", tf.side)
 

@@ -245,3 +245,18 @@ def test_old_save_with_pending_battle_can_be_resolved(api, db):
     assert sheets.status_code == 200
     eid = sheets.json()[0]["engagement"]["id"]
     assert api.post(f"/api/seats/{umpire}/engagements/{eid}", json={"ship_damage": {}}).status_code == 200
+
+
+def test_tabletop_hits_reach_the_ship_and_stay_hidden_from_the_attacker(api, db):
+    umpire, _ = pending_air_battle(api, db)
+    battle = api.get(f"/api/seats/{umpire}/engagements").json()[0]["engagement"]
+    url = f"/api/seats/{umpire}/engagements/{battle['id']}"
+    hit = {"ship": "Shokaku", "cause": "torpedo", "points": 2}
+    assert api.post(url, json={"hits": [hit], "ship_damage": {"Shokaku": 1}}).status_code == 422
+    body = api.post(url, json={"hits": [hit]}).json()
+    shokaku = next(sh for t in body["state"]["task_forces"] for sh in t["ships"] if sh["name"] == "Shokaku")
+    assert [(h["cause"], h["points"], h["time"]) for h in shokaku["hits"]] == [("torpedo", 2, battle["time"])]
+    with sqlite3.connect(db) as c:
+        us = c.execute("SELECT token FROM seats WHERE role = 'allied'").fetchone()[0]
+    view = api.get(f"/api/seats/{us}").json()["view"]
+    assert not [sh for t in view["task_forces"] for sh in t["ships"] if sh["hits"]]

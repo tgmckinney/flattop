@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime, time
 from enum import StrEnum
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, Self
 
 from pydantic import BaseModel, Discriminator, Field, Tag, model_validator
 
@@ -60,6 +60,27 @@ GENERIC_RATINGS: dict[str, ShipRatings] = {
 }
 
 
+Cause = Literal["bomb", "torpedo", "gunfire", "unknown"]
+
+
+class Hit(BaseModel):
+    """One entry in a ship's damage history. `points - patched` is what still counts as damage."""
+
+    time: datetime | None = None  # None: from a game saved before ships had a history
+    cause: Cause
+    points: int
+    repairable: int = 0  # points that damage control at sea can still fix
+    patched: int = 0  # points that damage control has fixed
+
+
+class HitReport(BaseModel):
+    """A hit in a battle result, before the engine applies it."""
+
+    ship: str
+    cause: Cause
+    points: int = Field(ge=1)
+
+
 class Ship(BaseModel):
     name: str
     type: ShipType
@@ -70,12 +91,19 @@ class Ship(BaseModel):
     hull_no: str | None = None
     aa: int | None = Field(default=None, ge=1, le=10)  # scenario override of the class AA rating
     ratings: ShipRatings
+    hits: list[Hit] = Field(default_factory=list)  # oldest first
 
     @model_validator(mode="before")
     @classmethod
-    def _generic_ratings(cls, data: Any) -> Any:
-        if isinstance(data, dict) and not data.get("ratings") and data.get("type") in GENERIC_RATINGS:
-            return {**data, "ratings": GENERIC_RATINGS[data["type"]].model_copy()}
+    def _fill_older_saves(cls, data: Any) -> Any:
+        """Ships saved before the ship library have no ratings, and damage with no history."""
+        if not isinstance(data, dict):
+            return data
+        data = dict(data)
+        if not data.get("ratings") and data.get("type") in GENERIC_RATINGS:
+            data["ratings"] = GENERIC_RATINGS[data["type"]].model_copy()
+        if data.get("damage") and not data.get("hits"):
+            data["hits"] = [Hit(cause="unknown", points=data["damage"], repairable=data.get("repairable", 0))]
         return data
 
     @property
@@ -209,16 +237,43 @@ Pending = Annotated[
 ]
 
 
+def _match_hits(hits: list[HitReport], damage: dict[str, int]) -> tuple[list[HitReport], dict[str, int]]:
+    """Fill in whichever of the two is missing. Damage with no hits has an unknown cause."""
+    if not hits:
+        return [HitReport(ship=n, cause="unknown", points=d) for n, d in damage.items() if d > 0], damage
+    totals: dict[str, int] = {}
+    for h in hits:
+        totals[h.ship] = totals.get(h.ship, 0) + h.points
+    if damage:
+        for n in sorted(totals.keys() | damage.keys()):
+            if totals.get(n, 0) != damage.get(n, 0):
+                raise ValueError(f"hits and ship_damage do not agree for {n}")
+    return hits, totals
+
+
 class SurfaceResult(BaseModel):
     ship_damage: dict[Side, dict[str, int]] = Field(default_factory=dict)  # side -> ship name -> damage added
+    hits: dict[Side, list[HitReport]] = Field(default_factory=dict)  # the same damage, hit by hit, with causes
     notes: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _match(self) -> Self:
+        for side in sorted(self.hits.keys() | self.ship_damage.keys()):
+            self.hits[side], self.ship_damage[side] = _match_hits(self.hits.get(side, []), self.ship_damage.get(side, {}))
+        return self
 
 
 class EngagementResult(BaseModel):
     attacker_losses: dict[str, int] = Field(default_factory=dict)
     cap_losses: dict[str, int] = Field(default_factory=dict)
     ship_damage: dict[str, int] = Field(default_factory=dict)  # ship name -> damage added
+    hits: list[HitReport] = Field(default_factory=list)  # the same damage, hit by hit, with causes
     notes: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _match(self) -> Self:
+        self.hits, self.ship_damage = _match_hits(self.hits, self.ship_damage)
+        return self
 
 
 EventKind = Literal[

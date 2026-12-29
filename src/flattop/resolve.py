@@ -10,6 +10,7 @@ from flattop.model import (
     Doctrine,
     Engagement,
     EngagementResult,
+    HitReport,
     Ship,
     Side,
     SurfaceAction,
@@ -97,6 +98,7 @@ class AutoResolver:
                 if shot:
                     _add(res.attacker_losses, k)
 
+        hits: list[HitReport] = []
         carriers = [s for s in afloat if s.type in ("CV", "CVL")]
         for k in releasing:
             if not afloat:
@@ -104,15 +106,15 @@ class AutoResolver:
             pool = carriers if carriers and rng.random() < CARRIER_FIXATION else afloat
             ship = rng.choice(pool)
             if rng.random() < types[k].hit_prob:
-                _add(res.ship_damage, ship.name, types[k].damage)
+                cause = "torpedo" if types[k].role == "torpedo" else "bomb"
+                hits.append(HitReport(ship=ship.name, cause=cause, points=types[k].damage))
 
         released = len(releasing)
-        hits = sum(1 for _ in res.ship_damage)
         res.notes.append(
             f"{sum(e.attackers.values())} attackers, {sum(cap.values())} CAP; "
-            f"{released} released; {hits} ships hit"
+            f"{released} released; {len({h.ship for h in hits})} ships hit"
         )
-        return res
+        return EngagementResult(attacker_losses=res.attacker_losses, cap_losses=res.cap_losses, hits=hits, notes=res.notes)
 
 
 class SurfaceResolver(Protocol):
@@ -137,12 +139,14 @@ class AutoSurfaceResolver:
         fleet: dict[Side, dict[str, Ship]] = {
             side: {s.name: s.model_copy() for s in ships if not s.sunk} for side, ships in sorted(a.ships.items())
         }
-        added: dict[Side, dict[str, int]] = {side: {} for side in fleet}
+        guns: dict[Side, dict[str, int]] = {side: {} for side in fleet}  # one entry per ship for the whole action
+        torpedoes: dict[Side, list[HitReport]] = {side: [] for side in fleet}
         torpedoes_fired: set[Side] = set()
         p_gun = GUN_HIT_DAY if a.daylight else GUN_HIT_NIGHT
         rounds = ROUNDS_DAY if a.daylight else ROUNDS_NIGHT
         for rnd in range(rounds):
-            incoming: dict[Side, dict[str, int]] = {side: {} for side in fleet}
+            shells: dict[Side, dict[str, int]] = {side: {} for side in fleet}
+            fish: dict[Side, dict[str, int]] = {side: {} for side in fleet}
             for side in sorted(fleet):
                 if rnd == 0 and side in a.surprised:
                     continue
@@ -156,20 +160,24 @@ class AutoSurfaceResolver:
                     cls = ship.ratings
                     for _ in range(cls.guns):
                         if rng.random() < p_gun:
-                            _add(incoming[side.enemy], rng.choice(enemy).name)
+                            _add(shells[side.enemy], rng.choice(enemy).name)
                     for _ in range(cls.torpedoes if fire_torpedoes else 0):
                         if rng.random() < p_torp:
-                            _add(incoming[side.enemy], rng.choice(enemy).name, TORPEDO_DAMAGE)
-            for side, hits in incoming.items():  # fire in one round is simultaneous
-                for name, d in sorted(hits.items()):
-                    ship = fleet[side][name]
-                    d = min(d, ship.ratings.capacity - ship.damage)
-                    if d > 0:
+                            _add(fish[side.enemy], rng.choice(enemy).name)
+            for side, ships in fleet.items():  # fire in one round is simultaneous
+                for name, ship in sorted(ships.items()):
+                    if d := min(shells[side].get(name, 0), ship.ratings.capacity - ship.damage):
                         ship.damage += d
-                        _add(added[side], name, d)
+                        _add(guns[side], name, d)
+                    for _ in range(fish[side].get(name, 0)):
+                        if d := min(TORPEDO_DAMAGE, ship.ratings.capacity - ship.damage):
+                            ship.damage += d
+                            torpedoes[side].append(HitReport(ship=name, cause="torpedo", points=d))
         sunk = {side: sum(1 for s in ships.values() if s.sunk) for side, ships in fleet.items()}
+        hits = {side: [HitReport(ship=n, cause="gunfire", points=d) for n, d in guns[side].items()] + torpedoes[side]
+                for side in fleet}
         return SurfaceResult(
-            ship_damage=added,
+            hits=hits,
             notes=[f"{rounds} rounds; " + "; ".join(
-                f"{side}: {len(added[side])} ships hit, {sunk[side]} sunk" for side in sorted(fleet))],
+                f"{side}: {len({h.ship for h in hits[side]})} ships hit, {sunk[side]} sunk" for side in sorted(fleet))],
         )

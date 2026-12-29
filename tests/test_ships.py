@@ -1,11 +1,27 @@
 import json
+import random
 import re
+from datetime import datetime
 
 import pytest
+from test_surface import place
 
 from flattop import ships
-from flattop.model import GENERIC_RATINGS, GameState, Side
-from flattop.resolve import FLAK_PER_POINT
+from flattop.engine import step
+from flattop.geo import Pos
+from flattop.model import (
+    GENERIC_RATINGS,
+    Engagement,
+    EngagementResult,
+    GameState,
+    Hit,
+    HitReport,
+    Ship,
+    Side,
+    SurfaceAction,
+    SurfaceResult,
+)
+from flattop.resolve import FLAK_PER_POINT, AutoResolver, AutoSurfaceResolver, TabletopSurfaceResolver
 from flattop.scenario import load_scenario
 from flattop.ships import outlines, rate_ships, ship_classes
 
@@ -100,3 +116,122 @@ def test_ratings_are_kept_when_the_library_changes(s0, monkeypatch):
 def test_start_air(s0):
     assert s0.start_air[US]["F4F"] == 28 + 29 + 14
     assert s0.start_air[JP]["G4M"] == 24
+
+
+# --- hits ---------------------------------------------------------------------------------------
+
+NOON = datetime(1942, 8, 24, 12)
+
+
+def totals(hits: list[HitReport]) -> dict[str, int]:
+    out: dict[str, int] = {}
+    for h in hits:
+        out[h.ship] = out.get(h.ship, 0) + h.points
+    return out
+
+
+def assert_history_adds_up(ship: Ship) -> None:
+    assert ship.damage == sum(h.points - h.patched for h in ship.hits), ship.name
+    assert ship.repairable == sum(h.repairable for h in ship.hits), ship.name
+
+
+def night_action(s0: GameState) -> GameState:
+    """TAN 3 nm from TF 16 after dark, everyone stopped, clear skies."""
+    s = place(s0, 3)
+    s.time, s.weather = datetime(1942, 8, 23, 22), []
+    for tf in s.task_forces:
+        tf.waypoint, tf.speed_kn = None, 0
+    return s
+
+
+@pytest.mark.parametrize(("aircraft", "cause", "points"), [("TBF", "torpedo", 2), ("SBD", "bomb", 1)])
+def test_auto_air_hits_carry_causes(s0, aircraft, cause, points):
+    e = Engagement(id="E1", time=NOON, pos=Pos(lat=-5, lon=163), daylight=True, attacker_side=US, strike_id="K1",
+                   attackers={aircraft: 30}, target_tf="KB", covering_tfs=["KB"], defender_cap={}, ships=s0.tf("KB").ships)
+    seen = 0
+    for i in range(50):
+        r = AutoResolver().resolve(e, s0.aircraft_types, random.Random(i))
+        assert all((h.cause, h.points) == (cause, points) for h in r.hits)
+        assert totals(r.hits) == r.ship_damage
+        seen += len(r.hits)
+    assert seen
+
+
+def test_auto_surface_hits_carry_causes(s0):
+    act = SurfaceAction(id="A1", time=NOON, pos=Pos(lat=-9, lon=160), daylight=False, tfs={US: "TF16", JP: "TAN"},
+                        ships={US: s0.tf("TF16").ships, JP: s0.tf("TAN").ships})
+    causes = set()
+    for i in range(50):
+        r = AutoSurfaceResolver().resolve(act, s0.doctrine, random.Random(i))
+        for side in Side:
+            hits = r.hits.get(side, [])
+            assert totals(hits) == r.ship_damage.get(side, {})
+            gunned = [h.ship for h in hits if h.cause == "gunfire"]
+            assert len(gunned) == len(set(gunned)), "gunfire on one ship is one entry"
+            causes |= {h.cause for h in hits}
+    assert causes == {"gunfire", "torpedo"}
+
+
+def test_hit_history_matches_damage_through_a_day(s0):
+    r = step(night_action(s0), minutes=24 * 60, resolver=AutoResolver())
+    hurt = [sh for sh in all_ships(r.state) if sh.hits]
+    assert hurt and any(h.patched for sh in hurt for h in sh.hits)
+    for sh in all_ships(r.state):
+        assert_history_adds_up(sh)
+    assert all(h.time is not None for sh in hurt for h in sh.hits)
+
+
+def fight(s0: GameState, us_hits: list[HitReport]) -> GameState:
+    r = step(night_action(s0), minutes=10, resolver=AutoResolver(), surface_resolver=TabletopSurfaceResolver())
+    act = r.state.pending[0]
+    return ships_after(r.state, act.id, us_hits)
+
+
+def ships_after(s: GameState, act_id: str, us_hits: list[HitReport]) -> GameState:
+    from flattop.engine import resolve_pending
+
+    return resolve_pending(s, act_id, SurfaceResult(hits={US: us_hits})).state
+
+
+def test_overkill_is_trimmed(s0):
+    s = fight(s0, [HitReport(ship="Balch", cause="bomb", points=1), HitReport(ship="Balch", cause="torpedo", points=2),
+                   HitReport(ship="Balch", cause="gunfire", points=1)])
+    balch = next(sh for sh in all_ships(s) if sh.name == "Balch")
+    assert balch.sunk and [(h.cause, h.points, h.repairable) for h in balch.hits] == [("bomb", 1, 0), ("torpedo", 1, 0)]
+    assert_history_adds_up(balch)
+
+
+def test_damage_control_patches_the_oldest_hit_first(s0):
+    s = s0
+    ent = s.tf("TF16").ships[0]
+    ent.hits = [Hit(time=NOON, cause="bomb", points=1), Hit(time=NOON, cause="bomb", points=1, repairable=1),
+                Hit(time=NOON, cause="torpedo", points=2, repairable=2)]
+    ent.damage, ent.repairable = 4, 3
+    patched = []
+    while ent.repairable:
+        s = step(s, minutes=10, resolver=AutoResolver()).state
+        ent = s.tf("TF16").ships[0]
+        patched.append(tuple(h.patched for h in ent.hits))
+        assert_history_adds_up(ent)
+    assert list(dict.fromkeys(patched))[-3:] == [(0, 1, 0), (0, 1, 1), (0, 1, 2)]
+
+
+def test_disagreeing_result_is_refused():
+    hit = HitReport(ship="Shokaku", cause="bomb", points=1)
+    with pytest.raises(ValueError, match="hits and ship_damage do not agree for Shokaku"):
+        EngagementResult(hits=[hit], ship_damage={"Shokaku": 2})
+    with pytest.raises(ValueError, match="hits and ship_damage do not agree for Jintsu"):
+        SurfaceResult(hits={JP: [HitReport(ship="Jintsu", cause="gunfire", points=1)]}, ship_damage={JP: {"Jintsu": 2}})
+
+
+def test_damage_without_hits_is_unknown():
+    r = EngagementResult(ship_damage={"Shokaku": 2, "Zuikaku": 0})
+    assert r.hits == [HitReport(ship="Shokaku", cause="unknown", points=2)]
+    assert EngagementResult(hits=r.hits).ship_damage == {"Shokaku": 2}
+
+
+def test_old_save_with_damage_gets_an_unknown_hit(s0):
+    ent = s0.tf("TF16").ships[0]
+    ent.damage, ent.repairable = 3, 1
+    s = GameState.model_validate(as_old_save(s0))
+    assert s.tf("TF16").ships[0].hits == [Hit(time=None, cause="unknown", points=3, repairable=1)]
