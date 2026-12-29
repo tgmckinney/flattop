@@ -24,6 +24,7 @@ from flattop.model import (
     ScoutPrep,
     Ship,
     StrikePrep,
+    Target,
     TaskForce,
     add_planes,
     take_planes,
@@ -267,6 +268,7 @@ class _Tick:
         take_planes(p.aircraft, gone)
         self.left[c.name] -= count(gone)
         parts = self.tf.forming.setdefault(p.id, {})
+        self.tf.forming_to.setdefault(p.id, Target(contact_id=p.contact_id, aim=p.aim))
         parts[c.name] = add_planes(parts.get(c.name, {}), gone)
         if not p.up:
             p.launching, p.ready_at = False, None

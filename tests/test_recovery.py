@@ -1,6 +1,7 @@
 from test_engine import US, staged
 
-from flattop.engine import _land, hangar_room
+from flattop.deck import hangar_room
+from flattop.engine import _divert, _land
 from flattop.geo import destination
 from flattop.scenario import load_scenario
 
@@ -20,16 +21,15 @@ def test_overflow_diverts_to_nearest_deck_with_room_then_ditches():
     s = staged(load_scenario("eastern_solomons"))
     tf16, tf11 = s.tf("TF16"), s.tf("TF11")
     tf11.pos = destination(tf16.pos, 270, 30)
-    big_e, sara = ship(s, "Enterprise"), ship(s, "Saratoga")
-    room16, room11 = hangar_room(big_e), hangar_room(sara)
+    sara = ship(s, "Saratoga")
+    room = hangar_room(sara)
     for b in s.airbases:  # keep shore fields out of reach
         b.pos = destination(tf16.pos, 180, 900)
     out = []
-    _land(s, US, "TF16", tf16.pos, {"SBD": room16 + room11 + 5}, "Strike X", "strike_recovered", out, home="Enterprise")
-    assert hangar_room(big_e) == 0 and hangar_room(sara) == 0
-    text = " ".join(e.text for e in out)
-    assert f"{room16} recovered" in text and f"{room11} diverted to Saratoga" in text
-    assert any(e.kind == "aircraft_lost" and "5 aircraft lost" in e.text for e in out)
+    _divert(s, US, tf16.pos, {"SBD": room + 5}, "Strike X", "strike", out, not_to=tf16)
+    assert hangar_room(sara) == 0 and sum(r.aircraft["SBD"] for r in sara.deck.returning) == room
+    assert f"{room} diverted to Saratoga" in out[0].text
+    assert out[1].kind == "aircraft_ditched" and "5 aircraft ditched" in out[1].text
 
 
 def test_floatplanes_need_no_deck_space():
@@ -37,7 +37,7 @@ def test_floatplanes_need_no_deck_space():
     tf16, big_e = s.tf("TF16"), ship(s, "Enterprise")
     big_e.deck.below["SBD"] += hangar_room(big_e)  # deck full
     out = []
-    _land(s, US, "TF16", tf16.pos, {"SOC": 2}, "Search X", "search_returned", out)
+    _land(s, US, "TF16", tf16.pos, {"SOC": 2}, "Search X", "search", out)
     assert [e.kind for e in out] == ["search_returned"] and hangar_room(big_e) == 0
     assert tf16.air == {"SOC": 7}
 

@@ -41,9 +41,19 @@ class StrikeOrder(BaseModel):
     when: Literal["launch", "deck", "below"] = "launch"  # what to do when the planes are armed
 
 
+class DeckOrder(BaseModel):
+    tf_id: str
+    ship: str
+    action: Literal["launch_now", "clear", "stand_down", "strike_first", "landings_first", "retarget"]
+    contact_id: str | None = None  # retarget only, as are the next two
+    aim: Pos | None = None
+    when: Literal["launch", "deck", "below"] | None = None
+
+
 class Orders(BaseModel):
     moves: list[MoveOrder] = Field(default_factory=list)
     cap: list[CapOrder] = Field(default_factory=list)
+    decks: list[DeckOrder] = Field(default_factory=list)
     searches: list[SearchOrder] = Field(default_factory=list)
     strikes: list[StrikeOrder] = Field(default_factory=list)
 

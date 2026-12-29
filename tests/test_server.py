@@ -107,7 +107,7 @@ def test_umpire_tabletop_flow(api, db):
     submit(api, seats["japan"])
     body = submit(api, seats["allied"], SEARCH)
     cid = kb_contact_id(body, s)
-    strike = Orders(strikes=[StrikeOrder(source_id="TF16", contact_id=cid, parts={"Enterprise": {"SBD": 20, "TBF": 10, "F4F": 8}})])
+    strike = Orders(strikes=[StrikeOrder(source_id="TF16", contact_id=cid, parts={"Enterprise": {"SBD": 20, "TBF": 10, "F4F": 6}})])
     submit(api, seats["allied"], strike, advance="run")
     body = submit(api, seats["japan"], advance="run")
     assert body["status"]["awaiting_umpire"]
@@ -188,7 +188,7 @@ def test_player_responses_never_leak_enemy_truth(api, db):
 
     body = both(SEARCH, "phase")
     cid = kb_contact_id(body, s)
-    both(Orders(strikes=[StrikeOrder(source_id="TF16", contact_id=cid, parts={"Enterprise": {"SBD": 20, "TBF": 10, "F4F": 8}})]),
+    both(Orders(strikes=[StrikeOrder(source_id="TF16", contact_id=cid, parts={"Enterprise": {"SBD": 20, "TBF": 10, "F4F": 6}})]),
          "run")
     body = both(Orders(), "run")
     assert any(e["kind"] == "attack" for e in body["view"]["log"]), "strike should have attacked"

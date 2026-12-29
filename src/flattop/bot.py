@@ -27,8 +27,9 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 
 from flattop.contacts import intercept
+from flattop.deck import limit
 from flattop.geo import Pos, bearing_deg, destination, distance_nm
-from flattop.model import Airbase, AircraftType, EventKind, Planes, TaskForce, add_planes, share_planes
+from flattop.model import Airbase, AircraftType, EventKind, Planes, Ship, TaskForce, add_planes, share_planes
 from flattop.orders import CapOrder, MoveOrder, Orders, SearchOrder, StrikeOrder
 from flattop.view import ContactView, SideView, WeatherView
 
@@ -159,18 +160,28 @@ def _search(u: Unit, v: SideView, types: dict[str, AircraftType]) -> SearchOrder
 def _ready(u: Unit) -> Planes:
     """Planes that a strike can take: only from decks that work."""
     if isinstance(u, TaskForce):
-        return add_planes(*(c.deck.below for c in u.carriers if c.deck and not c.deck_out))
+        return add_planes(*(c.deck.below for c in _free_decks(u)))
     return u.air
+
+
+def _free_decks(tf: TaskForce) -> list[Ship]:
+    """Carriers that work and have no strike in preparation."""
+    return [c for c in tf.carriers if c.deck and not c.deck_out and c.deck.strike is None]
 
 
 def _parts(tf: TaskForce, aircraft: Planes) -> dict[str, Planes]:
     """Share a strike among the carriers by what each one has."""
-    decks = [c for c in tf.carriers if c.deck and not c.deck_out]
+    decks = _free_decks(tf)
     out: dict[str, Planes] = {}
     for k, n in aircraft.items():
         for c, x in zip(decks, share_planes(n, [c.deck.below.get(k, 0) for c in decks]), strict=True):
             if x:
                 out.setdefault(c.name, {})[k] = x
+    for c in decks:
+        part = out.get(c.name, {})
+        if sum(part.values()) > limit(c):  # keep the mix, within what fits on deck
+            keys = sorted(part)
+            out[c.name] = add_planes(dict(zip(keys, share_planes(limit(c), [part[k] for k in keys]), strict=True)))
     return out
 
 
@@ -310,7 +321,8 @@ def bot_orders(v: SideView) -> Orders:
     for e in v.log:
         if e.kind == "strike_launched" and (cid := e.refs.get("contact")):
             last_struck[cid] = e.time
-    targets = sorted((c for c in v.contacts if c.age_minutes <= FRESH_MINUTES
+    arming = {p.contact_id for tf in v.task_forces for c in tf.carriers if c.deck and (p := c.deck.strike)}
+    targets = sorted((c for c in v.contacts if c.age_minutes <= FRESH_MINUTES and c.id not in arming
                       and (c.id not in last_struck or c.reported_at > last_struck[c.id])
                       and not (c.age_minutes > CLOUD_STRIKE_MAX_AGE and _cloud_over(c.estimated_pos, v))),
                      key=_score, reverse=True)

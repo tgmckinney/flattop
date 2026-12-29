@@ -2,17 +2,21 @@
 
 import json
 import random
+import re
 from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
 
 from flattop import deck
-from flattop.engine import resolve_pending, step
+from flattop.engine import advance, resolve_pending, step, two_player_interrupts
+from flattop.geo import destination, distance_nm
 from flattop.model import (
+    Contact,
     EngagementResult,
     GameState,
     HitReport,
+    Patrol,
     Returning,
     Ship,
     Side,
@@ -21,6 +25,7 @@ from flattop.model import (
     add_planes,
     take_planes,
 )
+from flattop.orders import DeckOrder, OrderError, Orders, StrikeOrder
 from flattop.resolve import AutoResolver, TabletopResolver
 from flattop.scenario import aircraft_of, load_scenario
 
@@ -251,6 +256,14 @@ def test_landings_first_never_stops_a_launch_that_has_started(noon):
     e.deck.landings_first = True
     r.due = {"Enterprise": NOON + timedelta(minutes=80)}
     assert r.go(20).away == {"A-K1": 90}
+
+
+def test_launching_uses_up_the_crews_rate(noon):
+    arm(noon, "Enterprise", planes(36))
+    r = Run(noon, "TF16").go(80)
+    home(noon, "Enterprise", {"SBD": 6})
+    r.go(20)
+    assert r.away == {"A-K1": 90} and r.landed == [(100, "Enterprise", 6)]
 
 
 def test_circling_stops_when_landing_starts(noon):
@@ -492,3 +505,223 @@ def test_no_plane_is_ever_made_or_lost_by_crew_work(noon):
             for x in kb.carriers:
                 assert deck.on_deck(x) <= deck.limit(x)
                 assert all(n > 0 for g in (x.deck.below, x.deck.aboard, x.deck.in_air) for n in g.values())
+
+
+# --- the engine ---------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def morning(s0) -> GameState:
+    """24 August, 09:00, clear, everybody stopped, Kido Butai 100 nm north of TF 16."""
+    s0.time, s0.weather = datetime(1942, 8, 24, 9, 0), []
+    for tf in s0.task_forces:
+        tf.waypoint, tf.speed_kn = None, 0
+    s0.tf("KB").pos = destination(s0.tf("TF16").pos, 0, 100)
+    return s0
+
+
+def report(s: GameState, target: str, side: Side = US, off: float = 0, id_: str = "A-C9", speed: float = 0) -> str:
+    pos = destination(s.tf(target).pos, 90, off)
+    s.contacts.append(Contact(id=id_, side=side, target_id=target, reported_at=s.time, reported_pos=pos,
+                              reported_course=0, reported_speed_kn=speed, error_nm=10, description="2 carriers"))
+    return id_
+
+
+def strike(parts: dict[str, dict[str, int]], tf: str = "TF16", **kw) -> Orders:
+    return Orders(strikes=[StrikeOrder(source_id=tf, parts=parts, **kw)])
+
+
+def minutes_to(s: GameState, events: list, kind: str) -> list[int]:
+    return [int((e.time - s.time).total_seconds() // 60) for e in events if e.kind == kind]
+
+
+def test_strike_leaves_90_minutes_after_the_order(morning):
+    cid = report(morning, "KB", off=40)
+    r = step(morning, {US: strike({"Enterprise": planes(36)}, contact_id=cid)}, minutes=60, resolver=AUTO)
+    assert not r.state.strikes and not minutes_to(morning, r.events, "strike_launched")
+    c = next(c for c in r.state.contacts if c.id == cid)
+    c.reported_pos, c.reported_at = r.state.tf("KB").pos, r.state.time  # a better report comes in
+    r2 = step(r.state, minutes=30, resolver=AUTO)
+    assert minutes_to(morning, r2.events, "strike_launched") == [90]
+    m = r2.state.strikes[0]
+    assert distance_nm(m.aim, r2.state.tf("KB").pos) < 1, "it flies to the newest report"
+    assert m.launched_at == r2.state.time and m.parts == {"Enterprise": planes(36)}
+
+
+def test_strike_at_a_map_point_finds_nothing_and_returns(morning):
+    aim = destination(morning.tf("TF16").pos, 180, 100)
+    r = step(morning, {US: strike({"Enterprise": {"SBD": 12}}, aim=aim)}, minutes=300, resolver=AUTO)
+    kinds = [e.kind for e in r.events]
+    assert "strike_missed" in kinds and "strike_recovered" in kinds and "attack" not in kinds
+    assert aircraft_of(r.state, US) == US_TOTAL
+
+
+def test_order_errors(morning):
+    near, far = destination(morning.tf("TF16").pos, 0, 100), destination(morning.tf("TF16").pos, 0, 400)
+
+    def refused(match: str, s: GameState, o: Orders) -> None:
+        with pytest.raises(OrderError, match=match):
+            step(s, {US: o}, minutes=10, resolver=AUTO)
+
+    refused("Enterprise: 37 aircraft requested, 36 fit on deck", morning, strike({"Enterprise": {"SBD": 36, "TBF": 1}}, aim=near))
+    refused("strike radius", morning, strike({"Enterprise": {"SBD": 12}}, aim=far))
+    refused("Shokaku: no such carrier", morning, strike({"Shokaku": {"SBD": 12}}, aim=near))
+    refused("Enterprise: only 15 TBF available", morning, strike({"Enterprise": {"TBF": 16}}, aim=near))
+    refused("no aircraft", morning, strike({"Enterprise": {"SBD": 0}}, aim=near))
+    refused("Enterprise: no strike in preparation", morning, Orders(decks=[DeckOrder(tf_id="TF16", ship="Enterprise", action="clear")]))
+    busy = step(morning, {US: strike({"Enterprise": {"SBD": 12}}, aim=near)}, minutes=10, resolver=AUTO).state
+    refused("already in preparation", busy, strike({"Enterprise": {"SBD": 12}}, aim=near))
+    refused("no strike aircraft on deck", busy, Orders(decks=[DeckOrder(tf_id="TF16", ship="Enterprise", action="launch_now")]))
+    ship(morning, "Enterprise").damage = 2
+    refused("Enterprise: cannot launch aircraft", morning, strike({"Enterprise": {"SBD": 12}}, aim=near))
+
+
+def test_deck_orders_reach_the_crew(morning):
+    cid = report(morning, "KB")
+    s = step(morning, {US: strike({"Enterprise": planes(12)}, contact_id=cid, when="deck")}, minutes=60, resolver=AUTO)
+    d = ship(s.state, "Enterprise").deck
+    assert sum(d.strike.up.values()) == 12 and minutes_to(morning, s.events, "strike_ready") == [50]
+    go = Orders(decks=[DeckOrder(tf_id="TF16", ship="Enterprise", action="launch_now"),
+                       DeckOrder(tf_id="TF16", ship="Enterprise", action="landings_first")])
+    r = step(s.state, {US: go}, minutes=10, resolver=AUTO)
+    assert minutes_to(morning, r.events, "strike_launched") == [70] and ship(r.state, "Enterprise").deck.landings_first
+    aim = destination(morning.tf("TF16").pos, 180, 60)
+    turn = Orders(decks=[DeckOrder(tf_id="TF16", ship="Enterprise", action="retarget", aim=aim, when="launch")])
+    r = step(s.state, {US: turn}, minutes=20, resolver=AUTO)
+    assert r.state.strikes[0].aim == aim and r.state.strikes[0].contact_id is None
+
+
+def launching(s: GameState, minutes: int = 80) -> GameState:
+    """Enterprise with 24 of 36 planes up."""
+    cid = report(s, "KB")
+    s = step(s, {US: strike({"Enterprise": planes(36)}, contact_id=cid)}, minutes=minutes, resolver=AUTO).state
+    assert sum(s.tf("TF16").forming["A-K1"]["Enterprise"].values()) == 24
+    return s
+
+
+def test_carrier_sunk_during_launch_keeps_planes_in_the_air(morning):
+    s = launching(morning)
+    s.strikes.append(StrikeMission(id="J-K9", side=JP, source_id="KB", contact_id="J-C1", aircraft={"D3A": 10},
+                                   aim=s.tf("TF16").pos, launched_at=s.time, arrive_at=s.time))
+    # The battle comes after the crew's work of its tick, so stop that launch one tick short.
+    ship(s, "Enterprise").deck.strike.launching = False
+    ship(s, "Enterprise").deck.strike.when = "deck"
+    s = step(s, minutes=10, resolver=TabletopResolver()).state
+    out = resolve_pending(s, s.pending[0].id, EngagementResult(ship_damage={"Enterprise": 9}))
+    lost = sum(aircraft_of(s, US).values()) - sum(aircraft_of(out.state, US).values())
+    r = step(out.state, minutes=10, resolver=AUTO)
+    assert sum(sum(k.aircraft.values()) for k in r.state.strikes if k.side is US) == 24
+    assert lost == 80 - 24
+
+
+def test_patrol_over_a_sunk_carrier_looks_for_another_deck(morning):
+    e = ship(morning, "Enterprise")
+    take_planes(e.deck.below, {"F4F": 8})
+    e.deck.want_patrol, e.deck.patrols = 8, [Patrol(aircraft={"F4F": 8}, up_since=morning.time)]
+    morning.tf("TF11").pos = destination(morning.tf("TF16").pos, 270, 30)
+    morning.strikes.append(StrikeMission(id="J-K9", side=JP, source_id="KB", contact_id="J-C1", aircraft={"D3A": 10},
+                                         aim=morning.tf("TF16").pos, launched_at=morning.time, arrive_at=morning.time))
+    s = step(morning, minutes=10, resolver=TabletopResolver()).state
+    out = resolve_pending(s, s.pending[0].id, EngagementResult(ship_damage={"Enterprise": 9}))
+    assert aircraft_of(out.state, US)["F4F"] == US_TOTAL["F4F"] - 21
+    assert ship(out.state, "Saratoga").deck.returning[0].aircraft == {"F4F": 8}
+
+
+def test_deck_closed_during_launch(morning):
+    s = launching(morning)
+    ship(s, "Enterprise").damage = 2
+    r = step(s, minutes=10, resolver=AUTO)
+    assert sum(r.state.strikes[0].aircraft.values()) == 24 and ship(r.state, "Enterprise").deck.strike.standing_down
+    e = ship(step(r.state, minutes=30, resolver=AUTO).state, "Enterprise")
+    assert e.deck.strike is None and sum(e.deck.below.values()) == 80 - 24
+
+
+def inbound(s: GameState, parts: dict[str, dict[str, int]], tf: str = "TF16", id_: str = "A-K5") -> None:
+    """A strike from these ships that is home on the next tick."""
+    for name, x in parts.items():
+        take_planes(ship(s, name).deck.below, x)
+    s.strikes.append(StrikeMission(id=id_, side=s.tf(tf).side, source_id=tf, contact_id=None, aircraft=add_planes(*parts.values()),
+                                   parts=parts, aim=s.tf(tf).pos, launched_at=s.time, arrive_at=s.time, phase="inbound",
+                                   return_at=s.time + timedelta(minutes=10)))
+
+
+def test_planes_from_a_sunk_carrier_find_another_deck(morning):
+    inbound(morning, {"Enterprise": {"SBD": 12}})
+    morning.tf("TF11").pos = destination(morning.tf("TF16").pos, 270, 30)
+    before = ship(morning, "Saratoga").deck.below["SBD"]
+    e = ship(morning, "Enterprise")
+    e.damage, e.deck = 99, type(e.deck)()
+    room = deck.hangar_room(ship(morning, "Saratoga"))
+    r = step(morning, minutes=60, resolver=AUTO)
+    assert room >= 12 and ship(r.state, "Saratoga").deck.below["SBD"] == before + 12
+    assert any("diverted to Saratoga" in x.text for x in r.events)
+
+
+def test_no_deck_in_reach_means_ditching(morning):
+    inbound(morning, {"Enterprise": {"SBD": 12}})
+    for u in [*morning.airbases, morning.tf("TF11")]:
+        u.pos = destination(morning.tf("TF16").pos, 180, 900)
+    ship(morning, "Enterprise").damage = 2
+    r = step(morning, minutes=60, resolver=AUTO)
+    ditched = [x for x in r.events if x.kind == "aircraft_ditched"]
+    assert len(ditched) == 1 and "12 aircraft ditched" in ditched[0].text and ditched[0].visible_to == [US]
+    assert sum(aircraft_of(r.state, US).values()) == sum(US_TOTAL.values()) - 12
+
+
+def test_two_groups_home_to_one_open_deck(morning):
+    inbound(morning, {"Shokaku": {"A6M": 6, "D3A": 18, "B5N": 6}}, "KB", "J-K5")
+    inbound(morning, {"Zuikaku": {"A6M": 6, "D3A": 18, "B5N": 6}}, "KB", "J-K6")
+    ship(morning, "Shokaku").damage = 2
+    r = step(morning, minutes=240, resolver=AUTO)
+    z = ship(r.state, "Zuikaku")
+    room = z.ratings.hangar - 40  # what she had left aboard
+    assert not z.deck.returning and not ship(r.state, "Shokaku").deck.returning
+    lost = sum(int(x.text.split(". ")[-1].split()[0]) for x in r.events if x.kind == "aircraft_ditched")
+    assert sum(aircraft_of(r.state, JP).values()) == sum(JP_TOTAL.values()) - lost
+    assert sum(z.deck.below.values()) == 40 + min(60, room)
+
+
+class Tally(AutoResolver):
+    """The auto resolver, with a count of the aircraft it shoots down."""
+
+    def __init__(self):
+        self.lost = 0
+
+    def resolve(self, *a, **kw):
+        r = super().resolve(*a, **kw)
+        self.lost += sum(r.attacker_losses.values()) + sum(r.cap_losses.values())
+        return r
+
+
+def test_old_save_plays_to_the_end_with_constant_totals():
+    s = GameState.model_validate(old_save())
+    r = resolve_pending(s, s.pending[0].id, EngagementResult(attacker_losses={"SBD": 3}, cap_losses={"A6M": 2}))
+    tally, events = Tally(), list(r.events)
+    s = r.state
+    r = step(s, minutes=int((s.end - s.time).total_seconds() // 60), resolver=tally)
+    events += r.events
+    gone = sum(int(m) for e in events if e.kind in ("aircraft_lost", "aircraft_ditched") for m in re.findall(r"(\d+) aircraft", e.text))
+    left = sum(aircraft_of(r.state, US).values()) + sum(aircraft_of(r.state, JP).values())
+    assert r.state.time == r.state.end and not r.state.strikes and not r.state.searches
+    assert left == sum(US_TOTAL.values()) + sum(JP_TOTAL.values()) - 5 - gone - tally.lost
+
+
+def test_two_player_clock_does_not_stop_for_deck_events(morning):
+    o = {US: strike({"Enterprise": planes(12)}, contact_id=report(morning, "KB"), when="deck")}
+    duo = advance(morning, o, resolver=AUTO, max_minutes=80, stop_on=two_player_interrupts())
+    assert not duo.interrupted and any(e.kind == "strike_ready" and e.visible_to == [US] for e in duo.events)
+
+
+def test_solo_clock_stops_for_deck_events(morning):
+    o = {US: strike({"Enterprise": planes(12)}, contact_id=report(morning, "KB"), when="deck")}
+    solo = advance(morning, o, resolver=AUTO, max_minutes=80)
+    assert solo.interrupted and solo.events[-1].kind == "strike_ready"
+    again = advance(solo.state, resolver=AUTO, max_minutes=60)
+    assert not any(e.kind == "strike_ready" for e in again.events), "it says so once"
+
+
+def test_step_is_deterministic_and_does_not_change_its_input(morning):
+    o = {US: strike({"Enterprise": planes(36)}, contact_id=report(morning, "KB"))}
+    before = morning.model_dump_json()
+    a, b = (step(morning, o, minutes=240, resolver=AUTO).state.model_dump_json() for _ in range(2))
+    assert a == b and morning.model_dump_json() == before

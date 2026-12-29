@@ -26,7 +26,7 @@ def to_dawn(s: GameState) -> GameState:
     return r.state
 
 
-def staged(s: GameState, dist_nm: float = 150) -> GameState:
+def staged(s: GameState, dist_nm: float = 130) -> GameState:
     """Kido Butai stopped `dist_nm` due north of TF 16 at dawn."""
     s = to_dawn(s).model_copy(deep=True)
     s.weather = []  # clear skies: weather has its own tests
@@ -40,7 +40,7 @@ def staged(s: GameState, dist_nm: float = 150) -> GameState:
 def search_north(s: GameState) -> GameState:
     o = {US: Orders(searches=[SearchOrder(source_id="TF16", ship="Enterprise", aircraft="SBD", count=8, bearing_from=320, bearing_to=40)])}
     r = advance(s, o, resolver=AUTO, stop_on=frozenset(), max_minutes=150)
-    assert any(c.target_id == "KB" for c in r.state.contacts), "search should find Kido Butai at 150 nm"
+    assert any(c.target_id == "KB" for c in r.state.contacts), "search should find Kido Butai at 130 nm"
     return r.state
 
 
@@ -132,15 +132,18 @@ def test_full_strike_cycle_auto(s0):
     assert lost or damaged
 
 
-def test_strike_out_of_range_rejected(s0):
+def test_strike_out_of_range(s0):
     s = search_north(staged(s0))
     cid = kb_contact(s)
-    s.tf("KB").pos = destination(s.tf("TF16").pos, 0, 150)  # truth irrelevant; contact drives the check
-    far = s.model_copy(deep=True)
-    next(c for c in far.contacts if c.id == cid).reported_pos = destination(far.tf("TF16").pos, 0, 400)
+    far = destination(s.tf("TF16").pos, 0, 400)
     with pytest.raises(OrderError, match="strike radius"):
-        step(far, {US: Orders(strikes=[StrikeOrder(source_id="TF16", contact_id=cid, parts={"Enterprise": {"SBD": 10}})])},
+        step(s, {US: Orders(strikes=[StrikeOrder(source_id="TF16", aim=far, parts={"Enterprise": {"SBD": 10}})])},
              minutes=10, resolver=AUTO)
+    next(c for c in s.contacts if c.id == cid).reported_pos = far
+    r = step(s, {US: Orders(strikes=[StrikeOrder(source_id="TF16", contact_id=cid, parts={"Enterprise": {"SBD": 10}})])},
+             minutes=120, resolver=AUTO)
+    kinds = [e.kind for e in r.events]
+    assert "strike_waiting" in kinds and "strike_launched" not in kinds, "a group may close on a contact, so it arms and waits"
 
 
 def test_tabletop_pauses_and_resumes(s0):
@@ -200,6 +203,7 @@ def test_cap_losses_skip_a_covering_group_with_no_aircraft_left(s0):
     assert saratoga.sunk
     big_e = tf16.carriers[0]
     take_planes(big_e.deck.below, {"F4F": 12})
+    big_e.deck.want_patrol = 12
     big_e.deck.patrols = [Patrol(aircraft={"F4F": 12}, up_since=s.time)]
     s.strikes.append(StrikeMission(id="J-K1", side=JP, source_id="KB", contact_id="J-C1", aircraft={"D3A": 10},
                                    aim=tf16.pos, launched_at=s.time, arrive_at=s.time))

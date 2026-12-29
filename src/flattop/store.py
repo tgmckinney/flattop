@@ -369,7 +369,7 @@ def _keep_valid(state: GameState, side: Side, orders: Orders) -> Orders:
     """Drop any bot order the engine would reject, rather than stall the game on it."""
     scratch = state.model_copy(deep=True)
     kept = Orders()
-    for field in ("moves", "cap", "searches", "strikes"):
+    for field in ("moves", "cap", "decks", "searches", "strikes"):
         for o in getattr(orders, field):
             try:
                 apply_orders(scratch, side, Orders(**{field: [o]}), [])

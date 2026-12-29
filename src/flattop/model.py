@@ -54,6 +54,10 @@ EventKind = Literal[
     "surface_contact",  # your group found enemy ships by radar or lookouts (private)
     "surface_action",  # a gun and torpedo action; both sides get their own report
     "repaired",  # damage control fixed a hit
+    "strike_ready",  # on deck, waiting for your order (private, as are the next three)
+    "strike_waiting",  # armed, but something holds it back
+    "deck_warning",  # planes are due and the deck will be closed
+    "aircraft_ditched",
 ]
 
 Planes = dict[str, int]  # aircraft by type key; no zero entries
@@ -144,7 +148,15 @@ class StrikePrep(BaseModel):
     launching: bool = False
     clearing: bool = False  # on the way down
     standing_down: bool = False
+    told: str | None = None  # why it waits, as last told to the player
     stand_down_at: datetime | None = None  # planes are unarmed at this time; set when all are below
+
+
+class Target(BaseModel):
+    """What a strike flies to: a contact, or a point on the map."""
+
+    contact_id: str | None = None
+    aim: Pos | None = None
 
 
 class ScoutPrep(BaseModel):
@@ -284,6 +296,7 @@ class TaskForce(BaseModel):
     air: Planes = Field(default_factory=dict)  # floatplanes that ride on cruisers; carrier aircraft are on `Ship.deck`
     cap: int = 0  # only in games saved before carriers had decks
     forming: dict[str, dict[str, Planes]] = Field(default_factory=dict)  # strike id -> ship -> planes up, forming
+    forming_to: dict[str, Target] = Field(default_factory=dict)  # strike id -> where it goes
 
     @property
     def afloat(self) -> list[Ship]:

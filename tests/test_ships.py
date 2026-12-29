@@ -246,6 +246,7 @@ def two_strikes_on_kido_butai(s0: GameState) -> GameState:
     kb = s.tf("KB")
     zuikaku = kb.carriers[1].deck
     take_planes(zuikaku.below, {"A6M": 12})
+    zuikaku.want_patrol = 12
     zuikaku.patrols = [Patrol(aircraft={"A6M": 12}, up_since=NOON)]
     for i in (1, 2):
         s.strikes.append(StrikeMission(id=f"A-K{i}", side=US, source_id="TF16", contact_id="A-C1", aircraft={"SBD": 10, "TBF": 5},
