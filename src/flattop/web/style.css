@@ -45,7 +45,7 @@ pre { white-space: pre-wrap; font-size: 12px; background: #0c1d2c; padding: 8px;
 #new-game { width: min(420px, 100%); background: var(--panel); padding: 16px 20px; border: 1px solid var(--line); border-radius: 6px; }
 #new-game label { display: flex; justify-content: space-between; align-items: center; margin: 10px 0; }
 #seat-links a { color: var(--accent); word-break: break-all; }
-#toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: #5a1f1f; color: #fff; padding: 8px 14px; border-radius: 4px; max-width: 80vw; }
+#toast { position: fixed; z-index: 10; bottom: 16px; left: 50%; transform: translateX(-50%); background: #5a1f1f; color: #fff; padding: 8px 14px; border-radius: 4px; max-width: 80vw; }
 
 .mk { width: 14px; height: 14px; cursor: pointer; }
 .sym { width: 14px; height: 14px; border: 2px solid #fff; }

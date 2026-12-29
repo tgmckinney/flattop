@@ -446,6 +446,7 @@ function onMapClick(e) {
   render();
 }
 function pickOnMap(what) {
+  if (deckRoute()) location.hash = "map";
   S.picking = S.picking === what ? false : what;
   map.getCanvas().classList.toggle("picking", !!S.picking);
   render();
@@ -479,12 +480,23 @@ function header() {
   $("#report-link").hidden = !st.finished || st.awaiting_umpire;
 }
 
-function render() {
+/** Draw the page again. The control in use keeps its focus, and a half-typed value stays. */
+const render = () => keepInputs(draw);
+
+function draw() {
   S.d = norm(S.body);
   header();
   const p = $("#panel");
   p.replaceChildren();
-  const st = S.body.status;
+  const st = S.body.status, at = deckRoute();
+  if (at) {
+    if (S.selected !== at.tf.id) { S.selected = at.tf.id; S.form = { search: null, strike: null }; }
+    S.deckShip = at.ship.name;
+    Decks.request(S.draft);
+    showDeckView(at);
+    return drawMap();
+  }
+  showDeckView(null);
   if (st.can_resolve && st.awaiting_umpire) p.append(resolvePanel());
   if (st.role === "umpire") p.append(umpirePanel());
   else {
@@ -574,32 +586,38 @@ function strikeForm(u, decks) {
   const free = decks.filter((d) => !d.busy), types = [...new Set(free.flatMap((d) => can(d.air)))].sort();
   if (!types.length || (base && !S.d.contacts.length)) return [];
   const f = (S.form.strike ??= newStrike());
-  const parts = Object.fromEntries(free.map((d) => [d.name, Object.fromEntries(Object.entries(f.parts[d.name] ?? {}).filter(([k, n]) => n > 0 && d.air[k] > 0))]).filter(([, p]) => sum(p)));
-  const air = addAir(...Object.values(parts)), chosen = Object.keys(air);
-  const c = S.d.contacts.find((c) => c.id === f.target), aim = f.target === "point" ? f.aim : c && intercept(u.pos, c, air, S.d.types);
-  const reach = chosen.length ? Math.min(...chosen.map((k) => S.d.types[k].strike_radius_nm)) : null, range = aim && dist(u.pos, aim);
-  const crowded = free.filter((d) => sum(parts[d.name]) > d.limit);
+  const c = S.d.contacts.find((c) => c.id === f.target);
   const targets = [...S.d.contacts.map((c) => [c.id, `${c.id}: ${c.description}`]), !base && ["point", "Point on the map"], !base && ["none", "No target yet"]].filter(Boolean);
-  const add = () => {
+  const add = (parts, air) => {
     const target = { contact_id: c?.id ?? null, aim: f.target === "point" ? f.aim : null };
     S.draft.strikes.push(base ? { source_id: u.id, contact_id: c.id, aircraft: air } : { source_id: u.id, ...target, parts, when: f.when });
     S.form.strike = null;
     render();
   };
+  // The part that depends on the numbers. Typing redraws only this, so that the next click or Tab is not lost.
+  const verdict = () => {
+    const parts = Object.fromEntries(free.map((d) => [d.name, Object.fromEntries(Object.entries(f.parts[d.name] ?? {}).filter(([k, n]) => n > 0 && d.air[k] > 0))]).filter(([, p]) => sum(p)));
+    const air = addAir(...Object.values(parts)), chosen = Object.keys(air);
+    const aim = f.target === "point" ? f.aim : c && intercept(u.pos, c, air, S.d.types);
+    const reach = chosen.length ? Math.min(...chosen.map((k) => S.d.types[k].strike_radius_nm)) : null, range = aim && dist(u.pos, aim);
+    const crowded = free.filter((d) => sum(parts[d.name]) > d.limit);
+    return [...crowded.map((d) => h("div", { class: "hit small" }, `${d.name}: ${sum(parts[d.name])} planes. Only ${d.limit} fit on deck.`)),
+      range != null && h("div", { class: `small ${reach != null && range > reach ? "hit" : "muted"}` },
+        `${reach != null ? "Intercept" : "Target"} ${range.toFixed(0)} nm, bearing ${bearing(u.pos, aim).toFixed(0)}°` + (reach != null ? `; strike radius ${reach} nm` : "")),
+      h("button", { disabled: !chosen.length || crowded.length > 0 || (f.target === "point" && !f.aim), onclick: () => add(parts, air) }, "Add strike")].filter(Boolean);
+  };
+  const result = h("div", {}, verdict());
   return [h("h2", {}, "Strike"),
     h("div", { class: "row" }, h("label", {}, "Target ", h("select", { "aria-label": "Target", onchange: (e) => { f.target = e.target.value; if (f.target === "none") f.when = "below"; render(); } },
       targets.map(([v, t]) => h("option", { value: v, selected: v === f.target }, t))))),
     f.target === "point" && h("div", { class: "row" }, h("button", { class: S.picking === "aim" ? "active" : "", onclick: () => pickOnMap("aim") }, S.picking === "aim" ? "Click the map…" : "Pick the point"), h("span", { class: "small" }, f.aim ? fmtPos(f.aim) : "")),
     h("table", { class: "strike-grid small" }, h("tr", {}, h("th", {}, ""), types.map((k) => h("th", {}, k))),
       free.map((d) => h("tr", {}, h("th", {}, d.name), types.map((k) => h("td", {}, can(d.air).includes(k) && h("input", { type: "number", min: 0, max: d.air[k], "aria-label": `${d.name}, ${k}`, title: `${d.air[k]} ready`,
-        value: f.parts[d.name]?.[k] ?? 0, onchange: (e) => { (f.parts[d.name] ??= {})[k] = +e.target.value; keepInputs(render); } })))))),
+        value: f.parts[d.name]?.[k] ?? 0, oninput: (e) => { (f.parts[d.name] ??= {})[k] = +e.target.value; result.replaceChildren(...verdict()); } })))))),
     decks.filter((d) => d.busy).map((d) => h("div", { class: "muted small" }, `${d.name} has a strike in preparation.`)),
-    crowded.map((d) => h("div", { class: "hit small" }, `${d.name}: ${sum(parts[d.name])} planes. Only ${d.limit} fit on deck.`)),
     !base && h("div", { class: "row" }, h("label", {}, "When armed ", h("select", { "aria-label": "When armed", onchange: (e) => { f.when = e.target.value; render(); } },
       [["launch", "Bring up and launch"], ["deck", "Bring up and wait on deck"], ["below", "Wait below"]].map(([v, t]) => h("option", { value: v, selected: v === f.when, disabled: v === "launch" && f.target === "none" }, t))))),
-    range != null && h("div", { class: `small ${reach != null && range > reach ? "hit" : "muted"}` },
-      `${reach != null ? "Intercept" : "Target"} ${range.toFixed(0)} nm, bearing ${bearing(u.pos, aim).toFixed(0)}°` + (reach != null ? `; strike radius ${reach} nm` : "")),
-    h("button", { disabled: !chosen.length || crowded.length > 0 || (f.target === "point" && !f.aim), onclick: add }, "Add strike")].filter(Boolean).flat();
+    result].filter(Boolean).flat();
 }
 
 function ordersPanel() {
@@ -810,5 +828,6 @@ async function start() {
   catch (err) { toast(err.message); return; }
   initMap();
   await afterUpdate();
+  Ships.load().then(render, () => {}); // until the outlines come, a deck has a plain shape
 }
 start();
