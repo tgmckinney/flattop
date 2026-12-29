@@ -17,7 +17,7 @@ from pages import (
     type_in,
 )
 from playwright.sync_api import Page, expect
-from test_deck import park, planes, ship
+from test_deck import park, planes, ship, strike_on
 
 from flattop import deck
 
@@ -234,3 +234,81 @@ def test_phone_width_and_reduced_motion(open_page, site, seat):
     plan.evaluate("e => { e.scrollLeft = 120; }")
     page.locator("#deck-view").get_by_role("button", name="Landings first").click()
     assert plan.evaluate("e => e.scrollLeft") == 120
+
+
+def test_add_strike_keeps_the_numbers_typed_for_a_sister(open_page, site):
+    token = site.new_game(mode="solo", solo_side="japan", phase_minutes=10)["japan"]
+    site.put(token, morning())
+    page = open_page(f"/?seat={token}")
+    page.locator("#panel li.click", has_text="Kido Butai").first.click()
+    type_in(page, "Zuikaku, D3A", 9)
+    page.get_by_role("link", name="Open the deck of Shokaku").click()
+    page.get_by_label("Target", exact=True).select_option("none")
+    add_strike(page, "Shokaku", D3A=12)
+    expect(orders(page)).to_contain_text("12 D3A from Shokaku")
+    page.go_back()
+    expect(page.get_by_label("Zuikaku, D3A")).to_have_value("9")
+    page.get_by_role("button", name="Add strike").click()
+    expect(orders(page)).to_contain_text("9 D3A from Zuikaku")
+    expect(page.get_by_label("Zuikaku, D3A")).to_have_count(0)
+
+
+def test_back_stops_picking_a_point(open_page, seat):
+    page = open_page(f"/?seat={seat}{ENTERPRISE}")
+    page.get_by_label("Target", exact=True).select_option("point")
+    pick = page.get_by_role("button", name="Pick the point")
+    pick.click()
+    expect(page.get_by_role("button", name="Click the map…")).to_be_visible()
+    page.go_back()
+    expect(page.locator("#deck-view")).to_be_visible()
+    pick.click()
+    expect(page.locator("#panel").get_by_role("button", name="Click the map…")).to_be_visible()
+
+
+@pytest.mark.parametrize("mode,role,says", [("solo", "allied", "Enter it on the map page"),
+                                            ("umpire", "allied", "The umpire enters it")])
+def test_who_enters_a_battle_result(open_page, site, mode, role, says):
+    side = {"solo_side": "allied"} if mode == "solo" else {}
+    token = site.new_game(mode=mode, resolver="tabletop", **side)[role]
+    site.put(token, strike_on(morning(), "TF16", {"D3A": 18}))
+    page = open_page(f"/?seat={token}{ENTERPRISE}")
+    expect(page.locator("#deck-view")).to_contain_text(says)
+
+
+@pytest.mark.parametrize("change,shows", [({}, True), ({"ready_at": None}, False), ({"clearing": True}, False),
+                                          ({"standing_down": True, "clearing": True}, False), ({"night": True}, False)])
+def test_clear_for_takeoff_only_when_the_strike_can_go(open_page, site, seat, change, shows):
+    s = morning()
+    if change.pop("night", False):
+        s.time = datetime(1942, 8, 24, 22, 0)
+    p = park(s, "Enterprise", up={"SBD": 12}).deck.strike
+    p.ready_at = p.armed_at = s.time
+    for k, v in change.items():
+        setattr(p, k, v)
+    site.put(seat, s)
+    page = open_page(f"/?seat={seat}{ENTERPRISE}")
+    expect(page.locator(".flight-deck")).to_be_visible()
+    expect(page.get_by_text("Clear for takeoff")).to_have_count(int(shows))
+
+
+def test_no_bar_cuts_its_words(open_page, site, seat):
+    s = morning()
+    park(s, "Enterprise", landed={"SBD": 12})
+    site.put(seat, s)
+    page = open_page(f"/?seat={seat}{ENTERPRISE}", width=1000)
+    add_strike(page, F4F=8, SBD=4)
+    page.get_by_label("Fighters to keep up").fill("6")
+    page.get_by_role("button", name="Set the patrol of Enterprise").click()
+    seen = set()
+    for _ in range(20):
+        next_phase(page)
+        for text, cut in page.locator(".bar").evaluate_all("els => els.map(e => [e.textContent, e.scrollWidth > e.clientWidth])"):
+            assert not cut, text
+            seen.add(text)
+    assert {"Up", "Launch", "Land"} <= seen, seen
+
+
+def test_the_empty_order_list_does_not_name_the_map(open_page, seat):
+    page = open_page(f"/?seat={seat}{ENTERPRISE}")
+    expect(orders(page)).to_contain_text("No new orders.")
+    expect(orders(page)).not_to_contain_text("on the map")

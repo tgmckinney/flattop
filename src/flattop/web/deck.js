@@ -252,7 +252,7 @@ function deckDrawing(ship, d) {
     svg("path", { class: "centre-line", d: `M${from + 5} ${beam / 2}H${to - 8}` }),
     svg("path", { class: "lifts", d: [.14, .47, .79].map((x) => `M${(from + x * len).toFixed(1)} ${beam / 2 - 6.5}h13v13h-13Z`).join("") }),
     ...islands.map(([a, b], i) => svg("path", { class: i ? "funnel" : "island", d: `M${a} ${beam}H${b}v5q${-(b - a) / 2} 3 ${-(b - a)} 0Z` })),
-    ...[!open ? text("Closed by damage") : count(p?.up) && !landed.length ? text("Clear for takeoff") : null].filter(Boolean),
+    ...[!open ? text("Closed by damage") : S.d.isDay && (p?.ready_at || p?.launching) && !p.clearing && !p.standing_down && !landed.length ? text("Clear for takeoff") : null].filter(Boolean),
     ...place(strike, from + 8, 9.3), ...place(landed, to - 14, -9.3));
 }
 
@@ -275,8 +275,10 @@ function planeKey(d) {
 
 // --- schedule --------------------------------------------------------------------------------
 const LANES = { strike: "Strike", scouts: "Scouts", patrol: "Patrol", deck: "Flight deck" };
-const BAR = { arm: ["Arm below", "work"], up: ["Bring up", "move"], ready: ["Ready on deck", "go"], launch: ["Launch", "go"], down: ["Take below", "move"], flying: ["In the air", "air"],
-  circle: ["Circling", "stop"], land: ["Land", "move"], refuel: ["Taking on fuel", "work"], strike: ["Strike on deck. Nothing can land.", "stop"], open: ["Open", "air"] };
+// Color, then the words for a bar of 40 minutes or more, 20 minutes or more, and less.
+const BAR = { arm: ["work", "Arm below", "Arm below", "Arm"], up: ["move", "Bring up", "Bring up", "Up"], ready: ["go", "Ready on deck", "Ready", "Ready"], launch: ["go", "Launch", "Launch", "Launch"],
+  down: ["move", "Take below", "Take below", "Down"], flying: ["air", "In the air", "In the air", "Air"], circle: ["stop", "Circling", "Circling", "Circle"], land: ["move", "Land", "Land", "Land"],
+  refuel: ["work", "Taking on fuel", "Fuel", "Fuel"], strike: ["stop", "Strike on deck. Nothing can land.", "Strike on deck", "Full"], open: ["air", "Open", "Open", "Open"] };
 const MOVES = ["up", "down", "launch", "land"]; // matches flattop.deck: these count planes moved
 const BACK_MIN = 30, AHEAD_MIN = 120;
 
@@ -300,10 +302,11 @@ function schedule(ship, d, f) {
     const rows = []; // bars that overlap go on rows of their own
     for (const b of bars.filter((x) => x.lane === id).sort((x, y) => x.start.localeCompare(y.start))) (rows.find((r) => r.at(-1).end <= b.start) ?? rows[rows.push([]) - 1]).push(b);
     return [h("b", {}, name, id === "deck" && !deckOpen(ship) && h("span", { class: "hit small" }, " closed by damage")), h("ul", { class: "lane", "aria-label": name }, h("i", { class: "now", "aria-hidden": "true" }), (rows.length ? rows : [[]]).map((r, i) => r.map((b) => {
-      const [word, look] = BAR[b.kind], wide = at(b.end) - at(b.start) > 13, n = b.planes && wide ? ` ${b.planes}` : "", // a cut-off number would mislead
+      const shown = Math.round((at(b.end) - at(b.start)) * total / 100), [look, word, middle, short] = BAR[b.kind];
+      const text = shown < 20 ? short : `${shown < 40 ? middle : word}${b.planes ? ` ${b.planes}` : ""}`, // no number in a short bar: it could be cut
         says = `${hhmm(b.start)} to ${hhmm(b.end)}: ${word}${b.planes ? `, ${planesText(b.planes)}` : ""}`;
       return h("li", { class: `bar ${look}`, title: says, "aria-label": says, "data-lane": id, "data-kind": b.kind, "data-from": hhmm(b.start), "data-to": hhmm(b.end), "data-planes": b.planes,
-        style: `left:${at(b.start)}%;width:${at(b.end) - at(b.start)}%;top:${i * 30}px` }, `${word}${n}`);
+        style: `left:${at(b.start)}%;width:${at(b.end) - at(b.start)}%;top:${i * 30}px` }, text);
     })), h("li", { class: "height", "aria-hidden": "true", style: `height:${Math.max(1, rows.length) * 30 - 2}px` }))];
   };
   const ticks = Array.from({ length: total / 30 + 1 }, (_, i) => i * 30);
@@ -319,7 +322,7 @@ function deckView({ tf, ship }) {
   const fact = (k, v) => h("div", {}, h("h3", {}, k), [v].flat().map((t) => h("p", {}, t)));
   const top = h("div", { class: "deck-top" }, h("a", { href: "#map" }, "Back to the map"), h("h2", { tabindex: -1 }, `${ship.name}: ${strikePhase(ship, d)}`, notCurrent()),
     others.length > 0 && h("nav", { "aria-label": "Other carriers" }, others));
-  const waits = S.body.status.awaiting_umpire && h("p", { class: "deck-warn" }, "A battle waits for its result. Enter it on the map page.");
+  const waits = S.body.status.awaiting_umpire && h("p", { class: "deck-warn" }, `A battle waits for its result. ${S.body.status.can_resolve ? "Enter it on the map page." : "The umpire enters it."}`);
   const phase = h("div", { class: "orders-now" }, ordersPanel());
   if (sunk) return [top, h("p", {}, `${ship.name} has sunk. Her planes in the air look for another deck.`), waits, h("div", { class: "deck-columns" }, phase, logPanel())];
   return [top, waits,
