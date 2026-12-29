@@ -181,6 +181,10 @@ def _divert(state: GameState, side: Side, at: Pos, aircraft: Planes, label: str,
             if took:
                 went.append(f"{sum(took.values())} diverted to {u.name}")
             continue
+        if floats := {k: n for k, n in left.items() if not state.needs_deck(k)}:
+            take_planes(left, floats)
+            u.air = add_planes(u.air, floats)
+            went.append(f"{sum(floats.values())} diverted to {u.name}")
         for c in u.carriers:
             d = deck.deck_of(c)
             if not deck.rate(c) or (d.strike and d.strike.up):

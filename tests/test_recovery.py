@@ -48,3 +48,15 @@ def test_deck_out_carrier_halves_kido_butai_hangar():
     before = kb.hangar
     kb.ships[0].damage = 2
     assert kb.hangar == before // 2 and kb.can_operate_aircraft
+
+
+def test_floatplanes_of_a_lost_group_join_another_group_not_a_hangar():
+    s = staged(load_scenario("eastern_solomons"))
+    tf16, tf11 = s.tf("TF16"), s.tf("TF11")
+    tf11.pos = destination(tf16.pos, 270, 30)
+    for b in s.airbases:
+        b.pos = destination(tf16.pos, 180, 900)
+    before, room, out = tf11.air.get("SOC", 0), hangar_room(ship(s, "Saratoga")), []
+    _divert(s, US, tf16.pos, {"SOC": 3}, "Search X", "search", out, not_to=tf16)
+    assert tf11.air["SOC"] == before + 3 and hangar_room(ship(s, "Saratoga")) == room
+    assert [e.kind for e in out] == ["strike_recovered"]
