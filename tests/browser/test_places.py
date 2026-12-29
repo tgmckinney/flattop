@@ -7,7 +7,7 @@ from pages import morning, select_tf16
 from playwright.sync_api import Page, expect
 
 from flattop.geo import Area, Pos, destination
-from flattop.model import GameState
+from flattop.model import Front, GameState
 
 ZOOMS = (4.7, 5.8, 7.2)
 
@@ -128,7 +128,7 @@ def test_a_waypoint_outside_the_area_is_marked(open_page, game):
     select_tf16(page)
     look(page, 168, -10, 5)
     page.get_by_role("button", name="Set waypoint").click()
-    x, y = page.evaluate("(() => { const p = map.project([172, -10]), r = map.getContainer().getBoundingClientRect(); return [p.x + r.x, p.y + r.y]; })()")
+    x, y = page.evaluate("(() => { const p = px({ lon: 172, lat: -10 }), r = map.getContainer().getBoundingClientRect(); return [p.x + r.x, p.y + r.y]; })()")
     page.mouse.click(x, y)
     expect(page.locator("#panel")).to_contain_text("This waypoint is outside the game area.")
 
@@ -157,6 +157,8 @@ def test_a_game_across_the_date_line(open_page, game, site):
       return S.markers.every((k) => { const r = k.getElement().getBoundingClientRect(); return r.x > m.x && r.right < m.right && r.y > m.y && r.bottom < m.bottom; }); }"""
     assert page.evaluate(on_map)
     select_tf16(page)
+    assert "Midway" in names(page)  # selecting TF 16 moves the map, and its middle is now -180 and not 180
+    assert page.evaluate(on_map)
     page.get_by_role("button", name="Add search").first.click()
     spans = """() => ["areas", "lines"].flatMap((id) => map.getSource(id).serialize().data.features.map((f) => {
       const xs = f.geometry.coordinates.flat(f.geometry.type === "Polygon" ? 1 : 0).map((c) => c[0]);
@@ -164,13 +166,34 @@ def test_a_game_across_the_date_line(open_page, game, site):
     widths = page.evaluate(spans)
     assert len(widths) >= 2 and max(widths) < 25
     page.get_by_role("button", name="Set waypoint").click()
-    x, y = page.evaluate("(() => { const p = map.project([185, 30]), r = map.getContainer().getBoundingClientRect(); return [p.x + r.x, p.y + r.y]; })()")
+    x, y = page.evaluate("(() => { const p = px({ lon: -175, lat: 30 }), r = map.getContainer().getBoundingClientRect(); return [p.x + r.x, p.y + r.y]; })()")
     page.mouse.click(x, y)
     p = page.evaluate("S.draft.moves[0].waypoint")
     assert p["lon"] == pytest.approx(-175, abs=0.1) and p["lat"] == pytest.approx(30, abs=0.1)
     expect(page.locator("#panel")).not_to_contain_text("outside the game area")
     expect(page.locator(".gl.lon", has_text="180°")).to_have_text("180°")
     expect(page.locator(".gl.lon", has_text="175°W")).to_be_visible()
+
+
+def test_names_and_clouds_stay_when_the_map_goes_past_the_date_line(open_page, game):
+    s = morning()
+    s.weather = [Front(id="W", name="Front", pos=Pos(lat=-8, lon=165), at=s.time, radius_nm=60)]
+    page = ready(open_page(game(s)))
+    look(page, 178, -9, 3)
+    before = names(page)
+    cloud = page.locator("#clouds img")
+    expect(cloud).to_be_visible()
+    x = cloud.bounding_box()["x"]
+    page.mouse.move(700, 500)  # drag the map to the left, as a player does
+    page.mouse.down()
+    page.mouse.move(640, 500, steps=6)
+    page.wait_for_timeout(200)  # hold still, so that the map does not glide on
+    page.mouse.up()
+    page.wait_for_function("map.getCenter().lng < 0 && !map.isMoving()")
+    assert "Bougainville" in before & names(page)
+    assert 0 < x - cloud.bounding_box()["x"] < 200
+    expect(page.locator(".gl.lon", has_text="170°E")).to_be_visible()
+    expect(page.locator(".gl.lon", has_text="170°W")).to_be_visible()
 
 
 CONTRAST = """(sea) => {

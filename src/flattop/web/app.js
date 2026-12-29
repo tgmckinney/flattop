@@ -23,6 +23,11 @@ const wrapLon = (lon) => (lon >= -180 && lon <= 180 ? lon : ((((lon + 180) % 360
 // The map draws longitudes without a jump at 180°: each point goes to the copy of the world nearest the middle of the game.
 let midLon = 161;
 const ll = (p) => [Math.abs(p.lon - midLon) <= 180 ? p.lon : midLon + wrapLon(p.lon - midLon), p.lat];
+/** Where a position is on the screen. The map renumbers its own middle past 180°, so go by where it is now. */
+function px(p) {
+  const mid = map.getCenter().lng;
+  return map.project([mid + wrapLon(p.lon - mid), p.lat]);
+}
 const inArea = (p, a = S.d.area) => !a || (p.lat >= a.south && p.lat <= a.north && (((p.lon - a.west) % 360) + 360) % 360 <= areaWidth(a));
 const areaWidth = (a) => (((a.east - a.west) % 360) + 360) % 360;
 /** West, south, east, north for the map. East can pass 180. */
@@ -97,7 +102,8 @@ function gridLabels() {
   const ctrls = map.getContainer().querySelector(".maplibregl-ctrl-top-left");
   const latTop = (ctrls ? ctrls.getBoundingClientRect().bottom - map.getContainer().getBoundingClientRect().top : 84) + 10;
   const out = [];
-  for (let lon = Math.ceil(Math.max(b.getWest(), GRID.west) / step) * step; lon <= Math.min(b.getEast(), GRID.east); lon += step) {
+  for (let lon = Math.ceil(b.getWest() / step) * step; lon <= b.getEast(); lon += step) {
+    if ((((lon - GRID.west) % 360) + 360) % 360 > GRID.east - GRID.west) continue;
     const x = map.project([lon, b.getNorth()]).x;
     if (x > 56 && x < width - 24) out.push(h("span", { class: `gl lon${lon % 5 ? "" : " major"}`, style: `left:${x}px` }, fmtLon(lon)));
   }
@@ -317,7 +323,7 @@ function drawPlaces() {
   const zoom = map.getZoom(), bases = new Set(S.d.bases.map((b) => b.name));
   const { width, height, buttons } = Places.size ??= mapSize();
   const taken = S.markers.flatMap((m) => {
-    const p = map.project(m.getLngLat()), t = m.tagBox;
+    const p = px(m.at), t = m.tagBox;
     return [[p.x - 10, p.y - 10, p.x + 10, p.y + 10], ...(t ? [[p.x + t.x, p.y + t.y, p.x + t.x + t.w, p.y + t.y + t.h]] : [])];
   });
   taken.push(buttons);
@@ -325,7 +331,7 @@ function drawPlaces() {
   const shown = new Set();
   for (const p of Places.all) {
     if (zoom < RANK_ZOOM[p.rank] || bases.has(p.name) || !inArea(p.pos)) continue;
-    const { x, y } = map.project(ll(p.pos));
+    const { x, y } = px(p.pos);
     if (x < -80 || y < -20 || x > width + 80 || y > height + 20) continue;
     const { el, water, w, hgt } = placeEl(p), half = hgt / 2, mark = [x - 4, y - 4, x + 4, y + 4];
     const spots = water ? [[-w / 2, -half]] : [[7, -half], [-7 - w, -half], [-w / 2, 5], [-w / 2, -5 - hgt]]; // right, left, below, above
@@ -453,9 +459,9 @@ function placeClouds() {
   for (const w of S.d.weather) {
     const el = Clouds.els.get(w.id);
     if (!el) continue;
-    const c = map.project(ll(w.centre));
-    const e = map.project(ll(dest(w.centre, 90, w.radius_nm)));
-    const nn = map.project(ll(dest(w.centre, 0, w.radius_nm)));
+    const c = px(w.centre);
+    const e = px(dest(w.centre, 90, w.radius_nm));
+    const nn = px(dest(w.centre, 0, w.radius_nm));
     const sx = (Math.hypot(e.x - c.x, e.y - c.y) * 100) / CLOUD_R, sy = (Math.hypot(nn.x - c.x, nn.y - c.y) * 100) / CLOUD_R;
     el.style.width = `${2 * sx}px`;
     el.style.height = `${2 * sy}px`;
@@ -504,7 +510,7 @@ function drawMap() {
 
   for (const m of S.markers) m.remove();
   S.markers = [];
-  const add = (el, p) => S.markers.push(new maplibregl.Marker({ element: el }).setLngLat(ll(p)).addTo(map));
+  const add = (el, p) => S.markers.push(Object.assign(new maplibregl.Marker({ element: el }).setLngLat(ll(p)).addTo(map), { at: p }));
   for (const u of units()) {
     const sunk = isTf(u) && !u.ships.some((s) => !isSunk(s));
     const el = h("div", { class: `mk ${u.id === S.selected ? "sel" : ""} ${sunk ? "sunk" : ""}`, title: u.name },
@@ -532,7 +538,7 @@ function drawMap() {
 
 // Stack labels of markers that sit on top of each other (e.g. two task forces in company).
 function declutter() {
-  const pts = S.markers.map((m) => map.project(m.getLngLat()));
+  const pts = S.markers.map((m) => px(m.at));
   S.markers.forEach((m, i) => {
     const p = pts[i];
     const n = pts.slice(0, i).filter((q) => Math.abs(q.x - p.x) < 70 && Math.abs(q.y - p.y) < 14).length;
