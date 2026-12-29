@@ -348,6 +348,28 @@ def test_solo_player_does_not_see_armed_planes_on_enemy_carriers(api, db):
     assert "armed aircraft burned below. 2 more points" in body.text, "you rolled the hits, so you learn what they did"
 
 
+def test_solo_player_does_not_see_what_enemy_transports_landed(api, db):
+    seat = new_game(api, mode="solo", solo_side="allied", resolver="tabletop", surface_resolver="tabletop", keep_score=True)["allied"]
+    s = place(staged(load_scenario("eastern_solomons")), 3)
+    s.keep_score = True
+    for x in s.tf("TAN").ships:
+        x.loads = 5 if x.type == "AP" else 0
+    put_state(db, seat, s)
+    submit(api, seat)
+    sheets = api.get(f"/api/seats/{seat}/engagements").json()
+    enemy = sheets[0]["engagement"]["ships"]["japan"]
+    assert any(x["type"] == "AP" for x in enemy) and all(x["loads"] == 0 for x in enemy)
+    body = api.get(f"/api/seats/{seat}").json()
+    assert body["score"] is None and body["view"]["keep_score"] and '"loads": 5' not in json.dumps(body)
+
+
+def test_only_the_umpire_gets_the_running_score(api, db):
+    seats = new_game(api, mode="umpire", keep_score=True)
+    assert api.get(f"/api/seats/{seats['umpire']}").json()["score"]["sides"]["japan"]["total"] == 0
+    assert api.get(f"/api/seats/{seats['japan']}").json()["score"] is None
+    assert api.get(f"/api/seats/{new_game(api, mode='umpire')['umpire']}").json()["score"] is None
+
+
 def test_umpire_sees_all_planes_caught(api, db):
     umpire = new_game(api, mode="umpire", resolver="tabletop")["umpire"]
     s = staged(load_scenario("eastern_solomons"))

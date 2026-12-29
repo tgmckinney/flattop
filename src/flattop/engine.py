@@ -20,6 +20,7 @@ from pydantic import BaseModel
 from flattop import deck
 from flattop.contacts import estimate
 from flattop.geo import Pos, bearing_deg, compass, destination, distance_nm, fmt_pos, in_sector, sector_width
+from flattop.landing import ANCHOR, LOAD_TIME, LOADS, at_objective, to_land, unloading
 from flattop.model import (
     Airbase,
     Contact,
@@ -31,6 +32,7 @@ from flattop.model import (
     GameState,
     Hit,
     HitReport,
+    Landing,
     Planes,
     Returning,
     ScoutPrep,
@@ -69,11 +71,14 @@ GUN_NM_DAY = 15.0  # groups this close that have seen each other fight
 GUN_NM_NIGHT = 6.0
 SURFACE_REPORT_MINUTES = 60  # a group held in contact reports again only after this gap
 ACTION_COOLDOWN_MINUTES = 120  # the same two groups do not fight again sooner
+BASE_WATCH_NM = 15  # an airbase sees enemy ships this close, by day and in clear air
+BASE_REPORT_MINUTES = 60
 REPAIRABLE_P = 0.5  # chance that one point of damage is something damage control can fix at sea
 
 DEFAULT_INTERRUPTS: frozenset[EventKind] = frozenset(
     {"dawn", "dusk", "waypoint", "sighting", "snooper", "attack", "engagement_pending", "surface_contact",
-     "surface_action", "strike_ready", "strike_waiting", "deck_warning", "aircraft_ditched"}
+     "surface_action", "strike_ready", "strike_waiting", "deck_warning", "aircraft_ditched",
+     "unload_started", "unload_stopped", "unload_done"}
 )
 # Two-player: the clock is shared, so stopping on a private event (one side's sighting) would tell
 # the other side something happened. Only events both sides receive may stop the clock.
@@ -591,7 +596,7 @@ def _report(state: GameState, m: SearchMission, tf: TaskForce, rng: random.Rando
     src = state.unit(m.source_id)
     _emit(state, out, "sighting",
           f"Search {m.id} ({src.name if src else '?'}) reports {desc} at {fmt_pos(pos)}{where_words(pos)}, "
-          f"course {course:03.0f}, speed {speed:.0f}. Contact {c.id}.{_good_look(state, m, tf, desc)}", m.side,
+          f"course {course:03.0f}, speed {speed:.0f}. Contact {c.id}.{_good_look(state, m, tf, desc)}{_at_work(state, tf)}", m.side,
           refs={"contact": c.id})
     # Snoopers were often seen. Draw from a separate stream so the finder's luck does not change.
     if _rng(state, f"snoop:{m.id}:{tf.id}").random() < SNOOPER_SPOTTED_P:
@@ -610,6 +615,11 @@ def _good_look(state: GameState, m: SearchMission, tf: TaskForce, desc: str) -> 
     if "carrier" not in desc or state.front_over(tf.pos) or _rng(state, f"look:{m.id}:{tf.id}").random() >= GOOD_LOOK_P:
         return ""
     return " Planes on deck." if _full_deck(tf) else " Decks clear."
+
+
+def _at_work(state: GameState, tf: TaskForce) -> str:
+    """What a sighting adds about transports. Cloud hides it."""
+    return " Unloading." if unloading(tf, state.time) and not state.front_over(tf.pos) else ""
 
 
 def _set_contact(state: GameState, side: Side, tf: TaskForce, pos: Pos, course: float, speed: float, err: float,
@@ -940,7 +950,7 @@ def _surface_contact(state: GameState, obs: TaskForce, tgt: TaskForce, way: str,
     rng_nm, brg = distance_nm(obs.pos, pos), bearing_deg(obs.pos, pos)
     _emit(state, out, "surface_contact",
           f"{obs.name}: {HOW[way]} enemy ships, {desc}, at {fmt_pos(pos)}{where_words(pos)}, bearing {brg:03.0f}, {rng_nm:.0f} nm. "
-          f"Contact {c.id}.", obs.side, refs={"contact": c.id})
+          f"Contact {c.id}.{_at_work(state, tgt)}", obs.side, refs={"contact": c.id})
 
 
 def _surface_action(state: GameState, a: TaskForce, b: TaskForce, seen: dict[Side, str | None],
@@ -1016,6 +1026,52 @@ def _surface(state: GameState, start: Mapping[str, Pos], resolver: SurfaceResolv
     return fought
 
 
+def _unload(state: GameState, fought: set[str], out: list[Event]) -> None:
+    """Transports at anchor at their objective put loads ashore. It needs no order."""
+    for tf in state.task_forces:
+        was = unloading(tf, state.time)
+        if tf.id in fought or not at_objective(tf) or not to_land(tf):
+            if was:
+                _emit(state, out, "unload_stopped", f"{tf.name} stopped unloading. {_ashore(tf)}", tf.side, refs={"tf": tf.id})
+            tf.landing = None
+        elif tf.landing is None:
+            tf.landing = Landing(anchored_at=state.time, next_load_at=state.time + ANCHOR + LOAD_TIME)
+        elif state.time >= tf.landing.next_load_at:
+            for ship in to_land(tf):
+                ship.loads += 1
+            tf.landing.next_load_at += LOAD_TIME
+            if not to_land(tf):
+                tf.landing = None
+                _emit(state, out, "unload_done", f"{tf.name} has unloaded. {_ashore(tf)}", tf.side, refs={"tf": tf.id})
+        elif state.time - timedelta(minutes=state.tick_minutes) < tf.landing.anchored_at + ANCHOR <= state.time:
+            _emit(state, out, "unload_started", f"{tf.name} started to unload.", tf.side, refs={"tf": tf.id})
+
+
+def _ashore(tf: TaskForce) -> str:
+    boats = [s for s in tf.afloat if s.type == "AP"]
+    return " ".join(f"{s.name}: {s.loads} of {LOADS} loads ashore." for s in boats)
+
+
+def _base_watch(state: GameState, out: list[Event]) -> None:
+    """An airbase reports enemy ships close by. The words are the same if they unload or not."""
+    if not state.is_day():
+        return
+    for b in state.airbases:
+        for tf in state.task_forces:
+            if tf.side is b.side or not tf.afloat or distance_nm(b.pos, tf.pos) > BASE_WATCH_NM or state.front_over(tf.pos):
+                continue
+            key = f"{b.id}|{tf.id}"
+            last = state.surface_seen.get(key)
+            if last is not None and state.time - last < timedelta(minutes=BASE_REPORT_MINUTES):
+                continue
+            state.surface_seen[key] = state.time
+            rng = _rng(state, f"base:{b.id}:{tf.id}")
+            desc = _describe(tf, rng)
+            c = _close_contact(state, b.side, tf, 1.0, desc, rng)
+            _emit(state, out, "sighting", f"{b.name} reports {desc} at {fmt_pos(c.reported_pos)}{where_words(c.reported_pos)}. "
+                  f"Contact {c.id}.", b.side, refs={"contact": c.id})
+
+
 def _damage_control(state: GameState, hours: float, busy: set[str], out: list[Event]) -> None:
     """At sea, each damaged ship may fix one repairable hit per tick. Not in a tick when her group fought."""
     for tf in state.task_forces:
@@ -1071,6 +1127,8 @@ def step(
         start = {t.id: t.pos for t in s.task_forces}
         _move(s, hours, out)
         fought = _surface(s, start, surface, out)
+        _unload(s, fought, out)
+        _base_watch(s, out)
         _decks(s, out)
         for tf, ship, text in deck_warnings(s):
             _emit(s, out, "deck_warning", text, tf.side, refs={"tf": tf.id, "ship": ship.name})

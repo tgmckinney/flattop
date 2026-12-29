@@ -104,6 +104,7 @@ class GameConfig(BaseModel):
         return "tabletop" in (self.resolver, self.surface)
     solo_side: Side = Side.ALLIED
     phase_minutes: int = Field(default=60, ge=10, le=24 * 60, multiple_of=10)
+    keep_score: bool = False  # points and a winner in the report
     weather: Literal["scenario", "random"] = "scenario"  # random: fronts generated from a seed at create
 
 
@@ -257,6 +258,7 @@ class Store:
             state = load_scenario(cfg.scenario)
         except FileNotFoundError:
             raise StoreError(404, f"no scenario {cfg.scenario!r}") from None
+        state.keep_score = cfg.keep_score
         log = cfg.model_dump(mode="json")
         if cfg.weather == "random":
             log["weather_seed"] = seed = secrets.randbelow(2**31)

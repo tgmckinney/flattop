@@ -52,6 +52,9 @@ EventKind = Literal[
     "strike_recovered",
     "aircraft_lost",
     "ship_sunk",
+    "unload_started",  # transports: after an hour at anchor (private, like the next two)
+    "unload_stopped",
+    "unload_done",
     "surface_contact",  # your group found enemy ships by radar or lookouts (private)
     "surface_action",  # a gun and torpedo action; both sides get their own report
     "repaired",  # damage control fixed a hit
@@ -249,6 +252,7 @@ class Ship(BaseModel):
     ratings: ShipRatings
     hits: list[Hit] = Field(default_factory=list)  # oldest first
     deck: Deck | None = None  # carriers only
+    loads: int = 0  # transports only: loads put ashore (`flattop.landing`)
 
     @model_validator(mode="before")
     @classmethod
@@ -287,6 +291,13 @@ class Ship(BaseModel):
         return max(times).date() + timedelta(days=days) if times and days else None
 
 
+class Landing(BaseModel):
+    """A force with transports, at anchor at its objective."""
+
+    anchored_at: datetime
+    next_load_at: datetime
+
+
 class TaskForce(BaseModel):
     id: str
     side: Side
@@ -294,7 +305,8 @@ class TaskForce(BaseModel):
     pos: Pos
     speed_kn: float = 0
     waypoint: Pos | None = None
-    objective: Pos | None = None  # scenario mission (e.g. a landing); the bot steers here, players may ignore it
+    objective: Pos | None = None  # scenario mission (e.g. a landing); transports unload here; the bot steers here
+    landing: Landing | None = None  # while it is at anchor there
     ships: list[Ship]
     air: Planes = Field(default_factory=dict)  # floatplanes that ride on cruisers; carrier aircraft are on `Ship.deck`
     cap: int = 0  # only in games saved before carriers had decks
@@ -533,6 +545,7 @@ class GameState(BaseModel):
     pending: list[Pending] = Field(default_factory=list)
     log: list[Event] = Field(default_factory=list)
     weather: list[Front] = Field(default_factory=list)
+    keep_score: bool = False  # points and a winner at the end (`flattop.score`)
     area: Area | None = None  # where the scenario takes place; None in older games
     doctrine: dict[Side, Doctrine] = Field(default_factory=default_doctrine)
     # Umpire-only memory of surface contact, keyed "<observer tf>|<target tf>" and "<tf>|<tf>" (sorted pair).
