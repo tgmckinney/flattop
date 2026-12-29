@@ -104,6 +104,25 @@ td, th { padding: 5px 12px 5px 0; vertical-align: top; }
 .card .boxes i.hit { background: linear-gradient(45deg, transparent 45%, #000 45% 55%, transparent 55%), linear-gradient(-45deg, transparent 45%, #000 45% 55%, transparent 55%); }
 .card .boxes i.deck { border-right-width: 6px; }
 
+/* After the battle */
+.sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 20px; }
+.loss, .chart { background: #13283b; border-radius: 4px; padding: 16px 20px 20px; }
+.loss { border-top: 4px solid #4594d3; } .loss.japan { border-color: #e0645c; }
+.loss h2, .chart h2 { font: 700 24px/1.2 var(--display); }
+.loss h3 { font-size: 16px; font-weight: 600; margin-top: 14px; }
+.loss b { font: 700 30px/1.2 var(--display); }
+.loss td { border-top: 1px solid var(--line); }
+.chart { margin: 20px 0 8px; }
+.chart figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 20px; margin-bottom: 8px; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 18px; } .chart .legend i { display: inline-block; width: 18px; height: 3px; margin-right: 7px; vertical-align: middle; }
+.legend i.allied { background: #4594d3; } .legend i.japan { background: #e0645c; }
+.chart svg text { fill: var(--soft); font-size: 14px; }
+.chart .grid { stroke: var(--line); } .chart .cross { stroke: var(--soft); }
+.chart .line { fill: none; stroke-width: 2.5; stroke-linejoin: round; } .chart .line.allied { stroke: #4594d3; } .chart .line.japan { stroke: #e0645c; }
+.readout { min-height: 1.5em; }
+.chart details { margin-top: 6px; } .chart summary { cursor: pointer; color: var(--brass); } .chart details table { width: auto; } .chart details td, .chart details th { padding-right: 28px; }
+.note { color: var(--soft); max-width: 76ch; margin-bottom: 30px; }
+
 @page { size: letter; margin: 10mm; }
 @media print {
   body { background: #fff; color: #000; }

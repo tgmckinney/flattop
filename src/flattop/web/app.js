@@ -463,6 +463,8 @@ function header() {
     if (st.submitted.length) msg += ` · waiting for ${waiting.join(", ")}`;
   }
   $("#status").textContent = msg;
+  $("#report-link").href = `forces.html?seat=${encodeURIComponent(seat)}#report`;
+  $("#report-link").hidden = !st.finished || st.awaiting_umpire;
 }
 
 function render() {

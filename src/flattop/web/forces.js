@@ -1,17 +1,19 @@
 "use strict";
 // The forces page: the fleet, one ship's record, print cards and the report. Read-only: orders and results stay on the map page.
-// Addresses: # (fleet), #ship/<tf id>/<ship name>, #print/tf/<tf id>, #print/battle/<engagement id>.
+// Addresses: # (fleet), #ship/<tf id>/<ship name>, #print/tf/<tf id>, #print/battle/<engagement id>, #report.
 
 const REFRESH_MS = 10000;
 const NARROW = matchMedia("(max-width: 760px)");
 const SIDE_NAME = { allied: "Allied", japan: "Japan" };
 const TYPE_NAME = { CV: "carrier", CVL: "light carrier", BB: "battleship", CA: "heavy cruiser", CL: "light cruiser", DD: "destroyer", AP: "transport" };
-const F = { body: null, sheets: null, drawn: null };
+const F = { body: null, sheets: null, report: null, wait: null, drawn: null };
 
 const link = (...parts) => "#" + parts.map(encodeURIComponent).join("/");
 const route = () => location.hash.slice(1).split("/").filter(Boolean).map(decodeURIComponent);
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const taskForces = () => (F.body.view ?? F.body.state).task_forces;
+/** After the scenario ends the report opens both sides' records. */
+const knownForces = () => (F.report ? Object.values(F.report.sides).flatMap((s) => s.task_forces) : taskForces());
 const isCarrier = (s) => s.type === "CV" || s.type === "CVL";
 const className = (s) => (s.cls && s.type !== "AP" ? `${Ships.outline(s).name}-class ${TYPE_NAME[s.type]}` : Ships.outline(s).name);
 const fmtDate = (iso) => { const [y, m, d] = iso.split("-").map(Number); return `${d} ${MONTHS[m - 1]} ${y}`; };
@@ -110,7 +112,7 @@ function battleSheet({ engagement: e, doctrine }) {
 
 function printView(kind, id) {
   if (kind === "tf") {
-    const tf = taskForces().find((t) => t.id === id);
+    const tf = knownForces().find((t) => t.id === id);
     return tf ? [printBar(), h("section", { class: "deal" }, h("h2", {}, tf.name), cards(tf.ships, tf.side))] : null;
   }
   if (!F.body.status.can_resolve) return [printBar(), h("p", {}, "Only the umpire or a solo player can print this battle.")];
@@ -118,25 +120,90 @@ function printView(kind, id) {
   return sheet ? [printBar(), ...battleSheet(sheet)] : [h("p", {}, "This battle has a result already."), h("a", { href: "#" }, "All ships")];
 }
 
+// --- after the battle ------------------------------------------------------------------------
+function lossList(side) {
+  const ships = side.task_forces.flatMap((tf) => tf.ships.map((s) => ({ tf, s })));
+  const order = (a, b) => isCarrier(b.s) - isCarrier(a.s) || b.s.days_out - a.s.days_out;
+  const sunk = ships.filter(({ s }) => isSunk(s)).sort(order), hurt = ships.filter(({ s }) => !isSunk(s) && s.hits.length).sort(order);
+  const name = ({ tf, s }) => h("td", {}, h("a", { href: link("ship", tf.id, s.name) }, s.name), ` ${TYPE_NAME[s.type]}`);
+  const air = Object.entries(side.aircraft_lost);
+  return [h("h3", {}, "Ships"), sunk.length + hurt.length ? h("table", {},
+      sunk.map((x) => h("tr", {}, name(x), h("td", { class: "alert" }, "Sunk"), h("td", {}, ""))),
+      hurt.map((x) => h("tr", {}, name(x), h("td", {}, `${plural(x.s.days_out, "day")} out`),
+        h("td", {}, x.s.back_on ? `back about ${fmtDate(x.s.back_on)}` : "from the end of the scenario")))) : h("p", {}, "No ships lost or damaged."),
+    h("h3", {}, "Aircraft"), h("p", {}, air.length ? `${air.reduce((a, [, n]) => a + n, 0)} lost: ${air.map(([k, n]) => `${n} ${k}`).join(", ")}` : "No aircraft lost.")];
+}
+
+/** Stepped lines of carriers fit for service, one per side. Hover or use the arrow keys to read a week. */
+function carrierChart(report) {
+  const sides = Object.entries(report.sides), all = sides[0][1].carriers_by_week.length;
+  const steady = Math.max(...sides.map(([, s]) => s.carriers_by_week.findIndex((n, i, a) => a.slice(i).every((m) => m === n))));
+  const weeks = Math.min(all, Math.max(4, steady + 2)), max = Math.max(1, ...sides.map(([, s]) => s.carriers));
+  const small = NARROW.matches, W = small ? 360 : 720, H = 230, L = small ? 22 : 34, R = small ? 52 : 74, T = 14, B = 34, x = (w) => L + ((W - L - R) * w) / weeks, y = (n) => T + (H - T - B) * (1 - n / max);
+  const day = (w) => { const d = new Date(`${report.end.slice(0, 10)}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + 7 * w); return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`; };
+  const t = (tx, ty, text, anchor = "middle") => Ships.svg("text", { x: tx, y: ty, "text-anchor": anchor }, text);
+  const every = Math.ceil(weeks / (small ? 3 : 6)), nudge = (i) => (i ? 1.5 : -1.5); // equal counts stay visible side by side
+  const lastSame = sides[0][1].carriers_by_week[weeks - 1] === sides[1][1].carriers_by_week[weeks - 1];
+  const cross = Ships.svg("line", { class: "cross", y1: T, y2: H - B, visibility: "hidden" });
+  const chart = Ships.svg("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", tabindex: 0, "aria-label": "Carriers fit for service each week after the battle. The table below has the numbers." },
+    Array.from({ length: max + 1 }, (_, n) => [Ships.svg("line", { class: "grid", x1: L, x2: W - R, y1: y(n), y2: y(n) }), t(L - 10, y(n) + 5, String(n), "end")]).flat(),
+    Array.from({ length: weeks }, (_, w) => w).filter((w) => w % every === 0).map((w) => t(x(w), H - 10, day(w), w ? "middle" : "start")), cross,
+    sides.map(([side, s], i) => Ships.svg("path", { class: `line ${side}`, d: s.carriers_by_week.slice(0, weeks).map((n, w) => `${w ? "L" : "M"}${x(w)},${y(n) + nudge(i)}L${x(w + 1)},${y(n) + nudge(i)}`).join("") })),
+    sides.map(([side, s], i) => t(W - R + 8, y(s.carriers_by_week[weeks - 1]) + 5 + (lastSame ? (i ? 9 : -9) : 0), SIDE_NAME[side], "start")));
+  const idle = "Point at the chart to read a week.", read = h("p", { class: "readout", "aria-live": "polite" }, idle);
+  let at = null;
+  const show = (w) => {
+    at = w;
+    cross.setAttribute("visibility", w == null ? "hidden" : "visible");
+    if (w == null) { read.textContent = idle; return; }
+    for (const a of ["x1", "x2"]) cross.setAttribute(a, x(w + 0.5));
+    read.textContent = `Week from ${day(w)}: ${sides.map(([side, s]) => `${SIDE_NAME[side]} ${s.carriers_by_week[w]} of ${s.carriers}`).join(", ")}`;
+  };
+  chart.addEventListener("pointermove", (e) => { const b = chart.getBoundingClientRect(); show(Math.max(0, Math.min(weeks - 1, Math.floor((((e.clientX - b.left) / b.width) * W - L) / ((W - L - R) / weeks))))); });
+  chart.addEventListener("pointerleave", () => show(null));
+  chart.addEventListener("blur", () => show(null));
+  chart.addEventListener("keydown", (e) => {
+    const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+    if (step) { e.preventDefault(); show(at == null ? 0 : Math.max(0, Math.min(weeks - 1, at + step))); }
+  });
+  return h("figure", { class: "chart" }, h("figcaption", {}, h("h2", {}, "Carriers fit for service"),
+      h("p", { class: "legend" }, sides.map(([side]) => h("span", {}, h("i", { class: side }), SIDE_NAME[side])))), chart, read,
+    h("details", {}, h("summary", {}, "Show the numbers"), h("table", {}, h("tr", {}, h("th", {}, "Week from"), sides.map(([side]) => h("th", {}, SIDE_NAME[side]))),
+      Array.from({ length: weeks }, (_, w) => h("tr", {}, h("td", {}, day(w)), sides.map(([, s]) => h("td", {}, s.carriers_by_week[w])))))));
+}
+
+function reportView() {
+  if (!F.report) return [h("h1", { class: "side" }, "After the battle"), h("p", {}, F.wait), h("a", { href: "#" }, "All ships")];
+  const sides = Object.entries(F.report.sides), weeks = sides[0][1].carriers_by_week.length;
+  return [h("h1", { class: "side" }, "After the battle"),
+    h("div", { class: "sides" }, sides.map(([side, s]) => h("section", { class: `loss ${side}` }, h("h2", {}, SIDE_NAME[side]),
+      h("p", {}, h("b", {}, plural(s.carrier_weeks_lost, "carrier-week")), ` lost over ${weeks} weeks`), lossList(s)))),
+    carrierChart(F.report),
+    h("p", { class: "note" }, `A carrier-week is one carrier out of action for one week. A sunk carrier counts all ${weeks}. Return dates are estimates.`),
+    ...fleetView(knownForces())];
+}
+
 // --- page ------------------------------------------------------------------------------------
 function currentView() {
   const [name, tfId, shipName] = route();
   if (name === "ship") {
-    const tf = taskForces().find((t) => t.id === tfId), s = tf?.ships.find((x) => x.name === shipName);
+    const tf = knownForces().find((t) => t.id === tfId), s = tf?.ships.find((x) => x.name === shipName);
     return s ? shipView(tf, s) : [h("p", {}, "This ship is not in your forces. "), h("a", { href: "#" }, "All ships")];
   }
   if (name === "print") return printView(tfId, shipName) ?? fleetView();
+  if (name === "report") return reportView();
   return fleetView();
 }
 
 function header() {
   $("#clock").textContent = fmtTime((F.body.view ?? F.body.state).time);
-  $("#links").replaceChildren(h("a", { href: `./?seat=${encodeURIComponent(seat)}` }, "Map"), h("a", { href: "guide.html" }, "How to play"));
+  $("#links").replaceChildren(...[h("a", { href: `./?seat=${encodeURIComponent(seat)}` }, "Map"),
+    F.report && h("a", { href: "#report" }, "After the battle"), h("a", { href: "guide.html" }, "How to play")].filter(Boolean));
 }
 
 /** Redraw only when the data or the address changed. A refresh keeps the scroll position and the focus. */
 function render() {
-  const key = JSON.stringify([location.hash, NARROW.matches, F.body, F.sheets]);
+  const key = JSON.stringify([location.hash, NARROW.matches, F.body, F.sheets, F.report, F.wait]);
   if (key === F.drawn?.key) return;
   const moved = location.hash !== F.drawn?.hash, y = scrollY, focused = document.activeElement?.getAttribute("href");
   header();
@@ -163,6 +230,12 @@ async function refresh() {
     F.body = await api(`/api/seats/${encodeURIComponent(seat)}`);
     const battle = route()[0] === "print" && route()[1] === "battle" && F.body.status.can_resolve;
     F.sheets = battle ? await api(`/api/seats/${encodeURIComponent(seat)}/engagements`) : null;
+    const st = F.body.status;
+    F.report = F.wait = null;
+    if (route()[0] === "report" || (st.finished && !st.awaiting_umpire)) {
+      try { F.report = await api(`/api/seats/${encodeURIComponent(seat)}/report`); }
+      catch (err) { if (err.status !== 409) throw err; F.wait = err.message; }
+    }
     notice(null);
     render();
   } catch (err) {
@@ -175,7 +248,7 @@ async function refresh() {
 
 if (!seat) noSeat();
 else {
-  addEventListener("hashchange", () => (route()[1] === "battle" ? refresh() : F.body && render()));
+  addEventListener("hashchange", () => (route()[1] === "battle" || route()[0] === "report" ? refresh() : F.body && render()));
   addEventListener("focus", refresh);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
   NARROW.addEventListener("change", () => F.body && render());
