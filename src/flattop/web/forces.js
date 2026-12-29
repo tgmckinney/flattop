@@ -88,13 +88,13 @@ function card(s, side) {
     h("header", {}, h("h3", {}, s.name), h("span", {}, s.hull_no)), h("p", {}, className(s)),
     Ships.silhouette(s, { width: CARD_M }),
     h("dl", {}, [["AA", r.aa], ["Guns", r.guns], ["Torpedoes", r.torpedoes], ["Speed", r.speed_kn]].map(([k, v]) => h("div", {}, h("dt", {}, k), h("dd", {}, v)))),
-    h("footer", {}, Ships.boxes(s), h("span", {}, `${plural(r.capacity, "hit")} ${r.capacity === 1 ? "sinks" : "sink"} her`)));
+    h("footer", {}, Ships.boxes(s), h("span", {}, `${plural(r.capacity, "point")} ${r.capacity === 1 ? "sinks" : "sink"} her`)));
 }
 const cards = (ships, side) => h("div", { class: "cards" }, Ships.sorted(ships.filter((s) => !isSunk(s))).map((s) => card(s, side)));
 const printBar = () => h("p", { class: "bar" }, h("a", { href: "#" }, "All ships"), h("button", { class: "button", onclick: () => print() }, "Print"));
 const legend = () => h("p", { class: "legend" }, "Cross off one box for each point of damage. The box with a thick edge closes the flight deck.");
 
-function battleSheet({ engagement: e, doctrine }) {
+function battleSheet({ engagement: e, doctrine, points_per_hit: points }) {
   const types = (F.body.view ?? F.body.state).aircraft_types;
   const list = (air) => { const l = Object.entries(air).filter(([, n]) => n > 0); return l.length ? h("ul", {}, l.map(([k, n]) => h("li", {}, `${n} × ${types[k].name}`))) : h("p", {}, "None"); };
   const row = (k, ...v) => h("div", {}, h("dt", {}, k), h("dd", {}, v));
@@ -106,7 +106,7 @@ function battleSheet({ engagement: e, doctrine }) {
           sides.map((s) => row(`${SIDE_NAME[s]} torpedo factor`, doctrine[s].torpedo_factor))]
           : [row("Attacker", SIDE_NAME[e.attacker_side]), row("Attacking aircraft", list(e.attackers)), row("Defending CAP", list(e.defender_cap)),
             row("Total AA of the target group", e.ships.filter((s) => !isSunk(s)).reduce((a, s) => a + s.ratings.aa, 0))]),
-      legend(), h("p", {}, "Enter the result on the map page: damage points for each ship, by cause.")),
+      h("p", {}, Object.entries(points).map(([c, n]) => `${CAUSE[c]} hit: ${plural(n, "point")}.`).join(" ")), legend(), h("p", {}, "Enter the result on the map page: damage points for each ship, by cause.")),
     ...sides.map((s) => h("section", { class: "deal" }, h("h2", {}, SIDE_NAME[s]), cards(ships[s], s)))];
 }
 
@@ -116,7 +116,8 @@ function printView(kind, id) {
     return tf ? [printBar(), h("section", { class: "deal" }, h("h2", {}, tf.name), cards(tf.ships, tf.side))] : null;
   }
   if (!F.body.status.can_resolve) return [printBar(), h("p", {}, "Only the umpire or a solo player can print this battle.")];
-  const sheet = F.sheets?.find((x) => x.engagement.id === id);
+  if (!F.sheets) return [h("p", {}, "Loading the battle.")];
+  const sheet = F.sheets.find((x) => x.engagement.id === id);
   return sheet ? [printBar(), ...battleSheet(sheet)] : [h("p", {}, "This battle has a result already."), h("a", { href: "#" }, "All ships")];
 }
 
@@ -173,7 +174,7 @@ function carrierChart(report) {
 }
 
 function reportView() {
-  if (!F.report) return [h("h1", { class: "side" }, "After the battle"), h("p", {}, F.wait), h("a", { href: "#" }, "All ships")];
+  if (!F.report) return [h("h1", { class: "side" }, "After the battle"), h("p", {}, F.wait ?? "Loading the report."), h("a", { href: "#" }, "All ships")];
   const sides = Object.entries(F.report.sides), weeks = sides[0][1].carriers_by_week.length;
   return [h("h1", { class: "side" }, "After the battle"),
     h("div", { class: "sides" }, sides.map(([side, s]) => h("section", { class: `loss ${side}` }, h("h2", {}, SIDE_NAME[side]),
@@ -219,36 +220,45 @@ function render() {
 function notice(text) { $("#notice").textContent = text ?? ""; $("#notice").hidden = !text; }
 
 function noSeat() {
+  F.drawn = null;
   notice(null);
   $("#view").replaceChildren(h("p", {}, "This link has no valid seat."), h("p", {}, h("a", { href: "./" }, "New game")));
 }
 
+/** Get everything the current address needs. Nothing on the page changes until all of it has arrived. */
+async function load() {
+  const base = `/api/seats/${encodeURIComponent(seat)}`, [view, kind] = route();
+  await Ships.load();
+  const got = { body: await api(base), sheets: null, report: null, wait: null };
+  const st = got.body.status;
+  if (view === "print" && kind === "battle" && st.can_resolve) got.sheets = await api(`${base}/engagements`);
+  if (view === "report" || (st.finished && !st.awaiting_umpire)) {
+    try { got.report = await api(`${base}/report`); }
+    catch (err) { if (err.status !== 409) throw err; got.wait = err.message; }
+  }
+  return got;
+}
+
 async function refresh() {
   clearTimeout(refresh.timer);
-  try {
-    await Ships.load();
-    F.body = await api(`/api/seats/${encodeURIComponent(seat)}`);
-    const battle = route()[0] === "print" && route()[1] === "battle" && F.body.status.can_resolve;
-    F.sheets = battle ? await api(`/api/seats/${encodeURIComponent(seat)}/engagements`) : null;
-    const st = F.body.status;
-    F.report = F.wait = null;
-    if (route()[0] === "report" || (st.finished && !st.awaiting_umpire)) {
-      try { F.report = await api(`/api/seats/${encodeURIComponent(seat)}/report`); }
-      catch (err) { if (err.status !== 409) throw err; F.wait = err.message; }
-    }
-    notice(null);
-    render();
-  } catch (err) {
-    if (err.status === 404) return noSeat();
-    console.warn(err);
-    notice("Connection lost. Trying again.");
-  }
-  if (!document.hidden) refresh.timer = setTimeout(refresh, REFRESH_MS);
+  const turn = refresh.turn = (refresh.turn ?? 0) + 1; // only the newest request may draw
+  let got = null, error = null;
+  try { got = await load(); } catch (err) { error = err; }
+  if (turn !== refresh.turn) return;
+  if (!document.hidden && error?.status !== 404) refresh.timer = setTimeout(refresh, REFRESH_MS);
+  if (error?.status === 404) return noSeat();
+  if (error) { console.warn(error); return notice("Connection lost. Trying again."); }
+  Object.assign(F, got);
+  notice(null);
+  render();
 }
 
 if (!seat) noSeat();
 else {
-  addEventListener("hashchange", () => (route()[1] === "battle" || route()[0] === "report" ? refresh() : F.body && render()));
+  addEventListener("hashchange", () => {
+    if (F.body) render();
+    if (route()[1] === "battle" || route()[0] === "report") refresh();
+  });
   addEventListener("focus", refresh);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
   NARROW.addEventListener("change", () => F.body && render());

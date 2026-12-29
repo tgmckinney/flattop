@@ -74,6 +74,11 @@ class Hit(BaseModel):
     patched: int = 0  # points that damage control has fixed
 
 
+GUNFIRE_POINTS = 1  # damage points for one hit
+BOMB_POINTS = 1
+TORPEDO_POINTS = 2
+
+
 class HitReport(BaseModel):
     """A hit in a battle result, before the engine applies it."""
 

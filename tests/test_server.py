@@ -146,6 +146,7 @@ def test_umpire_tabletop_surface_action(api, db):
     sheets = api.get(f"/api/seats/{seats['umpire']}/engagements").json()
     assert len(sheets) == 1 and sheets[0]["engagement"]["kind"] == "surface" and "Jintsu" in sheets[0]["sheet_md"]
     assert {k: d["torpedo_factor"] for k, d in sheets[0]["doctrine"].items()} == {"allied": 0.5, "japan": 1.0}
+    assert sheets[0]["points_per_hit"] == {"gunfire": 1, "torpedo": 2}
     aid = sheets[0]["engagement"]["id"]
     url = f"/api/seats/{{}}/surface-actions/{aid}"
     good = SurfaceResult(ship_damage={"japan": {"Jintsu": 1}}).model_dump(mode="json")
@@ -245,6 +246,7 @@ def test_old_save_with_pending_battle_can_be_resolved(api, db):
     sheets = api.get(f"/api/seats/{umpire}/engagements")
     assert sheets.status_code == 200
     eid = sheets.json()[0]["engagement"]["id"]
+    assert sheets.json()[0]["points_per_hit"] == {"bomb": 1, "torpedo": 2}
     assert api.post(f"/api/seats/{umpire}/engagements/{eid}", json={"ship_damage": {}}).status_code == 200
 
 

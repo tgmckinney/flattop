@@ -6,6 +6,7 @@ import random
 from typing import Protocol
 
 from flattop.model import (
+    TORPEDO_POINTS,
     AircraftType,
     Doctrine,
     Engagement,
@@ -26,7 +27,6 @@ CARRIER_FIXATION = 0.8
 GUN_HIT_DAY = 0.06  # per gun roll, per round
 GUN_HIT_NIGHT = 0.10  # night actions are fought at close range
 TORPEDO_HIT = 0.15  # per torpedo roll, times the side's torpedo factor
-TORPEDO_DAMAGE = 2
 ROUNDS_DAY = 3
 ROUNDS_NIGHT = 2
 
@@ -170,7 +170,7 @@ class AutoSurfaceResolver:
                         ship.damage += d
                         _add(guns[side], name, d)
                     for _ in range(fish[side].get(name, 0)):
-                        if d := min(TORPEDO_DAMAGE, ship.ratings.capacity - ship.damage):
+                        if d := min(TORPEDO_POINTS, ship.ratings.capacity - ship.damage):
                             ship.damage += d
                             torpedoes[side].append(HitReport(ship=name, cause="torpedo", points=d))
         sunk = {side: sum(1 for s in ships.values() if s.sunk) for side, ships in fleet.items()}

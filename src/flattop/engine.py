@@ -396,6 +396,26 @@ def _search(state: GameState, rng: random.Random, out: list[Event]) -> None:
             _land(state, m.side, m.source_id, m.origin, {m.aircraft: m.count}, f"Search {m.id}", "search_returned", out)
 
 
+def _cap_over(state: GameState, covering: list[TaskForce]) -> dict[str, int]:
+    """CAP fighters by type over a target, from every group that covers it. None at night."""
+    cap: dict[str, int] = {}
+    for t in covering if state.is_day() else []:
+        for k, n in _cap_by_type(state, t).items():
+            cap[k] = cap.get(k, 0) + n
+    return cap
+
+
+def _refresh_pending(state: GameState) -> None:
+    """Bring battles that still wait for a result up to date: an earlier one can change their ships and CAP."""
+    now = {(t.id, s.name): s for t in state.task_forces for s in t.ships}
+    for e in state.pending:
+        if isinstance(e, SurfaceAction):
+            e.ships = {side: [now[e.tfs[side], s.name].model_copy(deep=True) for s in ships] for side, ships in e.ships.items()}
+        else:
+            e.ships = [now[e.target_tf, s.name].model_copy(deep=True) for s in e.ships]
+            e.defender_cap = _cap_over(state, [t for t in state.task_forces if t.id in e.covering_tfs])
+
+
 def _engage(state: GameState, m: StrikeMission, resolver: Resolver, rng: random.Random, out: list[Event]) -> None:
     targets = [t for t in state.task_forces
                if t.side is m.side.enemy and t.afloat and distance_nm(t.pos, m.aim) <= acquire_nm(state, t)]
@@ -406,15 +426,11 @@ def _engage(state: GameState, m: StrikeMission, resolver: Resolver, rng: random.
     target = min(targets, key=lambda t: distance_nm(t.pos, m.aim))
     covering = [t for t in state.task_forces
                 if t.side is target.side and t.afloat and distance_nm(t.pos, target.pos) <= MUTUAL_CAP_NM]
-    cap: dict[str, int] = {}
-    for t in covering if state.is_day() else []:
-        for k, n in _cap_by_type(state, t).items():
-            cap[k] = cap.get(k, 0) + n
     e = Engagement(
         id=state.new_id("E"), time=state.time, pos=target.pos, daylight=state.is_day(),
         attacker_side=m.side, strike_id=m.id, attackers=dict(m.aircraft), target_tf=target.id,
-        covering_tfs=[t.id for t in covering], defender_cap=cap,
-        ships=[s.model_copy() for s in target.afloat],
+        covering_tfs=[t.id for t in covering], defender_cap=_cap_over(state, covering),
+        ships=[s.model_copy(deep=True) for s in target.afloat],
     )
     result = resolver.resolve(e, state.aircraft_types, rng)
     if result is None:
@@ -591,7 +607,7 @@ def _surface_action(state: GameState, a: TaskForce, b: TaskForce, seen: dict[Sid
     act = SurfaceAction(
         id=state.new_id("A"), time=state.time, pos=b.pos, daylight=state.is_day(),
         tfs={a.side: a.id, b.side: b.id},
-        ships={a.side: [s.model_copy() for s in a.afloat], b.side: [s.model_copy() for s in b.afloat]},
+        ships={t.side: [s.model_copy(deep=True) for s in t.afloat] for t in (a, b)},
         surprised=[side for side, way in sorted(seen.items()) if way is None],
     )
     state.surface_fought["|".join(sorted((a.id, b.id)))] = state.time
@@ -714,6 +730,7 @@ def step(
         _search(s, rng, out)
         _strikes(s, resolver, rng, out)
         _damage_control(s, hours, fought, out)
+        _refresh_pending(s)
         if s.pending or _should_stop(out[before:], stop_on):
             return StepResult(state=s, events=out, interrupted=True)
     return StepResult(state=s, events=out, interrupted=False)
@@ -779,4 +796,5 @@ def resolve_pending(state: GameState, engagement_id: str, result: EngagementResu
         _check_result(e, result)
         s.pending.remove(e)
         _apply_result(s, e, result, out)
+    _refresh_pending(s)
     return StepResult(state=s, events=out, interrupted=bool(s.pending))

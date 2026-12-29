@@ -3,7 +3,30 @@
 from __future__ import annotations
 
 from flattop.geo import fmt_pos
-from flattop.model import AircraftType, Doctrine, Engagement, Side, SurfaceAction
+from flattop.model import (
+    BOMB_POINTS,
+    GUNFIRE_POINTS,
+    TORPEDO_POINTS,
+    AircraftType,
+    Cause,
+    Doctrine,
+    Engagement,
+    Side,
+    SurfaceAction,
+)
+
+
+def _worth(t: AircraftType) -> str:
+    return f", {t.damage} point{'s' if t.damage > 1 else ''} for each hit" if t.damage else ""
+
+
+def points_per_hit(e: Engagement | SurfaceAction, types: dict[str, AircraftType]) -> dict[Cause, int]:
+    """Damage points for one hit, by the causes this battle can have."""
+    if isinstance(e, SurfaceAction):
+        return {"gunfire": GUNFIRE_POINTS, "torpedo": TORPEDO_POINTS}
+    torpedo = {types[k].damage for k in e.attackers if types[k].role == "torpedo"}
+    bomb = {types[k].damage for k in e.attackers if types[k].role != "torpedo" and types[k].damage}
+    return {"bomb": max(bomb, default=BOMB_POINTS), "torpedo": max(torpedo, default=TORPEDO_POINTS)}
 
 
 def engagement_sheet(e: Engagement, types: dict[str, AircraftType]) -> str:
@@ -15,7 +38,7 @@ def engagement_sheet(e: Engagement, types: dict[str, AircraftType]) -> str:
         f"- Attacker: {e.attacker_side} (strike {e.strike_id})",
         "",
         "## Attacking aircraft",
-        *[f"- {n} × {types[k].name} ({types[k].role})" for k, n in sorted(e.attackers.items()) if n],
+        *[f"- {n} × {types[k].name} ({types[k].role}){_worth(types[k])}" for k, n in sorted(e.attackers.items()) if n],
         "",
         "## Defending CAP",
         *([f"- {n} × {types[k].name}" for k, n in sorted(e.defender_cap.items()) if n] or ["- none"]),
@@ -50,5 +73,5 @@ def surface_sheet(a: SurfaceAction, doctrine: dict[Side, Doctrine]) -> str:
               f"| {s.ratings.torpedoes} | {s.radar_nm:g} |" for s in a.ships[side]],
         ]
     lines += ["", "Return result as SurfaceResult JSON: hits by side (a list of ship, cause, points).",
-              "Cause is gunfire or torpedo."]
+              f"Cause is gunfire or torpedo. A gunfire hit is {GUNFIRE_POINTS} point. A torpedo hit is {TORPEDO_POINTS} points."]
     return "\n".join(lines)

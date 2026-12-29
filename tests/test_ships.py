@@ -7,7 +7,7 @@ import pytest
 from test_surface import place
 
 from flattop import ships
-from flattop.engine import step
+from flattop.engine import resolve_pending, step
 from flattop.geo import Pos
 from flattop.model import (
     GENERIC_RATINGS,
@@ -18,11 +18,13 @@ from flattop.model import (
     HitReport,
     Ship,
     Side,
+    StrikeMission,
     SurfaceAction,
     SurfaceResult,
 )
-from flattop.resolve import FLAK_PER_POINT, AutoResolver, AutoSurfaceResolver, TabletopSurfaceResolver
+from flattop.resolve import FLAK_PER_POINT, AutoResolver, AutoSurfaceResolver, TabletopResolver, TabletopSurfaceResolver
 from flattop.scenario import load_scenario
+from flattop.sheet import engagement_sheet, surface_sheet
 from flattop.ships import outlines, rate_ships, ship_classes
 
 US, JP = Side.ALLIED, Side.JAPAN
@@ -188,8 +190,6 @@ def fight(s0: GameState, us_hits: list[HitReport]) -> GameState:
 
 
 def ships_after(s: GameState, act_id: str, us_hits: list[HitReport]) -> GameState:
-    from flattop.engine import resolve_pending
-
     return resolve_pending(s, act_id, SurfaceResult(hits={US: us_hits})).state
 
 
@@ -235,3 +235,41 @@ def test_old_save_with_damage_gets_an_unknown_hit(s0):
     ent.damage, ent.repairable = 3, 1
     s = GameState.model_validate(as_old_save(s0))
     assert s.tf("TF16").ships[0].hits == [Hit(time=None, cause="unknown", points=3, repairable=1)]
+
+
+def two_strikes_on_kido_butai(s0: GameState) -> GameState:
+    """Two allied strikes that reach Kido Butai in one tick, both waiting for the tabletop."""
+    s = s0
+    s.time, s.weather = NOON, []
+    kb = s.tf("KB")
+    kb.cap = 12
+    for i in (1, 2):
+        s.strikes.append(StrikeMission(id=f"A-K{i}", side=US, source_id="TF16", contact_id="A-C1", aircraft={"SBD": 10, "TBF": 5},
+                                       aim=kb.pos, launched_at=NOON, arrive_at=NOON))
+    s = step(s, minutes=10, resolver=TabletopResolver()).state
+    assert len(s.pending) == 2
+    return s
+
+
+def test_second_battle_in_a_tick_sees_the_result_of_the_first(s0):
+    s = two_strikes_on_kido_butai(s0)
+    first, second = s.pending
+    r = EngagementResult(hits=[HitReport(ship="Shokaku", cause="bomb", points=6), HitReport(ship="Zuikaku", cause="bomb", points=1)],
+                         cap_losses={"A6M": 5})
+    after = resolve_pending(s, first.id, r).state
+    waiting = after.pending[0]
+    assert waiting.id == second.id
+    ships = {sh.name: sh for sh in waiting.ships}
+    assert ships["Shokaku"].sunk and ships["Zuikaku"].damage == 1 and len(ships["Zuikaku"].hits) == 1
+    assert waiting.defender_cap == {"A6M": 7}
+    assert ships["Zuikaku"] is not next(sh for sh in all_ships(after) if sh.name == "Zuikaku")
+    assert second.ships[0].damage == 0, "the input state does not change"
+
+
+def test_sheets_say_what_a_hit_is_worth(s0):
+    s = two_strikes_on_kido_butai(s0)
+    text = engagement_sheet(s.pending[0], s.aircraft_types)
+    assert "10 × SBD Dauntless (dive), 1 point for each hit" in text
+    assert "5 × TBF Avenger (torpedo), 2 points for each hit" in text
+    n = step(night_action(load_scenario("eastern_solomons")), minutes=10, resolver=AutoResolver(), surface_resolver=TabletopSurfaceResolver()).state
+    assert "A gunfire hit is 1 point. A torpedo hit is 2 points." in surface_sheet(n.pending[0], n.doctrine)

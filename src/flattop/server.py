@@ -11,11 +11,11 @@ from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from flattop.model import Doctrine, EngagementResult, GameState, Pending, Side, SurfaceAction, SurfaceResult
+from flattop.model import Cause, Doctrine, EngagementResult, GameState, Pending, Side, SurfaceAction, SurfaceResult
 from flattop.orders import Orders
 from flattop.report import BattleReport
 from flattop.scenario import list_scenarios
-from flattop.sheet import engagement_sheet, surface_sheet
+from flattop.sheet import engagement_sheet, points_per_hit, surface_sheet
 from flattop.ships import Outline, outlines
 from flattop.store import Advance, GameConfig, Role, SeatStatus, Store, StoreError
 from flattop.view import SideView, WeatherView, view, weather_now
@@ -56,6 +56,7 @@ class SeatView(BaseModel):
 class PendingSheet(BaseModel):
     engagement: Pending  # `kind` is "air" or "surface"
     sheet_md: str
+    points_per_hit: dict[Cause, int]
     doctrine: dict[Side, Doctrine] | None = None  # surface actions: torpedo factors for the table
 
 
@@ -107,9 +108,11 @@ def create_app(db_path: str | None = None) -> FastAPI:
         if not store.can_resolve(cfg, role):
             raise HTTPException(403, "only the umpire (or a solo player) sees engagement sheets")
         return [
-            PendingSheet(engagement=e, sheet_md=surface_sheet(e, state.doctrine), doctrine=state.doctrine)
+            PendingSheet(engagement=e, sheet_md=surface_sheet(e, state.doctrine),
+                         points_per_hit=points_per_hit(e, state.aircraft_types), doctrine=state.doctrine)
             if isinstance(e, SurfaceAction)
-            else PendingSheet(engagement=e, sheet_md=engagement_sheet(e, state.aircraft_types))
+            else PendingSheet(engagement=e, sheet_md=engagement_sheet(e, state.aircraft_types),
+                              points_per_hit=points_per_hit(e, state.aircraft_types))
             for e in state.pending
         ]
 

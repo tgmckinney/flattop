@@ -79,6 +79,7 @@ If you change a class later, games in progress do not change. A ship with no cla
 To add a class, add an entry to `data/ship_classes.json`. The tests check that its values other than AA and speed match its type.
 
 Each hit is kept in the history of the ship with its time, cause (`bomb`, `torpedo`, `gunfire` or `unknown`) and points.
+A bomb or gunfire hit is 1 point and a torpedo hit is 2.
 In a tabletop result, send `hits`. If you send only `ship_damage`, the cause is `unknown`.
 
 **Time out of action** is 14 days, plus 13 for each bomb point, 35 for each torpedo point and 8 for each gunfire point.
