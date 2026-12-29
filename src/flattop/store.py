@@ -14,7 +14,7 @@ from contextlib import contextmanager
 from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
@@ -105,6 +105,7 @@ class GameConfig(BaseModel):
     solo_side: Side = Side.ALLIED
     phase_minutes: int = Field(default=60, ge=10, le=24 * 60, multiple_of=10)
     keep_score: bool = False  # points and a winner in the report
+    head_start: dict[Side, Annotated[int, Field(ge=0, le=1000)]] | None = None  # points; None: as the scenario says
     weather: Literal["scenario", "random"] = "scenario"  # random: fronts generated from a seed at create
 
 
@@ -259,6 +260,8 @@ class Store:
         except FileNotFoundError:
             raise StoreError(404, f"no scenario {cfg.scenario!r}") from None
         state.keep_score = cfg.keep_score
+        if cfg.head_start is not None:
+            state.head_start = cfg.head_start
         log = cfg.model_dump(mode="json")
         if cfg.weather == "random":
             log["weather_seed"] = seed = secrets.randbelow(2**31)

@@ -546,6 +546,7 @@ class GameState(BaseModel):
     log: list[Event] = Field(default_factory=list)
     weather: list[Front] = Field(default_factory=list)
     keep_score: bool = False  # points and a winner at the end (`flattop.score`)
+    head_start: dict[Side, int] = Field(default_factory=dict)  # points before the first shot, to even the sides
     area: Area | None = None  # where the scenario takes place; None in older games
     doctrine: dict[Side, Doctrine] = Field(default_factory=default_doctrine)
     # Umpire-only memory of surface contact, keyed "<observer tf>|<target tf>" and "<tf>|<tf>" (sorted pair).

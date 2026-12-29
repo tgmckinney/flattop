@@ -137,6 +137,7 @@ def test_old_save_has_no_landing():
         for x in tf["ships"]:
             x.pop("loads")
     old.pop("keep_score")
+    old.pop("head_start")
     s = run(GameState.model_validate(old), 130)
     assert loads(s) == [1, 1, 1] and not s.keep_score
 
@@ -209,7 +210,7 @@ def test_a_force_that_leaves_is_not_reported_as_unloading():
 
 def end_state() -> GameState:
     s = load_scenario("eastern_solomons")
-    s.time, s.keep_score = s.end, True
+    s.time, s.keep_score, s.head_start = s.end, True, {}
     return s
 
 
@@ -271,6 +272,23 @@ def test_winner_and_draw():
     assert score(s, s.start_air).winner is JP
     sink(s, "Shokaku")
     assert points(s)[US].total == points(s)[JP].total == 52 and score(s, s.start_air).winner is None
+
+
+def test_a_head_start_counts_in_the_total_but_not_as_a_battle():
+    s = end_state()
+    s.head_start = {US: 60}
+    assert (points(s)[US].head_start, points(s)[US].total, points(s)[JP].total) == (60, 60, 0)
+    assert score(s, s.start_air).winner is None  # nobody has earned 50
+    for x in s.tf("TAN").ships:
+        x.loads = 6 if x.type == "AP" else 0
+    assert points(s)[JP].total == 54 and score(s, s.start_air).winner is US
+    for x in s.tf("TAN").ships:
+        x.loads = 8 if x.type == "AP" else 0
+    assert points(s)[JP].total == 72 and score(s, s.start_air).winner is JP
+
+
+def test_eastern_solomons_gives_the_allies_a_head_start():
+    assert load_scenario("eastern_solomons").head_start == {US: 60}
 
 
 def test_report_has_a_score_only_when_the_game_keeps_it():

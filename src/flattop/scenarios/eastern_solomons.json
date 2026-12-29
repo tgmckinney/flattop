@@ -4,6 +4,7 @@
   "time": "1942-08-23T04:00:00",
   "end": "1942-08-25T23:50:00",
   "tick_minutes": 10,
+  "head_start": {"allied": 60},
   "area": {"west": 146, "east": 170, "south": -18, "north": 0},
   "daylight": {"sunrise": "06:10:00", "sunset": "18:20:00"},
   "aircraft_types": {

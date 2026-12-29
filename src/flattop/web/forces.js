@@ -182,16 +182,16 @@ function carrierChart(report) {
       Array.from({ length: weeks }, (_, w) => h("tr", {}, h("td", {}, day(w)), sides.map(([, s]) => h("td", {}, s.carriers_by_week[w])))))));
 }
 
-const POINT_ROWS = { landing: "Loads put ashore", sunk: "Enemy ships sunk", damaged: "Enemy ships under repair", aircraft: "Enemy aircraft lost", total: "Total" };
+const POINT_ROWS = { head_start: "Head start", landing: "Loads put ashore", sunk: "Enemy ships sunk", damaged: "Enemy ships under repair", aircraft: "Enemy aircraft lost", total: "Total" };
 /** The winner, and where the points came from. Only a game that keeps score has them. */
 function scoreView(score) {
   if (!score) return [];
-  const sides = Object.entries(score.sides), best = Math.max(...sides.map(([, p]) => p.total));
-  const why = sides[0][1].total === sides[1][1].total ? "Both sides have the same number of points." : best < 50 ? "Neither side has 50 points." : "";
+  const sides = Object.entries(score.sides), best = Math.max(...sides.map(([, p]) => p.total - p.head_start));
+  const why = best < 50 ? `Neither side scored 50 points${sides.some(([, p]) => p.head_start) ? " in the battle" : ""}.` : score.winner ? "" : "Both sides have the same number of points.";
   return [h("section", { class: "score" },
     h("h2", { class: score.winner ?? "" }, score.winner ? `${score.winner === "japan" ? "Japan wins" : "The Allies win"}` : "A draw"), why && h("p", {}, why),
     h("table", {}, h("tr", {}, h("th", {}, "Points"), sides.map(([side]) => h("th", {}, SIDE_NAME[side]))),
-      Object.entries(POINT_ROWS).map(([k, label]) => h("tr", { class: k }, h("td", {}, label), sides.map(([, p]) => h("td", {}, p[k]))))))];
+      Object.entries(POINT_ROWS).filter(([k]) => k !== "head_start" || sides.some(([, p]) => p[k])).map(([k, label]) => h("tr", { class: k }, h("td", {}, label), sides.map(([, p]) => h("td", {}, p[k]))))))];
 }
 
 function reportView() {

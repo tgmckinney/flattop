@@ -82,6 +82,8 @@ This project adds landings and points to the present game. The later projects ar
 
 The side with more points at the end wins. If neither has 50, or both have the same, it is a draw.
 
+**Head start** (added by the user on 2026-12-29): only Japan can land in Eastern Solomons, so the Allies start with 60 points. The scenario file sets the value, and the setup form can change it for each side (0 to 1000). The report shows it on its own line. It does not count toward the 50 **(call)**.
+
 ## In the game
 
 - **Setup:** a box, "Keep score and name a winner". It is off for a historical scenario, as agreed for the end-of-battle report. Landings work with it on or off.
@@ -106,7 +108,7 @@ In 20 games of the present bot against itself, the transports reached the object
 - What each side sees, with a test that no player response holds enemy loads, points or losses before the end, and that an airbase report is the same for a force that unloads and one that does not.
 - Points for each row of the table, the draw rules, and saved games from before this change.
 - The bot lands, covers and withdraws.
-- Balance over 96 games stays inside its present targets. In addition, neither side wins more than 65% of the games, and a full landing of 24 loads happens in 15% to 50% of them **(call)**. If tuning the bot and the values cannot reach this, the work stops and the user decides.
+- Balance over about 300 games (96 proved too few) stays inside its present targets, but the limit for attacks that catch a strike is now 40%, set by the user on 2026-12-29. In addition, neither side wins more than 65% of the games, and a full landing of 24 loads happens in 15% to 50% of them **(call)**. If tuning the bot and the values cannot reach this, the work stops and the user decides.
 - Browser tests: the setup box, the loads in the panel, the report with and without score.
 
 ## Left to the builder

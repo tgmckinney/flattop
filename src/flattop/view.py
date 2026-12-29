@@ -72,6 +72,7 @@ class SideView(BaseModel):
     aircraft_types: dict[str, AircraftType]  # public reference data, both sides
     weather: list[WeatherView]
     keep_score: bool = False
+    head_start: dict[Side, int] = {}  # points; public
     area: Area | None = None  # public: where the scenario takes place
     forecast: dict[str, DeckForecast] = {}  # by carrier
 
@@ -106,5 +107,6 @@ def view(state: GameState, side: Side, *, with_forecast: bool = True) -> SideVie
         weather=weather_now(state),
         area=state.area,
         keep_score=state.keep_score,
+        head_start=state.head_start,
         forecast=forecast(state, side) if with_forecast else {},
     )

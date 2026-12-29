@@ -363,9 +363,24 @@ def test_solo_player_does_not_see_what_enemy_transports_landed(api, db):
     assert body["score"] is None and body["view"]["keep_score"] and '"loads": 5' not in json.dumps(body)
 
 
+def test_the_head_start_is_the_scenarios_unless_the_game_sets_it(api):
+    assert api.get("/api/scenarios/eastern_solomons").json()["head_start"] == {"allied": 60}
+    assert api.get("/api/scenarios/nowhere").status_code == 404
+
+    def start(**cfg):
+        seat = new_game(api, mode="solo", solo_side="japan", keep_score=True, **cfg)["japan"]
+        return api.get(f"/api/seats/{seat}").json()["view"]["head_start"]
+
+    assert start() == {"allied": 60}
+    assert start(head_start={"allied": 0, "japan": 25}) == {"allied": 0, "japan": 25}
+    for bad in (-1, 1001, 2.5):
+        assert api.post("/api/games", json={"head_start": {"allied": bad}}).status_code == 422
+
+
 def test_only_the_umpire_gets_the_running_score(api, db):
     seats = new_game(api, mode="umpire", keep_score=True)
     assert api.get(f"/api/seats/{seats['umpire']}").json()["score"]["sides"]["japan"]["total"] == 0
+    assert api.get(f"/api/seats/{seats['umpire']}").json()["score"]["sides"]["allied"]["total"] == 60
     assert api.get(f"/api/seats/{seats['japan']}").json()["score"] is None
     assert api.get(f"/api/seats/{new_game(api, mode='umpire')['umpire']}").json()["score"] is None
 

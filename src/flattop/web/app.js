@@ -64,14 +64,14 @@ function norm(body) {
   if (body.view) {
     const v = body.view;
     return { side: v.side, time: v.time, isDay: v.is_day, tfs: v.task_forces, bases: v.airbases, contacts: v.contacts,
-             searches: v.searches, strikes: v.strikes, log: v.log, types: v.aircraft_types, weather: v.weather, forecast: v.forecast, area: v.area, keepScore: v.keep_score };
+             searches: v.searches, strikes: v.strikes, log: v.log, types: v.aircraft_types, weather: v.weather, forecast: v.forecast, area: v.area, keepScore: v.keep_score, headStart: v.head_start };
   }
   const s = body.state;
   const tod = s.time.slice(11, 19);
   return {
     side: null, time: s.time, isDay: s.daylight.sunrise <= tod && tod < s.daylight.sunset,
     tfs: s.task_forces, bases: s.airbases, searches: s.searches, strikes: s.strikes, log: s.log, types: s.aircraft_types,
-    weather: body.weather ?? [], forecast: {}, area: s.area, keepScore: s.keep_score,
+    weather: body.weather ?? [], forecast: {}, area: s.area, keepScore: s.keep_score, headStart: s.head_start,
     contacts: s.contacts.map((c) => ({ ...c, near: body.near?.[c.id], estimated_pos: c.reported_pos, uncertainty_nm: c.error_nm, age_minutes: null })),
   };
 }
@@ -774,6 +774,10 @@ function strikeForm(u, decks) {
     result].filter(Boolean).flat();
 }
 
+const headStarts = () => {
+  const some = Object.entries(S.d.headStart ?? {}).filter(([, n]) => n).map(([side, n]) => `${side === "japan" ? "Japan" : "Allies"} ${n}`);
+  return some.length ? ` Head start: ${some.join(", ")}.` : "";
+};
 function ordersPanel() {
   const st = S.body.status;
   const d = S.draft;
@@ -798,7 +802,8 @@ function ordersPanel() {
     mineIn ? h("div", { class: "small", style: "color:var(--accent)" }, "Orders sent. Waiting for the other side; you can still revise them.") : "",
     h("div", { class: "row", style: "margin-top:8px" },
       h("button", { class: "primary", disabled: blocked, onclick: () => submit("phase") }, `Next phase (${phaseMinutes()} min)`),
-      h("button", { disabled: blocked, onclick: () => submit("run"), title: "Run until a sighting, attack, dawn or dusk" }, "Run until something happens")));
+      h("button", { disabled: blocked, onclick: () => submit("run"), title: "Run until a sighting, attack, dawn or dusk" }, "Run until something happens")),
+    S.d.keepScore && h("div", { class: "muted small", style: "margin-top:8px" }, `This game keeps score.${headStarts()}`));
 }
 const phaseMinutes = () => S.body.status.phase_minutes ?? 60;
 
@@ -958,11 +963,19 @@ async function setup() {
   for (const s of await api("/api/scenarios")) sel.append(h("option", { value: s }, s.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())));
   const sync = () => { form.querySelector('[data-for="solo"]').hidden = form.mode.value !== "solo"; };
   form.mode.addEventListener("change", sync); sync();
+  const heads = { allied: form.head_allied, japan: form.head_japan };
+  const syncScore = () => { $("#head-starts").hidden = !form.keep_score.checked; for (const i of Object.values(heads)) i.disabled = !form.keep_score.checked; };
+  form.keep_score.addEventListener("change", syncScore); syncScore();
+  const loadHeads = async () => { const { head_start } = await api(`/api/scenarios/${sel.value}`); for (const [side, i] of Object.entries(heads)) i.value = head_start[side] ?? 0; };
+  sel.addEventListener("change", () => loadHeads().catch((err) => toast(err.message)));
+  await loadHeads();
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     const cfg = Object.fromEntries(new FormData(form));
     cfg.phase_minutes = +cfg.phase_minutes;
     cfg.keep_score = form.keep_score.checked;
+    delete cfg.head_allied; delete cfg.head_japan;
+    if (cfg.keep_score) cfg.head_start = { allied: +heads.allied.value, japan: +heads.japan.value };
     if (!cfg.surface_resolver) delete cfg.surface_resolver;
     try {
       const { seats } = await post("/api/games", cfg);

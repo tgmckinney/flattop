@@ -103,7 +103,7 @@ In a tabletop result, send `hits`. If you send only `ship_damage`, the cause is 
 A point patched at sea counts half. Multiply by 0.6 for destroyers and transports, and by 0.8 for light cruisers. The constants are in `repair.py`.
 
 **The forces page** (`/forces.html?seat=<token>`) shows the fleet, a record for each ship, and print cards for the table.
-When the scenario ends and no battle awaits a result, each seat can read the report at `GET /api/seats/<token>/report`. It shows both sides. It includes the loads put ashore. For a game made with `keep_score: true` in `POST /api/games`, it also has the points and the winner.
+When the scenario ends and no battle awaits a result, each seat can read the report at `GET /api/seats/<token>/report`. It shows both sides. It includes the loads put ashore. For a game made with `keep_score: true` in `POST /api/games`, it also has the points and the winner. `head_start` (for example `{"allied": 60}`) sets the points that a side starts with; without it, the scenario's `head_start` applies.
 
 ## Flight decks
 

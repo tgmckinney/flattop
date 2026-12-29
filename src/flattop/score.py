@@ -19,10 +19,11 @@ LOAD_POINTS = 3
 EMPTY_TRANSPORT = 2
 SHIP_POINTS = {"CV": 52, "CVL": 26, "BB": 40, "CA": 16, "CL": 12, "DD": 6}
 AIRCRAFT_FOR_A_POINT = 3
-MIN_TO_WIN = 50
+MIN_TO_WIN = 50  # one side must earn this, head start not included, or the game is a draw
 
 
 class SideScore(BaseModel):
+    head_start: int = 0  # set by the scenario or at setup
     landing: int  # loads this side put ashore
     sunk: int  # enemy ships
     damaged: int  # time that enemy ships are out of action
@@ -31,6 +32,10 @@ class SideScore(BaseModel):
     @computed_field
     @property
     def total(self) -> int:
+        return self.head_start + self.earned
+
+    @property
+    def earned(self) -> int:
         return self.landing + self.sunk + self.damaged + self.aircraft
 
 
@@ -67,11 +72,12 @@ def score(state: GameState, start_air: Mapping[Side, Mapping[str, int]]) -> Scor
         left = aircraft_of(state, side.enemy)
         lost = sum(max(0, n - left.get(k, 0)) for k, n in start_air.get(side.enemy, {}).items())
         sides[side] = SideScore(
+            head_start=state.head_start.get(side, 0),
             landing=LOAD_POINTS * sum(s.loads for s in ships[side]),
             sunk=sum(value(s) for s in enemy if s.sunk),
             damaged=sum(value(s) * weeks_out(s, end) // WEEKS for s in enemy if not s.sunk),
             aircraft=lost // AIRCRAFT_FOR_A_POINT,
         )
     best = max(Side, key=lambda x: sides[x].total)
-    won = sides[best].total >= MIN_TO_WIN and sides[best].total > sides[best.enemy].total
+    won = max(x.earned for x in sides.values()) >= MIN_TO_WIN and sides[best].total > sides[best.enemy].total
     return Score(sides=sides, winner=best if won else None)

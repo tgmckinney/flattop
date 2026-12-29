@@ -15,12 +15,17 @@ from flattop.model import Cause, Doctrine, EngagementResult, GameState, Pending,
 from flattop.orders import Orders
 from flattop.places import Place, SourcedPlace, near, places
 from flattop.report import BattleReport
-from flattop.scenario import list_scenarios
+from flattop.scenario import list_scenarios, load_scenario
 from flattop.score import Score, score
 from flattop.sheet import Caught, engagement_sheet, planes_caught, points_per_hit, surface_sheet
 from flattop.ships import Outline, outlines
 from flattop.store import Advance, GameConfig, Mode, Preview, Role, SeatStatus, Store, StoreError
 from flattop.view import SideView, WeatherView, view, weather_now
+
+
+class ScenarioInfo(BaseModel):
+    name: str
+    head_start: dict[Side, int]  # points
 
 
 class FreshStaticFiles(StaticFiles):
@@ -93,6 +98,13 @@ def create_app(db_path: str | None = None) -> FastAPI:
     @app.get("/api/scenarios")
     def scenarios() -> list[str]:
         return list_scenarios()
+
+    @app.get("/api/scenarios/{name}")
+    def scenario(name: str) -> ScenarioInfo:
+        """What the setup page offers to change."""
+        if name not in list_scenarios():
+            raise HTTPException(404, f"no scenario {name!r}")
+        return ScenarioInfo(name=name, head_start=load_scenario(name).head_start)
 
     @app.get("/api/ship-classes")
     def ship_outlines() -> dict[str, Outline]:
