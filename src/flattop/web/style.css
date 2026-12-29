@@ -67,6 +67,7 @@ pre { white-space: pre-wrap; font-size: 12px; background: #0c1d2c; padding: 8px;
 .maplibregl-canvas.picking { cursor: crosshair; }
 
 /* A landing: one box for each load ashore. */
+.landing h2 { margin-top: 10px; }
 .boat { display: grid; grid-template-columns: minmax(0, 8em) auto 1fr; gap: 8px; align-items: center; margin: 3px 0; }
 .loads { display: inline-flex; gap: 2px; } .loads i { width: 9px; height: 9px; border: 1px solid var(--dim); border-radius: 1px; } .loads i.on { background: var(--accent); border-color: var(--accent); }
 
