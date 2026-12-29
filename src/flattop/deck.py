@@ -15,6 +15,7 @@ from typing import Literal
 
 from flattop.geo import Pos
 from flattop.model import (
+    Block,
     Deck,
     GameState,
     Landed,
@@ -36,6 +37,8 @@ LIMIT = {"CV": 36, "CVL": 24}  # most planes on deck, and in one strike from her
 ARM_MIN = REFUEL_MIN = STAND_DOWN_MIN = CIRCLE_MIN = 30
 PATROL_MIN = 120
 PATROL_EXTRA_MIN = 60  # how long a patrol can stay past its change when the deck is closed
+RECENT_MIN = 30  # how much past work a deck keeps for the schedule
+MOVES = {"up", "down", "launch", "land"}  # work that is counted in planes moved
 PART_WAIT_MIN = 30  # how long carriers wait for each other's part of one strike
 UP_ORDER = {"fighter": 0, "dive": 1, "level": 2, "torpedo": 3}  # fighters are parked forward and leave first
 
@@ -164,6 +167,20 @@ def _pick(pool: Planes, n: int, keys: list[str] | None = None) -> Planes:
     return out
 
 
+def join_blocks(old: list[Block], new: list[Block]) -> list[Block]:
+    """Add one tick of blocks. Work that goes on makes one longer block; planes moved add up."""
+    out = [b.model_copy() for b in old]
+    for n in new:
+        same = next((b for b in out if (b.lane, b.kind, b.end) == (n.lane, n.kind, n.start)
+                     and (b.kind in MOVES or b.planes == n.planes)), None)
+        if same is None:
+            out.append(n.model_copy())
+        else:
+            same.end = n.end
+            same.planes += n.planes if n.kind in MOVES else 0
+    return out
+
+
 class _Tick:
     """The state of one tick for one task force. `start` and `now` are its two ends."""
 
@@ -174,7 +191,12 @@ class _Tick:
         self.start = self.now - self.tick
         self.out = Outcome()
         self.left = {c.name: rate(c) for c in tf.carriers}
+        self.moved: dict[tuple[str, str, str], int] = {}  # (ship, lane, kind) -> planes, for the schedule
         self.held: set[str] = set()  # carriers whose landings wait for an armed strike
+
+    def _did(self, c: Ship, lane: str, kind: str, n: int) -> None:
+        if n:
+            self.moved[c.name, lane, kind] = self.moved.get((c.name, lane, kind), 0) + n
 
     def _minutes(self, n: float) -> timedelta:
         return timedelta(minutes=n)
@@ -208,6 +230,8 @@ class _Tick:
         self._sisters()
         for c in self.tf.carriers:
             self._wait(c)
+        for c in self.tf.carriers:
+            self._record(c)
             self._end(c)
         launching = {p.id for c in self.tf.carriers if (p := deck_of(c).strike) and p.launching}
         self.out.departed = [k for k in self.tf.forming if k not in launching]
@@ -272,6 +296,7 @@ class _Tick:
         gone = _pick(p.up, self.left[c.name], self._up_keys(p.up))
         take_planes(p.aircraft, gone)
         self.left[c.name] -= count(gone)
+        self._did(c, "strike", "launch", count(gone))
         if gone:
             self._form(c, p, gone)
         if not p.up:
@@ -293,7 +318,9 @@ class _Tick:
         p = deck_of(c).strike
         if not p or not p.clearing:
             return
-        self.left[c.name] -= count(_pick(p.up, self.left[c.name], self._up_keys(p.up)[::-1]))
+        down = count(_pick(p.up, self.left[c.name], self._up_keys(p.up)[::-1]))
+        self.left[c.name] -= down
+        self._did(c, "strike", "down", down)
         p.ready_at = None
         if not p.up:
             p.clearing = False
@@ -319,6 +346,7 @@ class _Tick:
         new = _pick(rest, self.left[c.name], self._up_keys(rest))
         p.up = add_planes(p.up, new)
         self.left[c.name] -= count(new)
+        self._did(c, "strike", "up", count(new))
         if count(p.up) == count(p.aircraft):
             p.ready_at = self.now
 
@@ -349,6 +377,7 @@ class _Tick:
             if not down:
                 break
             self.left[dest.name] -= count(down)
+            self._did(dest, "deck", "land", count(down))
             d.landed.append(Landed(aircraft=down, ready_at=self.now + self._minutes(REFUEL_MIN)))
             self.out.landed.append((dest.name, Returning(aircraft=down, label=r.label, kind=r.kind)))
             if not r.aircraft:
@@ -395,6 +424,7 @@ class _Tick:
             if day and not self.closed(c):
                 n = min(self.left[c.name], q.count - q.up)
                 q.up += n
+                self._did(c, "scouts", "launch", n)
                 self.left[c.name] -= n
             if not day:  # too late: those still aboard go back
                 d.below = add_planes(d.below, {q.aircraft: q.count - q.up})
@@ -425,6 +455,33 @@ class _Tick:
                     d.returning.append(gone)
                 else:
                     self.out.lost_patience.append((c.name, gone))
+
+    def _record(self, c: Ship) -> None:
+        """Keep this tick for the schedule."""
+        d = deck_of(c)
+        p = d.strike
+        now = [(lane, kind, n) for (ship, lane, kind), n in self.moved.items() if ship == c.name]
+        moving = {kind for lane, kind, _ in now if lane == "strike"}
+        if p and not moving and not p.standing_down:
+            if p.up:
+                now.append(("strike", "ready", count(p.up)))
+            elif p.armed_at > self.start:
+                now.append(("strike", "arm", count(p.aircraft)))
+        out = sum(count(m.parts.get(c.name, {})) for m in self.state.strikes if m.source_id == self.tf.id)
+        scouts = sum(m.count for m in self.state.searches if m.source_id == self.tf.id and m.ship == c.name)
+        levels = [("strike", "flying", out), ("scouts", "flying", scouts),
+                  ("patrol", "flying", sum(count(x.aircraft) for x in d.patrols)),
+                  ("deck", "circle", sum(count(r.aircraft) for r in d.returning)),
+                  ("deck", "refuel", sum(count(x.aircraft) for x in d.landed))]
+        now += [x for x in levels if x[2]]
+        if "launch" in moving or (p and p.up) or "down" in moving:
+            now.append(("deck", "strike", 0))
+        elif rate(c) and not any(lane == "deck" for lane, _, _ in now):
+            now.append(("deck", "open", 0))
+        tick = [Block.model_validate({"lane": lane, "kind": kind, "start": self.start, "end": self.now, "planes": n})
+                for lane, kind, n in now]
+        since = self.now - self._minutes(RECENT_MIN)
+        d.recent = [b.model_copy(update={"start": max(b.start, since)}) for b in join_blocks(d.recent, tick) if b.end > since]
 
     def _still_closed(self, c: Ship) -> bool:
         p = deck_of(c).strike

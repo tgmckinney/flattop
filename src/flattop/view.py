@@ -7,6 +7,7 @@ from datetime import datetime
 from pydantic import BaseModel
 
 from flattop.contacts import age_hours, estimate
+from flattop.forecast import DeckForecast, forecast
 from flattop.geo import Pos
 from flattop.model import (
     Airbase,
@@ -68,9 +69,10 @@ class SideView(BaseModel):
     log: list[Event]
     aircraft_types: dict[str, AircraftType]  # public reference data, both sides
     weather: list[WeatherView]
+    forecast: dict[str, DeckForecast] = {}  # by carrier
 
 
-def view(state: GameState, side: Side) -> SideView:
+def view(state: GameState, side: Side, *, with_forecast: bool = True) -> SideView:
     contacts = []
     for c in state.contacts:
         if c.side is not side:
@@ -98,4 +100,5 @@ def view(state: GameState, side: Side) -> SideView:
         log=[e for e in state.log if side in e.visible_to],
         aircraft_types=state.aircraft_types,
         weather=weather_now(state),
+        forecast=forecast(state, side) if with_forecast else {},
     )

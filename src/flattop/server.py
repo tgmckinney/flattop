@@ -17,7 +17,7 @@ from flattop.report import BattleReport
 from flattop.scenario import list_scenarios
 from flattop.sheet import Caught, engagement_sheet, planes_caught, points_per_hit, surface_sheet
 from flattop.ships import Outline, outlines
-from flattop.store import Advance, GameConfig, Mode, Role, SeatStatus, Store, StoreError
+from flattop.store import Advance, GameConfig, Mode, Preview, Role, SeatStatus, Store, StoreError
 from flattop.view import SideView, WeatherView, view, weather_now
 
 
@@ -105,6 +105,10 @@ def create_app(db_path: str | None = None) -> FastAPI:
     def submit(token: str, body: Submit) -> SeatView:
         store.submit(token, body.orders, body.advance)
         return seat_view(token)
+
+    @app.post("/api/seats/{token}/preview")
+    def preview(token: str, orders: Orders) -> Preview:
+        return store.preview(token, orders)
 
     @app.post("/api/seats/{token}/advance")
     def force_advance(token: str, body: AdvanceRequest) -> SeatView:

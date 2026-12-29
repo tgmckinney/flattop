@@ -191,6 +191,7 @@ class Deck(BaseModel):
     scouts: list[ScoutPrep] = Field(default_factory=list)
     landings_first: bool = False
     recent: list[Block] = Field(default_factory=list)  # the last 30 minutes of work
+    warned: list[str] = Field(default_factory=list)  # planes due soon that the player was warned about
 
     @property
     def aboard(self) -> Planes:

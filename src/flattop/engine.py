@@ -166,8 +166,9 @@ def base_room(b: Airbase) -> float:
 
 
 def _divert(state: GameState, side: Side, at: Pos, aircraft: Planes, label: str, kind: Literal["strike", "search", "patrol"],
-            out: list[Event], *, not_to: Unit | None = None) -> None:
+            out: list[Event], *, not_to: Unit | None = None, ship: str | None = None) -> None:
     """Send planes to the nearest open carriers and fields in reach. The rest ditch."""
+    refs = {"ship": ship} if ship else None
     left = add_planes(aircraft)
     near = sorted((u for u in [*state.task_forces, *state.airbases]
                    if u.side is side and u.can_operate_aircraft and u is not not_to and distance_nm(at, u.pos) <= DIVERT_NM),
@@ -188,9 +189,9 @@ def _divert(state: GameState, side: Side, at: Pos, aircraft: Planes, label: str,
                 d.returning.append(Returning(aircraft=took, label=label, kind=kind, circled=deck.CIRCLE_MIN))
                 went.append(f"{sum(took.values())} diverted to {c.name}")
     if went:
-        _emit(state, out, "strike_recovered", f"{label}: {'; '.join(went)}.", side)
+        _emit(state, out, "strike_recovered", f"{label}: {'; '.join(went)}.", side, refs=refs)
     if lost := sum(left.values()):
-        _emit(state, out, "aircraft_ditched", f"{label}: no open deck or field in reach. {lost} aircraft ditched.", side)
+        _emit(state, out, "aircraft_ditched", f"{label}: no open deck or field in reach. {lost} aircraft ditched.", side, refs=refs)
 
 
 def _take_some(pool: Planes, room: float) -> Planes:
@@ -469,17 +470,26 @@ def strike_block(state: GameState, tf: TaskForce, p: StrikePrep) -> deck.Reason 
     return "range" if d_nm > reach else None
 
 
+def strike_home_at(m: StrikeMission) -> datetime:
+    """A strike still on its way out needs the same time to come back."""
+    return m.return_at or m.arrive_at + (m.arrive_at - m.launched_at)
+
+
+def search_home_at(state: GameState, m: SearchMission) -> datetime:
+    return m.launched_at + timedelta(hours=2 * m.radius_nm / state.aircraft_types[m.aircraft].speed_kn)
+
+
 def due_home(state: GameState, tf: TaskForce) -> dict[str, datetime]:
     """When each carrier's next strike or scouts come back."""
     due: dict[str, datetime] = {}
     for m in state.strikes:
         if m.source_id == tf.id:
-            t = m.return_at or m.arrive_at + (m.arrive_at - m.launched_at)
+            t = strike_home_at(m)
             for name in (n for n, p in m.parts.items() if any(p.values())):
                 due[name] = min(t, due.get(name, t))
     for q in state.searches:
         if q.source_id == tf.id and q.ship is not None:
-            t = q.launched_at + timedelta(hours=2 * q.radius_nm / state.aircraft_types[q.aircraft].speed_kn)
+            t = search_home_at(state, q)
             due[q.ship] = min(t, due.get(q.ship, t))
     return due
 
@@ -529,7 +539,7 @@ def _decks(state: GameState, out: list[Event]) -> None:
                 _emit(state, out, "strike_recovered" if r.kind == "strike" else "search_returned",
                       f"{r.label}: landed on {ship}.", tf.side)
         for ship, r in o.lost_patience:
-            _divert(state, tf.side, tf.pos, r.aircraft, f"{r.label} of {ship}", r.kind, out, not_to=tf)
+            _divert(state, tf.side, tf.pos, r.aircraft, f"{r.label} of {ship}", r.kind, out, not_to=tf, ship=ship)
         for ship, why in o.waiting:
             p = next((deck.deck_of(c).strike for c in tf.carriers if c.name == ship), None)
             if p is not None and p.told != why:
@@ -1015,6 +1025,8 @@ def step(
     """Apply orders, then run up to `minutes` of game time. Never mutates the input state."""
     if state.pending:
         raise EngineError("tabletop engagement pending; call resolve_pending first")
+    from flattop.forecast import deck_warnings  # the forecast runs this module's own code
+
     s = state.model_copy(deep=True)
     out: list[Event] = []
     for side in sorted(orders or {}):
@@ -1035,6 +1047,8 @@ def step(
         _move(s, hours, out)
         fought = _surface(s, start, surface, out)
         _decks(s, out)
+        for tf, ship, text in deck_warnings(s):
+            _emit(s, out, "deck_warning", text, tf.side, refs={"tf": tf.id, "ship": ship.name})
         _search(s, rng, out)
         _strikes(s, resolver, rng, out)
         _damage_control(s, hours, fought, out)
