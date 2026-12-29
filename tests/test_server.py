@@ -291,3 +291,11 @@ def test_report_for_an_old_game(api, db):
         c.execute("UPDATE games SET state_json = ?", (json.dumps(as_old_save(s)),))
     r = api.get(f"/api/seats/{seats['allied']}/report")
     assert r.status_code == 200 and r.json()["sides"]["allied"]["aircraft_lost"] == {"F4F": 4}
+
+
+def test_serves_forces_page(api):
+    for path in ("/forces.html", "/forces.js", "/ships.js", "/common.js", "/forces.css"):
+        r = api.get(path)
+        assert r.status_code == 200 and r.headers["cache-control"] == "no-cache", path
+    page = api.get("/").text
+    assert 'id="forces-link"' in page and 0 < page.index("common.js") < page.index("app.js")
