@@ -14,6 +14,7 @@ from flattop.engine import advance
 from flattop.geo import distance_nm
 from flattop.model import EngagementResult, GameState, SurfaceResult
 from flattop.orders import MoveOrder, Orders, SearchOrder, StrikeOrder
+from flattop.places import near
 from flattop.resolve import AutoResolver
 from flattop.scenario import load_scenario
 from flattop.server import create_app
@@ -239,6 +240,24 @@ def test_ship_classes_endpoint(api):
     body = r.json()
     assert {"yorktown", "CV", "DD"} <= set(body)
     assert all(set(c) == {"name", "type", "length_m", "outline"} for c in body.values())
+
+
+def test_places_endpoint(api):
+    ps = api.get("/api/places").json()
+    rabaul = next(p for p in ps if p["name"] == "Rabaul")
+    assert rabaul["rank"] == 1 and "airfield" in rabaul["kinds"] and rabaul["modern"] is None
+    assert not {"side", "source"} & set(rabaul)  # nothing about any game
+
+
+def test_umpire_gets_places_for_contacts(api, db):
+    seats = new_game(api, mode="umpire")
+    state = GameState.model_validate(api.get(f"/api/seats/{seats['umpire']}").json()["state"])
+    state.tf("KB").pos = state.airbases[0].pos
+    report(state, "KB")
+    put_state(db, seats["umpire"], state)
+    ump = api.get(f"/api/seats/{seats['umpire']}").json()
+    assert ump["near"] == {c.id: near(c.reported_pos) for c in state.contacts} != {}
+    assert api.get(f"/api/seats/{seats['allied']}").json()["near"] is None
 
 
 def test_old_save_with_pending_battle_can_be_resolved(api, db):

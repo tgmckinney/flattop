@@ -25,6 +25,8 @@ Doctrine, kept deliberately simple:
   - By day, a surface group inside enemy carrier air reach (the longest dive or torpedo bomber radius)
     hides under nearby cloud, else steams directly out of reach. Otherwise it keeps its orders.
   - A crippled surface group (more than half its ships hit or sunk) retires as a crippled carrier group does.
+- No group leaves the game area. A retreat that would leave it turns along the edge, and a group with the enemy
+  close in a corner stops there. A group that goes after ships outside waits at the edge; aircraft do not.
 """
 
 from __future__ import annotations
@@ -33,7 +35,7 @@ from datetime import datetime, timedelta
 
 from flattop.contacts import intercept
 from flattop.deck import limit
-from flattop.geo import Pos, bearing_deg, destination, distance_nm
+from flattop.geo import Area, Pos, bearing_deg, destination, distance_nm
 from flattop.model import Airbase, AircraftType, EventKind, Planes, Ship, TaskForce, add_planes, share_planes
 from flattop.orders import CapOrder, DeckOrder, MoveOrder, Orders, SearchOrder, StrikeOrder
 from flattop.view import ContactView, SideView, WeatherView
@@ -65,6 +67,7 @@ TRANSPORT_KN = 10  # a group held to the speed of its transports
 NIGHT_AVOID_NM = 2 * SURFACE_KN  # carriers keep at least two hours' steaming from enemy ships after dark
 NIGHT_AVOID_RUN_NM = 100
 OUT_OF_REACH_MARGIN_NM = 30
+EDGE_DEG = 0.1  # a course along the edge curves a little, so stay this far inside
 WARSHIPS = ("BB", "CA", "CL", "DD")
 
 Unit = TaskForce | Airbase
@@ -92,8 +95,27 @@ def _recent_snoopers(v: SideView) -> list:
             and (v.time - e.time).total_seconds() <= SNOOPER_MEMORY_MINUTES * 60]
 
 
+def _area(v: SideView) -> Area | None:
+    return v.area and v.area.shrunk(EDGE_DEG)
+
+
+def _run_from(tf: TaskForce, threat: Pos, goal: Pos, v: SideView, speed: float) -> MoveOrder:
+    """Go to `goal`, straight away from `threat`. If that is outside the game area, go along the edge to the point
+    that is farthest from the threat, and never by a course that closes on it. With no such point, stop."""
+    area = _area(v)
+    if area is None or area.contains(goal):
+        return MoveOrder(tf_id=tf.id, waypoint=goal, speed_kn=speed)
+    away, run = bearing_deg(threat, tf.pos), distance_nm(tf.pos, goal)
+    points = [area.clamp(destination(tf.pos, b, run)) for b in range(0, 360, 10)]
+    points = [p for p in points if distance_nm(tf.pos, p) > 10 and abs((bearing_deg(tf.pos, p) - away + 180) % 360 - 180) <= 90]
+    if not points:
+        return MoveOrder(tf_id=tf.id, waypoint=None, speed_kn=0)
+    return MoveOrder(tf_id=tf.id, waypoint=max(points, key=lambda p: distance_nm(threat, p)), speed_kn=speed)
+
+
 def _shelter(tf: TaskForce, v: SideView, ok=lambda p: True) -> MoveOrder | None:
     """Get under (or stay under) the nearest usable front. `ok` vetoes goals, e.g. out of strike range."""
+    area = _area(v)
     for w in sorted(v.weather, key=lambda w: distance_nm(tf.pos, w.centre) - w.radius_nm):
         d = distance_nm(tf.pos, w.centre)
         if d > w.radius_nm + HIDE_NM:
@@ -102,6 +124,8 @@ def _shelter(tf: TaskForce, v: SideView, ok=lambda p: True) -> MoveOrder | None:
             if _front_at(w, v, 1) is None:
                 continue  # clearing within the hour: look for another
             goal = _front_at(w, v, KEEP_PACE_HOURS) or w.centre
+            if area and not area.contains(goal):
+                return None
             if not w.drift_kn:
                 return MoveOrder(tf_id=tf.id, waypoint=None, speed_kn=0)
             if not ok(goal):
@@ -113,7 +137,7 @@ def _shelter(tf: TaskForce, v: SideView, ok=lambda p: True) -> MoveOrder | None:
             goal = _front_at(w, v, hours + 2)  # it must still be there two hours after we arrive
             if goal is None:
                 break
-        if goal is not None and ok(goal):
+        if goal is not None and ok(goal) and (area is None or area.contains(goal)):
             return MoveOrder(tf_id=tf.id, waypoint=goal, speed_kn=HIDE_KN)
     return None
 
@@ -226,11 +250,11 @@ def _retire(tf: TaskForce, v: SideView, speed: float = DASH_KN) -> MoveOrder | N
         away = (bearing_deg(c.estimated_pos, tf.pos)) % 360
         if m := _shelter(tf, v, ok=lambda p: distance_nm(p, c.estimated_pos) > distance_nm(tf.pos, c.estimated_pos)):
             return m
-    elif v.airbases:
+        return _run_from(tf, c.estimated_pos, destination(tf.pos, away, RETIRE_NM), v, speed)
+    if v.airbases:
         away = bearing_deg(tf.pos, min(v.airbases, key=lambda b: distance_nm(tf.pos, b.pos)).pos)
-    else:
-        return None
-    return MoveOrder(tf_id=tf.id, waypoint=destination(tf.pos, away, RETIRE_NM), speed_kn=speed)
+        return MoveOrder(tf_id=tf.id, waypoint=destination(tf.pos, away, RETIRE_NM), speed_kn=speed)
+    return None
 
 
 def _hours_to_dawn(v: SideView) -> float:
@@ -251,7 +275,7 @@ def _avoid_at_night(tf: TaskForce, v: SideView) -> MoveOrder | None:
         return None
     c = min(near, key=lambda c: distance_nm(tf.pos, c.estimated_pos))
     away = bearing_deg(c.estimated_pos, tf.pos)
-    return MoveOrder(tf_id=tf.id, waypoint=destination(tf.pos, away, NIGHT_AVOID_RUN_NM), speed_kn=DASH_KN)
+    return _run_from(tf, c.estimated_pos, destination(tf.pos, away, NIGHT_AVOID_RUN_NM), v, DASH_KN)
 
 
 def _crippled(tf: TaskForce) -> bool:
@@ -273,7 +297,7 @@ def _surface_move(tf: TaskForce, v: SideView, types: dict[str, AircraftType]) ->
             if m := _shelter(tf, v):
                 return m
             goal = destination(c.estimated_pos, bearing_deg(c.estimated_pos, tf.pos), reach + OUT_OF_REACH_MARGIN_NM)
-            return MoveOrder(tf_id=tf.id, waypoint=goal, speed_kn=speed)
+            return _run_from(tf, c.estimated_pos, goal, v, speed)
         if not transports:
             return None
     if transports:
@@ -410,8 +434,11 @@ def bot_orders(v: SideView) -> Orders:
                      key=_score, reverse=True)
     carrier_known = any("carrier" in c.description for c in targets)  # a spent report sends the scouts out again
     landings_first = not any("carrier" in c.description for c in _fresh(v))
+    area = _area(v)
     for tf in v.task_forces:
         if (m := _move(tf, v, types)) is not None:
+            if area and m.waypoint and not area.contains(m.waypoint):
+                m.waypoint = area.clamp(m.waypoint)
             o.moves.append(m)
     for u in [*v.task_forces, *v.airbases]:
         if not u.can_operate_aircraft:

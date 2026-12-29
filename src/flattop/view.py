@@ -8,7 +8,7 @@ from pydantic import BaseModel
 
 from flattop.contacts import age_hours, estimate
 from flattop.forecast import DeckForecast, forecast
-from flattop.geo import Pos
+from flattop.geo import Area, Pos
 from flattop.model import (
     Airbase,
     AircraftType,
@@ -20,6 +20,7 @@ from flattop.model import (
     StrikeMission,
     TaskForce,
 )
+from flattop.places import near
 
 
 class ContactView(BaseModel):
@@ -32,6 +33,7 @@ class ContactView(BaseModel):
     reported_course: float
     reported_speed_kn: float
     description: str
+    near: str | None = None  # words for `estimated_pos`
 
 
 class WeatherView(BaseModel):
@@ -69,6 +71,7 @@ class SideView(BaseModel):
     log: list[Event]
     aircraft_types: dict[str, AircraftType]  # public reference data, both sides
     weather: list[WeatherView]
+    area: Area | None = None  # public: where the scenario takes place
     forecast: dict[str, DeckForecast] = {}  # by carrier
 
 
@@ -82,7 +85,7 @@ def view(state: GameState, side: Side, *, with_forecast: bool = True) -> SideVie
             id=c.id, reported_at=c.reported_at, age_minutes=round(age_hours(c, state.time) * 60),
             reported_pos=c.reported_pos, estimated_pos=pos, uncertainty_nm=round(unc, 1),
             reported_course=c.reported_course, reported_speed_kn=c.reported_speed_kn,
-            description=c.description,
+            description=c.description, near=near(pos),
         ))
     return SideView(
         side=side,
@@ -100,5 +103,6 @@ def view(state: GameState, side: Side, *, with_forecast: bool = True) -> SideVie
         log=[e for e in state.log if side in e.visible_to],
         aircraft_types=state.aircraft_types,
         weather=weather_now(state),
+        area=state.area,
         forecast=forecast(state, side) if with_forecast else {},
     )

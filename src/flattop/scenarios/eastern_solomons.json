@@ -4,6 +4,7 @@
   "time": "1942-08-23T04:00:00",
   "end": "1942-08-25T23:50:00",
   "tick_minutes": 10,
+  "area": {"west": 146, "east": 170, "south": -18, "north": 0},
   "daylight": {"sunrise": "06:10:00", "sunset": "18:20:00"},
   "aircraft_types": {
     "F4F": {"key": "F4F", "name": "F4F Wildcat", "role": "fighter", "speed_kn": 160, "strike_radius_nm": 175, "air_combat": 1.0},

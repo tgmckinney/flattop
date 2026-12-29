@@ -13,6 +13,7 @@ from pydantic import BaseModel
 
 from flattop.model import Cause, Doctrine, EngagementResult, GameState, Pending, Side, SurfaceAction, SurfaceResult
 from flattop.orders import Orders
+from flattop.places import Place, SourcedPlace, near, places
 from flattop.report import BattleReport
 from flattop.scenario import list_scenarios
 from flattop.sheet import Caught, engagement_sheet, planes_caught, points_per_hit, surface_sheet
@@ -51,6 +52,7 @@ class SeatView(BaseModel):
     view: SideView | None = None  # players
     state: GameState | None = None  # umpire only
     weather: list[WeatherView] | None = None  # umpire only: fronts where they are now (players have it in `view`)
+    near: dict[str, str] | None = None  # umpire only: words for where each contact was reported
 
 
 class PendingSheet(BaseModel):
@@ -80,7 +82,8 @@ def create_app(db_path: str | None = None) -> FastAPI:
     def seat_view(token: str) -> SeatView:
         role, _, state, status = store.seat(token)
         if role == "umpire":
-            return SeatView(status=status, state=state, weather=weather_now(state))
+            return SeatView(status=status, state=state, weather=weather_now(state),
+                            near={c.id: words for c in state.contacts if (words := near(c.reported_pos))})
         return SeatView(status=status, view=view(state, Side(role)))
 
     @app.get("/api/scenarios")
@@ -91,6 +94,11 @@ def create_app(db_path: str | None = None) -> FastAPI:
     def ship_outlines() -> dict[str, Outline]:
         """Names and drawings for every class. Reference data: it says nothing about any game."""
         return outlines()
+
+    @app.get("/api/places", response_model=list[Place])
+    def place_list() -> tuple[SourcedPlace, ...]:
+        """Names on the map. Reference data: it says nothing about any game."""
+        return places()
 
     @app.post("/api/games", status_code=201)
     def create(cfg: GameConfig) -> Created:

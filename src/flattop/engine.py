@@ -19,7 +19,7 @@ from pydantic import BaseModel
 
 from flattop import deck
 from flattop.contacts import estimate
-from flattop.geo import Pos, bearing_deg, destination, distance_nm, fmt_pos, in_sector, sector_width
+from flattop.geo import Pos, bearing_deg, compass, destination, distance_nm, fmt_pos, in_sector, sector_width
 from flattop.model import (
     Airbase,
     Contact,
@@ -47,6 +47,7 @@ from flattop.model import (
     take_planes,
 )
 from flattop.orders import CapOrder, DeckOrder, MoveOrder, OrderError, Orders, SearchOrder, StrikeOrder
+from flattop.places import where_words
 from flattop.resolve import AutoSurfaceResolver, Resolver, SurfaceResolver
 
 SEARCH_DEG_PER_PLANE = 10.0
@@ -69,7 +70,6 @@ GUN_NM_NIGHT = 6.0
 SURFACE_REPORT_MINUTES = 60  # a group held in contact reports again only after this gap
 ACTION_COOLDOWN_MINUTES = 120  # the same two groups do not fight again sooner
 REPAIRABLE_P = 0.5  # chance that one point of damage is something damage control can fix at sea
-COMPASS = ("north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west")
 
 DEFAULT_INTERRUPTS: frozenset[EventKind] = frozenset(
     {"dawn", "dusk", "waypoint", "sighting", "snooper", "attack", "engagement_pending", "surface_contact",
@@ -571,11 +571,14 @@ def _move(state: GameState, hours: float, out: list[Event]) -> None:
             continue
         run = tf.speed_kn * hours
         left = distance_nm(tf.pos, tf.waypoint)
+        was_inside = state.area is not None and state.area.contains(tf.pos)
         if run >= left:
             tf.pos, tf.waypoint, tf.speed_kn = tf.waypoint, None, 0
             _emit(state, out, "waypoint", f"{tf.name} reached its waypoint at {fmt_pos(tf.pos)}.", tf.side)
         else:
             tf.pos = destination(tf.pos, bearing_deg(tf.pos, tf.waypoint), run)
+        if was_inside and not state.area.contains(tf.pos):
+            _emit(state, out, "left_area", f"{tf.name} left the game area at {fmt_pos(tf.pos)}.", tf.side, refs={"tf": tf.id})
 
 
 def _report(state: GameState, m: SearchMission, tf: TaskForce, rng: random.Random, out: list[Event]) -> None:
@@ -587,14 +590,14 @@ def _report(state: GameState, m: SearchMission, tf: TaskForce, rng: random.Rando
     c = _set_contact(state, m.side, tf, pos, course, speed, err, desc)
     src = state.unit(m.source_id)
     _emit(state, out, "sighting",
-          f"Search {m.id} ({src.name if src else '?'}) reports {desc} at {fmt_pos(pos)}, "
+          f"Search {m.id} ({src.name if src else '?'}) reports {desc} at {fmt_pos(pos)}{where_words(pos)}, "
           f"course {course:03.0f}, speed {speed:.0f}. Contact {c.id}.{_good_look(state, m, tf, desc)}", m.side,
           refs={"contact": c.id})
     # Snoopers were often seen. Draw from a separate stream so the finder's luck does not change.
     if _rng(state, f"snoop:{m.id}:{tf.id}").random() < SNOOPER_SPOTTED_P:
         came_from = bearing_deg(tf.pos, m.origin)
         _emit(state, out, "snooper",
-              f"{tf.name} sighted an enemy scout plane, probably from the {COMPASS[round(came_from / 45) % 8]}. "
+              f"{tf.name} sighted an enemy scout plane, probably from the {compass(came_from)}. "
               f"Assume we have been reported.", tf.side, refs={"bearing": f"{came_from:.0f}", "tf": tf.id})
 
 
@@ -936,7 +939,7 @@ def _surface_contact(state: GameState, obs: TaskForce, tgt: TaskForce, way: str,
         return
     rng_nm, brg = distance_nm(obs.pos, pos), bearing_deg(obs.pos, pos)
     _emit(state, out, "surface_contact",
-          f"{obs.name}: {HOW[way]} enemy ships, {desc}, at {fmt_pos(pos)}, bearing {brg:03.0f}, {rng_nm:.0f} nm. "
+          f"{obs.name}: {HOW[way]} enemy ships, {desc}, at {fmt_pos(pos)}{where_words(pos)}, bearing {brg:03.0f}, {rng_nm:.0f} nm. "
           f"Contact {c.id}.", obs.side, refs={"contact": c.id})
 
 

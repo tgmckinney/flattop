@@ -8,7 +8,7 @@ from test_engine import AUTO, JP, US, staged
 from flattop.balance import play
 from flattop.bot import bot_orders
 from flattop.engine import DEFAULT_INTERRUPTS, apply_orders, step
-from flattop.geo import destination, distance_nm
+from flattop.geo import Pos, destination, distance_nm
 from flattop.model import GameState, Returning, Side
 from flattop.orders import Orders
 from flattop.scenario import load_scenario
@@ -217,6 +217,68 @@ def test_bot_searches_toward_cloud_with_no_other_lead():
     o = bot_orders(view(s, JP))
     x = next(x for x in o.searches if x.source_id == "KB")
     assert abs(_mid(x) - 60) <= 1.5
+
+
+# --- the edge of the game area -------------------------------------------------------------------
+
+
+def _edge(kb: Pos, tf16: Pos) -> GameState:
+    """A clear night. Kido Butai is at `kb`, and has a fresh report of ships at `tf16`."""
+    s = _night()
+    s.tf("KB").pos, s.tf("TF16").pos = kb, tf16
+    return _contact(s, JP, "TF16", "9 warships")
+
+
+def test_retreat_turns_along_the_edge():
+    kb = Pos(lat=-0.3, lon=160)
+    s = _edge(kb, destination(kb, 170, 40))  # the enemy is south and a little east
+    m = _move_of(s, JP, "KB")
+    assert s.area.contains(m.waypoint) and m.speed_kn > 0
+    assert m.waypoint.lon < 159 and m.waypoint.lat > -0.5  # west, along the north edge
+    assert distance_nm(m.waypoint, s.tf("TF16").pos) > 80
+
+
+def test_retreat_in_the_open_is_still_straight_away():
+    kb = Pos(lat=-9, lon=160)
+    m = _move_of(_edge(kb, destination(kb, 170, 40)), JP, "KB")
+    assert distance_nm(m.waypoint, destination(kb, 350, 100)) < 2
+
+
+def test_cornered_group_stops():
+    kb = Pos(lat=-0.15, lon=169.85)
+    m = _move_of(_edge(kb, destination(kb, 225, 40)), JP, "KB")  # each way along the edge passes the enemy
+    assert m.waypoint is None and m.speed_kn == 0
+
+
+def test_pursuit_stops_at_the_edge():
+    s = _warships_only(_night(), 100)
+    tan, tf16 = s.tf("TAN"), s.tf("TF16")
+    tan.pos, tf16.pos = Pos(lat=-0.5, lon=160), Pos(lat=1, lon=160)
+    s.contacts = []
+    m = _move_of(_contact(s, JP, "TF16", "1 carrier, 9 warships"), JP, "TAN")
+    assert m.waypoint.lat == pytest.approx(-0.1) and m.waypoint.lon == pytest.approx(160, abs=0.1)
+
+
+def test_no_shelter_outside_the_area():
+    s = staged(load_scenario("eastern_solomons"))
+    s.tf("KB").pos = Pos(lat=-0.5, lon=160)
+    s.tf("TF16").pos = destination(s.tf("KB").pos, 180, 200)
+    s = _contact(s, JP, "TF16", "1 carrier, 9 warships")
+    s.weather = [_front(s, Pos(lat=0.6, lon=160))]
+    assert _move_of(s, JP, "KB") is None
+    s.weather = [_front(s, Pos(lat=0.2, lon=160))]  # over the group, but its middle is outside
+    assert _move_of(s, JP, "KB") is None
+    s.weather = [_front(s, Pos(lat=-0.6, lon=160.5))]
+    assert _move_of(s, JP, "KB") is not None
+
+
+@pytest.mark.parametrize("seed", range(3))
+def test_bot_forces_stay_inside(seed):
+    s = load_scenario("eastern_solomons")
+    s.seed = 1000 + seed
+    while s.time < s.end:
+        s = step(s, {side: bot_orders(view(s, side, with_forecast=False)) for side in Side}, minutes=30, resolver=AUTO).state
+        assert all(s.area.contains(t.pos) for t in s.task_forces)
 
 
 # --- bot v3: surface groups and night approach -------------------------------------------------
