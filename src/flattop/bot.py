@@ -76,7 +76,6 @@ COVER_NM = 200  # how far from a landing its carriers wait
 COVER_BAND_NM = 20
 COVER_HOURS = 24  # how long before the landing they take their place
 EDGE_DEG = 0.1  # a course along the edge curves a little, so stay this far inside
-WARSHIPS = ("BB", "CA", "CL", "DD")
 
 Unit = TaskForce | Airbase
 BOMBER_ROLES = ("dive", "torpedo", "level")
@@ -291,7 +290,7 @@ def _crippled(tf: TaskForce) -> bool:
 
 
 def _surface_move(tf: TaskForce, v: SideView, types: dict[str, AircraftType]) -> MoveOrder | None:
-    """Orders for a group with warships and no carrier decks. None keeps its current orders."""
+    """Orders for a group with no carrier decks. None keeps its current orders."""
     transports = any(s.type == "AP" for s in tf.afloat)
     speed = TRANSPORT_KN if transports else SURFACE_KN
     if _crippled(tf):
@@ -317,7 +316,7 @@ def _surface_move(tf: TaskForce, v: SideView, types: dict[str, AircraftType]) ->
                 return None
             return MoveOrder(tf_id=tf.id, waypoint=home, speed_kn=speed)
         if distance_nm(tf.pos, tf.objective) < 1:
-            return None
+            return MoveOrder(tf_id=tf.id, waypoint=None, speed_kn=0) if tf.waypoint and tf.speed_kn else None
         return MoveOrder(tf_id=tf.id, waypoint=tf.objective, speed_kn=speed)
     run = SURFACE_KN * _hours_to_dawn(v)
     reachable = []
@@ -333,7 +332,7 @@ def _surface_move(tf: TaskForce, v: SideView, types: dict[str, AircraftType]) ->
 
 def _cover(tf: TaskForce, v: SideView) -> MoveOrder | None:
     """Wait near a landing of our own side, on the side that the group comes from."""
-    goals = [t.objective for t in v.task_forces if t.objective and to_land(t)
+    goals = [t.objective for t in v.task_forces if t.objective and to_land(t) and not _crippled(t)
              and distance_nm(t.pos, t.objective) <= COVER_HOURS * TRANSPORT_KN]
     if not goals:
         return None
@@ -346,7 +345,7 @@ def _cover(tf: TaskForce, v: SideView) -> MoveOrder | None:
 def _move(tf: TaskForce, v: SideView, types: dict[str, AircraftType]) -> MoveOrder | None:
     total, working = _carriers(tf)
     if not total:
-        return _surface_move(tf, v, types) if any(s.type in WARSHIPS for s in tf.afloat) else None
+        return _surface_move(tf, v, types) if tf.afloat else None
     if working * 2 < total:
         return _retire(tf, v)
     if m := _avoid_at_night(tf, v):
@@ -359,8 +358,10 @@ def _move(tf: TaskForce, v: SideView, types: dict[str, AircraftType]) -> MoveOrd
     if threatened and not (reach and carriers) and (m := _shelter(tf, v)):
         return m
     landings = [c for c in v.contacts if "transport" in c.description and c.age_minutes <= memory]
-    if not reach or not (carriers or landings):
+    if not carriers and not (reach and landings):
         return _cover(tf, v)
+    if not reach:
+        return None
     c = min(carriers or landings, key=lambda c: distance_nm(tf.pos, c.estimated_pos))
     d = distance_nm(tf.pos, c.estimated_pos)
     if d <= reach * RANGE_MARGIN:  # in range: hide if cloud is near enough to keep the target in range

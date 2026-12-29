@@ -665,7 +665,7 @@ function landingInfo(u) {
   return h("div", { class: "small landing" }, h("h2", {}, "Landing"), h("div", {}, state),
     boats.map((s) => h("div", { class: "boat" }, h("span", {}, s.name), h("span", { class: "loads", "aria-hidden": "true" }, Array.from({ length: LOADS }, (_, i) => h("i", { class: i < s.loads ? "on" : "" }))),
       h("span", { class: isSunk(s) ? "hit" : "muted" }, `${s.loads} of ${LOADS} ashore${isSunk(s) ? ", sunk" : ""}`))),
-    S.d.keepScore && h("div", {}, `Landing points: ${LOAD_POINTS * sum(Object.fromEntries(boats.map((s) => [s.name, s.loads])))}`));
+    S.d.keepScore && h("div", {}, `Landing points: ${LOAD_POINTS * units().filter((t) => isTf(t) && t.side === u.side).flatMap((t) => t.ships).reduce((n, s) => n + s.loads, 0)}`));
 }
 
 function unitPanel(u) {

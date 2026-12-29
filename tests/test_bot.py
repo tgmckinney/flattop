@@ -282,6 +282,47 @@ def test_carriers_close_on_transports_when_no_carrier_is_known():
     assert _move_of(s, US, "TF16") is None
 
 
+def test_no_cover_while_an_enemy_carrier_is_known():
+    s = _landing(1)
+    kb = s.tf("KB")
+    kb.pos = destination(s.tf("TAN").objective, 20, 330)
+    for c in kb.carriers:  # the whole strike is away
+        c.deck.below = {k: n for k, n in c.deck.below.items() if k == "A6M"}
+    s.tf("TF16").pos = destination(kb.pos, 200, 165)
+    assert _move_of(s, JP, "KB") is not None
+    assert _move_of(_contact(s, JP, "TF16", "1 carrier, 9 warships"), JP, "KB") is None
+
+
+def _no_escorts(s: GameState) -> GameState:
+    tan = s.tf("TAN")
+    tan.ships = [x for x in tan.ships if x.type == "AP"]
+    return s
+
+
+def test_transports_with_no_escorts_still_land_and_go_home():
+    s = _no_escorts(_landing(0))
+    s.tf("TAN").pos = destination(s.tf("TAN").objective, 0, 60)
+    assert distance_nm(_move_of(s, JP, "TAN").waypoint, s.tf("TAN").objective) < 1
+    s = _no_escorts(_landing(10))
+    assert distance_nm(_move_of(s, JP, "TAN").waypoint, s.airbases[0].pos) < 1
+
+
+def test_no_cover_for_a_landing_that_is_given_up():
+    s = _landing(1)
+    s.tf("KB").pos = destination(s.tf("TAN").objective, 20, 380)
+    for x in s.tf("TAN").ships[:-1]:
+        x.damage = 1
+    assert _move_of(s, JP, "KB") is None
+
+
+def test_transports_at_the_beach_stop_there():
+    s = _landing(0)
+    tan = s.tf("TAN")
+    tan.waypoint, tan.speed_kn = destination(tan.pos, 0, 60), 5
+    m = _move_of(s, JP, "TAN")
+    assert m.waypoint is None and m.speed_kn == 0
+
+
 # --- the edge of the game area -------------------------------------------------------------------
 
 

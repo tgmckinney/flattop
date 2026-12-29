@@ -5,7 +5,7 @@ from datetime import date, datetime, timedelta
 import pytest
 from test_engine import AUTO, JP, US
 
-from flattop.engine import DEFAULT_INTERRUPTS, _damage_tf, _rng, advance, step
+from flattop.engine import DEFAULT_INTERRUPTS, _at_work, _damage_tf, _rng, advance, step
 from flattop.geo import destination
 from flattop.landing import hours_left, unloading
 from flattop.model import Front, GameState, Hit, HitReport
@@ -115,6 +115,15 @@ def test_an_air_attack_does_not_stop_it_and_a_sunk_transport_lands_no_more():
     assert loads(s) == [1, 2, 2] and boat.sunk
 
 
+def test_the_owner_hears_when_the_last_transports_are_sunk():
+    s = run(at_beach(), 2 * 60 + 40).model_copy(deep=True)
+    for x in s.tf("TAN").ships:
+        if x.type == "AP":
+            x.damage = x.ratings.capacity
+    s = run(s, 60)
+    assert kinds(s) == ["unload_started", "unload_stopped"]
+
+
 def test_its_owner_is_stopped_for_the_news():
     assert {"unload_started", "unload_stopped", "unload_done"} <= DEFAULT_INTERRUPTS
     s = advance(at_beach(), resolver=AUTO).state
@@ -185,6 +194,14 @@ def test_scouts_say_that_transports_unload():
     assert "3 transports" in text and "Unloading." in text
     assert "Unloading." not in _searched(120, cloud=True)
     assert "Unloading." not in _searched(9 * 60 + 10)  # all ashore
+
+
+def test_a_force_that_leaves_is_not_reported_as_unloading():
+    s = run(at_beach(), 80).model_copy(deep=True)
+    tan = s.tf("TAN")
+    assert _at_work(s, tan) == " Unloading."
+    tan.pos, tan.waypoint, tan.speed_kn = destination(tan.objective, 0, 5.7), destination(tan.objective, 0, 60), 32
+    assert _at_work(s, tan) == ""
 
 
 # --- points ----------------------------------------------------------------------------------------

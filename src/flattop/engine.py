@@ -619,7 +619,7 @@ def _good_look(state: GameState, m: SearchMission, tf: TaskForce, desc: str) -> 
 
 def _at_work(state: GameState, tf: TaskForce) -> str:
     """What a sighting adds about transports. Cloud hides it."""
-    return " Unloading." if unloading(tf, state.time) and not state.front_over(tf.pos) else ""
+    return " Unloading." if at_objective(tf) and unloading(tf, state.time) and not state.front_over(tf.pos) else ""
 
 
 def _set_contact(state: GameState, side: Side, tf: TaskForce, pos: Pos, course: float, speed: float, err: float,
@@ -1029,7 +1029,7 @@ def _surface(state: GameState, start: Mapping[str, Pos], resolver: SurfaceResolv
 def _unload(state: GameState, fought: set[str], out: list[Event]) -> None:
     """Transports at anchor at their objective put loads ashore. It needs no order."""
     for tf in state.task_forces:
-        was = unloading(tf, state.time)
+        was = tf.landing is not None and state.time >= tf.landing.anchored_at + ANCHOR
         if tf.id in fought or not at_objective(tf) or not to_land(tf):
             if was:
                 _emit(state, out, "unload_stopped", f"{tf.name} stopped unloading. {_ashore(tf)}", tf.side, refs={"tf": tf.id})
