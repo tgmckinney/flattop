@@ -10,7 +10,7 @@ header { display: flex; gap: 24px; align-items: baseline; padding: 8px 16px; bac
 header h1 { font-size: 18px; margin: 0; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
 #clock { font: 600 16px ui-monospace, Menlo, monospace; }
 #status { color: var(--dim); margin-left: auto; }
-#guide-link { color: var(--accent); font-size: 13px; white-space: nowrap; }
+#guide-link, #forces-link, #report-link, .print-link { color: var(--accent); font-size: 13px; white-space: nowrap; }
 main { flex: 1; min-height: 0; }
 #game { display: flex; }
 #game[hidden], #setup[hidden] { display: none; }
@@ -94,3 +94,4 @@ pre { white-space: pre-wrap; font-size: 12px; background: #0c1d2c; padding: 8px;
 .light-sea .maplibregl-ctrl-attrib.maplibregl-compact { background: rgba(255, 255, 255, .8); color: #345; }
 .light-sea .maplibregl-ctrl-attrib a { color: #345; }
 .light-sea .maplibregl-ctrl-attrib-button { filter: none; }
+.hits th { text-align: left; font-weight: 600; color: var(--dim); } .hits td, .hits th { padding: 2px 10px 2px 0; }

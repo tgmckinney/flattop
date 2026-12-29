@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-from datetime import datetime, time
+from datetime import date, datetime, time, timedelta
 from enum import StrEnum
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, Self
 
-from pydantic import BaseModel, Discriminator, Field, Tag
+from pydantic import BaseModel, Discriminator, Field, Tag, computed_field, model_validator
 
 from flattop.geo import Pos, destination, distance_nm
+from flattop.repair import days_out
 
 
 class Side(StrEnum):
@@ -36,24 +37,54 @@ class AircraftType(BaseModel):
     air_combat: float = 1.0
 
 
-class ShipClass(BaseModel):
+class ShipRatings(BaseModel):
+    """What a ship can do. Each ship keeps her own copy, so a later edit to the library changes new games only."""
+
+    aa: int = Field(ge=1, le=10)  # anti-aircraft fire; the group's total sets the flak chance
     capacity: int  # damage that sinks her
-    flak: float
     deck_out_at: int | None = None  # damage that closes a flight deck
     hangar: int = 0  # carrier aircraft she can operate (floatplanes on cruisers do not count)
     guns: int = 0  # gun rolls per round in a surface action
     torpedoes: int = 0  # torpedo rolls, once per action
+    speed_kn: float  # shown to players; move orders do not enforce it
 
 
-SHIP_CLASSES: dict[str, ShipClass] = {
-    "CV": ShipClass(capacity=6, flak=3, deck_out_at=2, hangar=90, guns=1),
-    "CVL": ShipClass(capacity=3, flak=2, deck_out_at=1, hangar=37, guns=1),
-    "BB": ShipClass(capacity=9, flak=5, guns=6),
-    "CA": ShipClass(capacity=4, flak=3, guns=3, torpedoes=1),
-    "CL": ShipClass(capacity=3, flak=3, guns=2, torpedoes=1),
-    "DD": ShipClass(capacity=2, flak=1.5, guns=1, torpedoes=2),
-    "AP": ShipClass(capacity=2, flak=0.5),
+# For a ship with no class: games saved before the ship library, and scenarios that name no class.
+GENERIC_RATINGS: dict[str, ShipRatings] = {
+    "CV": ShipRatings(aa=6, capacity=6, deck_out_at=2, hangar=90, guns=1, speed_kn=32),
+    "CVL": ShipRatings(aa=4, capacity=3, deck_out_at=1, hangar=37, guns=1, speed_kn=29),
+    "BB": ShipRatings(aa=10, capacity=9, guns=6, speed_kn=27),
+    "CA": ShipRatings(aa=6, capacity=4, guns=3, torpedoes=1, speed_kn=32),
+    "CL": ShipRatings(aa=6, capacity=3, guns=2, torpedoes=1, speed_kn=32),
+    "DD": ShipRatings(aa=3, capacity=2, guns=1, torpedoes=2, speed_kn=35),
+    "AP": ShipRatings(aa=1, capacity=2, speed_kn=15),
 }
+
+
+Cause = Literal["bomb", "torpedo", "gunfire", "unknown"]
+
+
+class Hit(BaseModel):
+    """One entry in a ship's damage history. `points - patched` is what still counts as damage."""
+
+    time: datetime | None = None  # None: from a game saved before ships had a history
+    cause: Cause
+    points: int
+    repairable: int = 0  # points that damage control at sea can still fix
+    patched: int = 0  # points that damage control has fixed
+
+
+GUNFIRE_POINTS = 1  # damage points for one hit
+BOMB_POINTS = 1
+TORPEDO_POINTS = 2
+
+
+class HitReport(BaseModel):
+    """A hit in a battle result, before the engine applies it."""
+
+    ship: str
+    cause: Cause
+    points: int = Field(ge=1)
 
 
 class Ship(BaseModel):
@@ -62,15 +93,47 @@ class Ship(BaseModel):
     damage: int = 0
     repairable: int = 0  # part of `damage` that damage control at sea can still fix
     radar_nm: float = 0  # range at which her radar finds a surface group; 0 means no radar
+    cls: str | None = None  # key in the ship library (`flattop.ships`)
+    hull_no: str | None = None
+    aa: int | None = Field(default=None, ge=1, le=10)  # scenario override of the class AA rating
+    ratings: ShipRatings
+    hits: list[Hit] = Field(default_factory=list)  # oldest first
+
+    @model_validator(mode="before")
+    @classmethod
+    def _fill_older_saves(cls, data: Any) -> Any:
+        """Ships saved before the ship library have no ratings, and damage with no history."""
+        if not isinstance(data, dict):
+            return data
+        data = dict(data)
+        if not data.get("ratings") and data.get("type") in GENERIC_RATINGS:
+            data["ratings"] = GENERIC_RATINGS[data["type"]].model_copy()
+        if data.get("damage") and not data.get("hits"):
+            data["hits"] = [Hit(cause="unknown", points=data["damage"], repairable=data.get("repairable", 0))]
+        return data
 
     @property
     def sunk(self) -> bool:
-        return self.damage >= SHIP_CLASSES[self.type].capacity
+        return self.damage >= self.ratings.capacity
 
     @property
     def deck_out(self) -> bool:
-        at = SHIP_CLASSES[self.type].deck_out_at
+        at = self.ratings.deck_out_at
         return at is not None and self.damage >= at
+
+    @computed_field
+    @property
+    def days_out(self) -> int | None:
+        """Estimated days out of action after her last hit. None if she is sunk."""
+        return None if self.sunk else days_out(self.type, self.hits)
+
+    @computed_field
+    @property
+    def back_on(self) -> date | None:
+        """Estimated return to service. None if she is sunk or unhurt, or if no hit has a time."""
+        times = [h.time for h in self.hits if h.time is not None]
+        days = self.days_out
+        return max(times).date() + timedelta(days=days) if times and days else None
 
 
 class TaskForce(BaseModel):
@@ -95,7 +158,7 @@ class TaskForce(BaseModel):
 
     @property
     def hangar(self) -> int:
-        return sum(SHIP_CLASSES[s.type].hangar for s in self.ships if not s.sunk and not s.deck_out)
+        return sum(s.ratings.hangar for s in self.ships if not s.sunk and not s.deck_out)
 
 
 class Airbase(BaseModel):
@@ -194,16 +257,43 @@ Pending = Annotated[
 ]
 
 
+def _match_hits(hits: list[HitReport], damage: dict[str, int]) -> tuple[list[HitReport], dict[str, int]]:
+    """Fill in whichever of the two is missing. Damage with no hits has an unknown cause."""
+    if not hits:
+        return [HitReport(ship=n, cause="unknown", points=d) for n, d in damage.items() if d > 0], damage
+    totals: dict[str, int] = {}
+    for h in hits:
+        totals[h.ship] = totals.get(h.ship, 0) + h.points
+    if damage:
+        for n in sorted(totals.keys() | damage.keys()):
+            if totals.get(n, 0) != damage.get(n, 0):
+                raise ValueError(f"hits and ship_damage do not agree for {n}")
+    return hits, totals
+
+
 class SurfaceResult(BaseModel):
     ship_damage: dict[Side, dict[str, int]] = Field(default_factory=dict)  # side -> ship name -> damage added
+    hits: dict[Side, list[HitReport]] = Field(default_factory=dict)  # the same damage, hit by hit, with causes
     notes: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _match(self) -> Self:
+        for side in sorted(self.hits.keys() | self.ship_damage.keys()):
+            self.hits[side], self.ship_damage[side] = _match_hits(self.hits.get(side, []), self.ship_damage.get(side, {}))
+        return self
 
 
 class EngagementResult(BaseModel):
     attacker_losses: dict[str, int] = Field(default_factory=dict)
     cap_losses: dict[str, int] = Field(default_factory=dict)
     ship_damage: dict[str, int] = Field(default_factory=dict)  # ship name -> damage added
+    hits: list[HitReport] = Field(default_factory=list)  # the same damage, hit by hit, with causes
     notes: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _match(self) -> Self:
+        self.hits, self.ship_damage = _match_hits(self.hits, self.ship_damage)
+        return self
 
 
 EventKind = Literal[
@@ -304,6 +394,7 @@ class GameState(BaseModel):
     # Umpire-only memory of surface contact, keyed "<observer tf>|<target tf>" and "<tf>|<tf>" (sorted pair).
     surface_seen: dict[str, datetime] = Field(default_factory=dict)
     surface_fought: dict[str, datetime] = Field(default_factory=dict)
+    start_air: dict[Side, dict[str, int]] = Field(default_factory=dict)  # aircraft at the start; empty in older games
     # Per-side counters: a shared counter would let a player infer enemy activity from gaps in their own ids.
     next_id: dict[str, int] = Field(default_factory=dict)
 

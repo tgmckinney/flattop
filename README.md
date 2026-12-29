@@ -13,6 +13,9 @@ WW2 Pacific carrier campaign aid. The engine runs in phases, with simultaneous o
 | `bot.py` | Solo opponent: reads only its own `SideView`; searches, holds CAP, strikes fresh contacts, closes to strike range, retires when crippled, hides under cloud when threatened, searches into fronts. Carrier groups steam away from enemy ships after dark. Warship groups hunt contacts they can reach before dawn. Transport groups run for their scenario `objective` and turn away from enemy carriers by day |
 | `view.py` | `view(state, side)`: the only thing a player client should receive |
 | `weather.py` | Generated weather: random fronts for a game, from a seed |
+| `ships.py` | The ship library (`data/ship_classes.json`): classes with ratings and outlines |
+| `repair.py` | Time out of action for a damaged ship |
+| `report.py` | End-of-battle report: losses, return dates, carriers available by week |
 | `sheet.py` | Markdown sheets for tabletop play: air engagements and surface actions |
 | `scenarios/` | Scenario JSON (Eastern Solomons, approximate) |
 | `store.py` | SQLite sessions: seats, phase submissions, append-only action log |
@@ -64,6 +67,27 @@ A new game can use generated weather instead: set `weather` to `random` in the g
 - All fronts drift on one prevailing direction (random per game), plus or minus 40°, at 3–10 knots.
 - Radius is 40–120 nm. A front of 90 nm or more is thick cloud (`search_factor` 0.3, `acquire_nm` 10). A smaller one is squalls (0.5, 15). A search that cloud defeats reports nothing, as any miss does.
 
+## Ships
+
+Each ship names a class from the library (`cls`). When a game starts, each ship gets her own copy of the class ratings.
+If you change a class later, games in progress do not change. A ship with no class gets generic ratings for her type.
+
+- **AA** is a whole number from 1 to 10. Each point in the target group gives flak a 0.6% chance to hit each bomber, to a maximum of 30%. A scenario can set `aa` on one ship.
+- **Speed** is for information. Move orders do not enforce it.
+- **Outlines** are SVG paths in metres: stern at x = 0, waterline at y = 0, bow to the right.
+
+To add a class, add an entry to `data/ship_classes.json`. The tests check that its values other than AA and speed match its type.
+
+Each hit is kept in the history of the ship with its time, cause (`bomb`, `torpedo`, `gunfire` or `unknown`) and points.
+A bomb or gunfire hit is 1 point and a torpedo hit is 2.
+In a tabletop result, send `hits`. If you send only `ship_damage`, the cause is `unknown`.
+
+**Time out of action** is 14 days, plus 13 for each bomb point, 35 for each torpedo point and 8 for each gunfire point.
+A point patched at sea counts half. Multiply by 0.6 for destroyers and transports, and by 0.8 for light cruisers. The constants are in `repair.py`.
+
+**The forces page** (`/forces.html?seat=<token>`) shows the fleet, a record for each ship, and print cards for the table.
+When the scenario ends and no battle awaits a result, each seat can read the report at `GET /api/seats/<token>/report`. It shows both sides.
+
 ## Surface action
 
 Every tick, each group looks for each enemy group in three ways. Each way has its own roll:
@@ -80,9 +104,9 @@ Contact can be one-sided. A contact is private (`surface_contact`), gives a cont
 If one side has contact and the groups come within gun range (15 nm by day, 6 nm at night), they fight a surface action (`surface_action`, one report per side).
 A side that did not see the enemy does not fire in the first round.
 The same two groups do not fight again for 120 minutes.
-Gun and torpedo values are on the ship classes (`model.py`). The side's `torpedo_factor` scales torpedo hits.
+Gun and torpedo values are on the ship classes (see Ships). The side's `torpedo_factor` scales torpedo hits.
 `surface_resolver` in the game config picks `auto` or `tabletop`. If you omit it, it follows `resolver`.
-With `tabletop`, the clock stops at the action (`engagement_pending` to both sides). The umpire, or the solo player, gets the sheet from `GET /api/seats/<token>/engagements` (`kind: "surface"`) and posts a `SurfaceResult` to `/api/seats/<token>/surface-actions/<id>`: `{"ship_damage": {"allied": {"Balch": 1}, "japan": {"Jintsu": 2}}}`.
+With `tabletop`, the clock stops at the action (`engagement_pending` to both sides). The umpire, or the solo player, gets the sheet from `GET /api/seats/<token>/engagements` (`kind: "surface"`) and posts a `SurfaceResult` to `/api/seats/<token>/surface-actions/<id>`: `{"hits": {"japan": [{"ship": "Jintsu", "cause": "gunfire", "points": 2}]}}`.
 Two-player games refuse `tabletop` for surface actions too, because the sheet shows both sides' ships.
 
 ## Damage control
@@ -102,6 +126,8 @@ Properties the tests enforce:
 - A surface action comes from contact plus range, is the same for the same seed, and does not repeat inside the cooldown.
 - A private surface contact does not stop a two-player clock. A surface action does.
 - Damage control never repairs past permanent damage and never repairs a sunk ship.
+- A saved game from before the ship library opens and keeps its odds.
+- The report stays closed until the scenario ends and no battle awaits a result.
 - Concurrent final submissions resolve a phase once (`BEGIN IMMEDIATE`).
 
 ```sh

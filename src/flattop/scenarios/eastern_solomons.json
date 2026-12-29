@@ -24,9 +24,9 @@
       "id": "TF11", "side": "allied", "name": "TF 11 (Saratoga)",
       "pos": {"lat": -10.3, "lon": 162.9}, "speed_kn": 12, "waypoint": {"lat": -9.6, "lon": 162.5},
       "ships": [
-        {"name": "Saratoga", "type": "CV", "radar_nm": 10}, {"name": "Minneapolis", "type": "CA", "radar_nm": 10}, {"name": "New Orleans", "type": "CA", "radar_nm": 10},
-        {"name": "Phelps", "type": "DD"}, {"name": "Farragut", "type": "DD"}, {"name": "Worden", "type": "DD"},
-        {"name": "Macdonough", "type": "DD"}, {"name": "Dale", "type": "DD"}
+        {"name": "Saratoga", "type": "CV", "cls": "lexington", "hull_no": "CV-3", "radar_nm": 10}, {"name": "Minneapolis", "type": "CA", "cls": "new_orleans", "hull_no": "CA-36", "radar_nm": 10}, {"name": "New Orleans", "type": "CA", "cls": "new_orleans", "hull_no": "CA-32", "radar_nm": 10},
+        {"name": "Phelps", "type": "DD", "cls": "porter", "hull_no": "DD-360"}, {"name": "Farragut", "type": "DD", "cls": "farragut", "hull_no": "DD-348"}, {"name": "Worden", "type": "DD", "cls": "farragut", "hull_no": "DD-352"},
+        {"name": "Macdonough", "type": "DD", "cls": "farragut", "hull_no": "DD-351"}, {"name": "Dale", "type": "DD", "cls": "farragut", "hull_no": "DD-353"}
       ],
       "air": {"F4F": 28, "SBD": 32, "TBF": 13, "SOC": 4}
     },
@@ -34,10 +34,10 @@
       "id": "TF16", "side": "allied", "name": "TF 16 (Enterprise)",
       "pos": {"lat": -10.2, "lon": 163.1}, "speed_kn": 12, "waypoint": {"lat": -9.5, "lon": 162.7},
       "ships": [
-        {"name": "Enterprise", "type": "CV", "radar_nm": 10}, {"name": "North Carolina", "type": "BB", "radar_nm": 10}, {"name": "Portland", "type": "CA"},
-        {"name": "Atlanta", "type": "CL", "radar_nm": 10}, {"name": "Balch", "type": "DD"}, {"name": "Benham", "type": "DD"},
-        {"name": "Maury", "type": "DD"}, {"name": "Ellet", "type": "DD"}, {"name": "Grayson", "type": "DD"},
-        {"name": "Monssen", "type": "DD"}
+        {"name": "Enterprise", "type": "CV", "cls": "yorktown", "hull_no": "CV-6", "radar_nm": 10}, {"name": "North Carolina", "type": "BB", "cls": "north_carolina", "hull_no": "BB-55", "radar_nm": 10}, {"name": "Portland", "type": "CA", "cls": "portland", "hull_no": "CA-33"},
+        {"name": "Atlanta", "type": "CL", "cls": "atlanta", "hull_no": "CL-51", "radar_nm": 10}, {"name": "Balch", "type": "DD", "cls": "porter", "hull_no": "DD-363"}, {"name": "Benham", "type": "DD", "cls": "benham", "hull_no": "DD-397"},
+        {"name": "Maury", "type": "DD", "cls": "gridley", "hull_no": "DD-401"}, {"name": "Ellet", "type": "DD", "cls": "benham", "hull_no": "DD-398"}, {"name": "Grayson", "type": "DD", "cls": "gleaves", "hull_no": "DD-435"},
+        {"name": "Monssen", "type": "DD", "cls": "gleaves", "hull_no": "DD-436"}
       ],
       "air": {"F4F": 29, "SBD": 36, "TBF": 15, "SOC": 5}
     },
@@ -45,10 +45,10 @@
       "id": "KB", "side": "japan", "name": "Kido Butai (Shokaku, Zuikaku)",
       "pos": {"lat": -5.0, "lon": 162.8}, "speed_kn": 14, "waypoint": {"lat": -7.0, "lon": 162.4},
       "ships": [
-        {"name": "Shokaku", "type": "CV"}, {"name": "Zuikaku", "type": "CV"}, {"name": "Kumano", "type": "CA"},
-        {"name": "Suzuya", "type": "CA"}, {"name": "Akigumo", "type": "DD"}, {"name": "Yugumo", "type": "DD"},
-        {"name": "Makigumo", "type": "DD"}, {"name": "Kazagumo", "type": "DD"}, {"name": "Hatsukaze", "type": "DD"},
-        {"name": "Akizuki", "type": "DD"}
+        {"name": "Shokaku", "type": "CV", "cls": "shokaku"}, {"name": "Zuikaku", "type": "CV", "cls": "shokaku"}, {"name": "Kumano", "type": "CA", "cls": "mogami"},
+        {"name": "Suzuya", "type": "CA", "cls": "mogami"}, {"name": "Akigumo", "type": "DD", "cls": "kagero"}, {"name": "Yugumo", "type": "DD", "cls": "yugumo"},
+        {"name": "Makigumo", "type": "DD", "cls": "yugumo"}, {"name": "Kazagumo", "type": "DD", "cls": "yugumo"}, {"name": "Hatsukaze", "type": "DD", "cls": "kagero"},
+        {"name": "Akizuki", "type": "DD", "cls": "akizuki"}
       ],
       "air": {"A6M": 51, "D3A": 54, "B5N": 36, "E13A": 4}
     },
@@ -56,8 +56,8 @@
       "id": "RYU", "side": "japan", "name": "Detached group (Ryujo)",
       "pos": {"lat": -5.5, "lon": 161.6}, "speed_kn": 16, "waypoint": {"lat": -7.5, "lon": 161.2},
       "ships": [
-        {"name": "Ryujo", "type": "CVL"}, {"name": "Tone", "type": "CA"},
-        {"name": "Amatsukaze", "type": "DD"}, {"name": "Tokitsukaze", "type": "DD"}
+        {"name": "Ryujo", "type": "CVL", "cls": "ryujo"}, {"name": "Tone", "type": "CA", "cls": "tone"},
+        {"name": "Amatsukaze", "type": "DD", "cls": "kagero"}, {"name": "Tokitsukaze", "type": "DD", "cls": "kagero"}
       ],
       "air": {"A6M": 24, "B5N": 9, "E13A": 3}
     },
@@ -66,9 +66,9 @@
       "pos": {"lat": -6.5, "lon": 158.5}, "speed_kn": 9, "waypoint": {"lat": -9.3, "lon": 160.0},
       "objective": {"lat": -9.3, "lon": 160.0},
       "ships": [
-        {"name": "Jintsu", "type": "CL"}, {"name": "Kagero", "type": "DD"}, {"name": "Kawakaze", "type": "DD"},
-        {"name": "Suzukaze", "type": "DD"}, {"name": "Kinryu Maru", "type": "AP"},
-        {"name": "Boston Maru", "type": "AP"}, {"name": "Daifuku Maru", "type": "AP"}
+        {"name": "Jintsu", "type": "CL", "cls": "sendai"}, {"name": "Kagero", "type": "DD", "cls": "kagero"}, {"name": "Kawakaze", "type": "DD", "cls": "shiratsuyu"},
+        {"name": "Suzukaze", "type": "DD", "cls": "shiratsuyu"}, {"name": "Kinryu Maru", "type": "AP", "cls": "maru"},
+        {"name": "Boston Maru", "type": "AP", "cls": "maru"}, {"name": "Daifuku Maru", "type": "AP", "cls": "maru"}
       ]
     }
   ],

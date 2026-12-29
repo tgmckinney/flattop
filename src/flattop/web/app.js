@@ -1,34 +1,6 @@
 "use strict";
 // Flattop plotting table. Talks only to /api; a player seat only ever receives its own side's view.
 
-const $ = (s, el = document) => el.querySelector(s);
-function h(tag, attrs = {}, ...kids) {
-  const el = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    if (v == null || v === false) continue;
-    if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
-    else if (k === "class") el.className = v;
-    else el.setAttribute(k, v === true ? "" : v);
-  }
-  for (const k of kids.flat(Infinity)) if (k != null && k !== false) el.append(k.nodeType ? k : String(k));
-  return el;
-}
-function toast(msg) {
-  const t = $("#toast");
-  t.textContent = msg; t.hidden = false;
-  clearTimeout(toast.timer); toast.timer = setTimeout(() => (t.hidden = true), 6000);
-}
-async function api(path, opts = {}) {
-  const r = await fetch(path, { headers: { "content-type": "application/json" }, ...opts });
-  const body = await r.json().catch(() => ({}));
-  if (!r.ok) {
-    const d = body.detail;
-    throw new Error(typeof d === "string" ? d : d ? d.map((e) => e.msg).join("; ") : r.statusText);
-  }
-  return body;
-}
-const post = (path, body) => api(path, { method: "POST", body: JSON.stringify(body) });
-
 // --- geo (matches flattop.geo) ---------------------------------------------------------------
 const R_NM = 3440.065, rad = (d) => (d * Math.PI) / 180, deg = (r) => (r * 180) / Math.PI;
 function dest(p, brg, nm) {
@@ -67,18 +39,7 @@ function sector(o, from, to, nm) {
   const arc = Array.from({ length: n + 1 }, (_, i) => ll(dest(o, from + (w * i) / n, nm)));
   return [ll(o), ...arc, ll(o)];
 }
-const fmtPos = (p) => `${Math.abs(p.lat).toFixed(1)}°${p.lat < 0 ? "S" : "N"} ${Math.abs(p.lon).toFixed(1)}°${p.lon < 0 ? "W" : "E"}`;
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-function fmtTime(iso, withDate = true) {
-  const [d, t] = iso.split("T");
-  const [y, m, day] = d.split("-");
-  return (withDate ? `${+day} ${MONTHS[+m - 1]} ${y} ` : "") + t.slice(0, 5);
-}
-const sum = (o) => Object.values(o || {}).reduce((a, b) => a + b, 0);
-const airText = (air) => Object.entries(air || {}).filter(([, n]) => n > 0).map(([k, n]) => `${n} ${k}`).join(", ") || "none";
-
 // --- state -----------------------------------------------------------------------------------
-const seat = new URLSearchParams(location.search).get("seat");
 const S = {
   body: null, d: null, selected: null, picking: false, markers: [], pollTimer: null,
   draft: { moves: [], cap: [], searches: [], strikes: [] },
@@ -105,7 +66,7 @@ const units = () => [...S.d.tfs, ...S.d.bases];
 const unit = (id) => units().find((u) => u.id === id);
 const mine = (u) => S.d.side && u.side === S.d.side;
 const isTf = (u) => "ships" in u;
-const operational = (u) => (isTf(u) ? u.ships.some((s) => ["CV", "CVL"].includes(s.type) && s.damage < (s.type === "CV" ? 2 : 1)) : u.operational);
+const operational = (u) => (isTf(u) ? u.ships.some(deckOpen) : u.operational);
 
 // --- map -------------------------------------------------------------------------------------
 let map;
@@ -468,13 +429,7 @@ function targetContact(id) {
     if (S.d.side) toast("Select one of your carriers or airfields first, then click a contact to aim a strike at it.");
   }
 }
-const CAPACITY = { CV: 6, CVL: 3, BB: 9, CA: 4, CL: 3, DD: 2, AP: 2 };
-const isSunk = (s) => s.damage >= CAPACITY[s.type];
-// Mirrors SHIP_CLASSES hangar/deck_out_at in model.py.
-const HANGAR = { CV: 90, CVL: 37 }, DECK_OUT = { CV: 2, CVL: 1 };
-const hangarOf = (u) => (isTf(u)
-  ? u.ships.reduce((a, s) => a + (HANGAR[s.type] && !isSunk(s) && s.damage < DECK_OUT[s.type] ? HANGAR[s.type] : 0), 0) || null
-  : u.hangar ?? null);
+const hangarOf = (u) => (isTf(u) ? u.ships.reduce((a, s) => a + (deckOpen(s) ? s.ratings.hangar : 0), 0) || null : u.hangar ?? null);
 
 function onMapClick(e) {
   if (!S.picking || !S.selected) return;
@@ -508,6 +463,8 @@ function header() {
     if (st.submitted.length) msg += ` · waiting for ${waiting.join(", ")}`;
   }
   $("#status").textContent = msg;
+  $("#report-link").href = `forces.html?seat=${encodeURIComponent(seat)}#report`;
+  $("#report-link").hidden = !st.finished || st.awaiting_umpire;
 }
 
 function render() {
@@ -683,19 +640,19 @@ function umpirePanel() {
 
 function resolvePanel() {
   const sec = h("section", {}, h("h2", {}, "Battle awaiting result"));
-  for (const { engagement: e, sheet_md } of S.sheets) {
-    if (e.kind === "surface") { sec.append(...surfaceForm(e, sheet_md)); continue; }
+  for (const { engagement: e, sheet_md, points_per_hit: points } of S.sheets) {
+    if (e.kind === "surface") { sec.append(...surfaceForm(e, sheet_md, points)); continue; }
     const num = (max) => h("input", { type: "number", min: 0, max, value: 0 });
     const att = Object.fromEntries(Object.entries(e.attackers).map(([k, n]) => [k, num(n)]));
     const cap = Object.fromEntries(Object.entries(e.defender_cap).map(([k, n]) => [k, num(n)]));
-    const ships = Object.fromEntries(e.ships.map((s) => [s.name, num(CAPACITY[s.type])]));
+    const ships = hitInputs(e.ships, points);
     const group = (title, inputs) => h("div", {}, h("div", { class: "muted small" }, title),
       h("div", { class: "row" }, Object.entries(inputs).map(([k, el]) => h("label", { class: "small" }, `${k} `, el))));
     const vals = (o) => Object.fromEntries(Object.entries(o).map(([k, el]) => [k, +el.value]).filter(([, n]) => n > 0));
-    sec.append(h("pre", {}, sheet_md), group("Attackers lost", att), group("CAP lost", cap), group("Damage to ships", ships),
+    sec.append(h("pre", {}, sheet_md), printLink(e), group("Attackers lost", att), group("CAP lost", cap), h("div", {}, h("div", { class: "muted small" }, "Damage points to ships, by cause"), ships.el),
       h("button", { class: "primary", onclick: async () => {
         try {
-          S.body = await post(`/api/seats/${seat}/engagements/${e.id}`, { attacker_losses: vals(att), cap_losses: vals(cap), ship_damage: vals(ships) });
+          S.body = await post(`/api/seats/${seat}/engagements/${e.id}`, { attacker_losses: vals(att), cap_losses: vals(cap), hits: ships.read() });
           await loadSheets(); render();
         } catch (err) { toast(err.message); }
       } }, "Enter result"));
@@ -703,18 +660,29 @@ function resolvePanel() {
   return sec;
 }
 
-function surfaceForm(e, sheet_md) {
+const printLink = (e) => h("a", { class: "print-link", target: "_blank", href: `forces.html?seat=${encodeURIComponent(seat)}#print/battle/${encodeURIComponent(e.id)}` }, "Print cards");
+
+/** A table of damage inputs, one row per ship afloat and one column per cause. `points` is what one hit is worth. */
+function hitInputs(ships, points) {
+  const causes = Object.keys(points);
+  const rows = ships.filter((s) => !isSunk(s)).map((s) => ({ s, inputs: causes.map((cause) =>
+    [cause, h("input", { type: "number", min: 0, max: s.ratings.capacity - s.damage, value: 0, "aria-label": `${s.name}, ${cause}` })]) }));
+  const el = h("table", { class: "hits small" },
+    h("tr", {}, h("th", {}, "Ship"), causes.map((c) => h("th", {}, `${c[0].toUpperCase() + c.slice(1)} (${points[c]} a hit)`))),
+    rows.map(({ s, inputs }) => h("tr", {}, h("td", {}, s.name), inputs.map(([, i]) => h("td", {}, i)))));
+  const read = () => rows.flatMap(({ s, inputs }) => inputs.filter(([, i]) => +i.value > 0).map(([cause, i]) => ({ ship: s.name, cause, points: +i.value })));
+  return { el, read };
+}
+
+function surfaceForm(e, sheet_md, points) {
   const sides = Object.keys(e.ships).sort();
-  const inputs = Object.fromEntries(sides.map((side) => [side, Object.fromEntries(e.ships[side].map((s) =>
-    [s.name, h("input", { type: "number", min: 0, max: CAPACITY[s.type] - s.damage, value: 0 })]))]));
-  const vals = (o) => Object.fromEntries(Object.entries(o).map(([k, el]) => [k, +el.value]).filter(([, n]) => n > 0));
-  return [h("pre", {}, sheet_md),
-    ...sides.map((side) => h("div", {}, h("div", { class: "muted small" }, `Damage to ${side} ships`),
-      h("div", { class: "row" }, Object.entries(inputs[side]).map(([k, el]) => h("label", { class: "small" }, `${k} `, el))))),
+  const inputs = Object.fromEntries(sides.map((side) => [side, hitInputs(e.ships[side], points)]));
+  return [h("pre", {}, sheet_md), printLink(e),
+    ...sides.map((side) => h("div", {}, h("div", { class: "muted small" }, `Damage points to ${side} ships, by cause`), inputs[side].el)),
     h("button", { class: "primary", onclick: async () => {
       try {
-        const ship_damage = Object.fromEntries(sides.map((side) => [side, vals(inputs[side])]));
-        S.body = await post(`/api/seats/${seat}/surface-actions/${e.id}`, { ship_damage });
+        const hits = Object.fromEntries(sides.map((side) => [side, inputs[side].read()]));
+        S.body = await post(`/api/seats/${seat}/surface-actions/${e.id}`, { hits });
         await loadSheets(); render();
       } catch (err) { toast(err.message); }
     } }, "Enter result")];
@@ -788,6 +756,8 @@ async function setup() {
 async function start() {
   if (!seat) return setup();
   $("#game").hidden = false;
+  $("#forces-link").href = `forces.html?seat=${encodeURIComponent(seat)}`;
+  $("#forces-link").hidden = false;
   try { S.body = await api(`/api/seats/${seat}`); }
   catch (err) { toast(err.message); return; }
   initMap();

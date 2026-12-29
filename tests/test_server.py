@@ -4,6 +4,7 @@ import sqlite3
 import pytest
 from fastapi.testclient import TestClient
 from test_engine import staged
+from test_ships import as_old_save
 from test_surface import place
 
 from flattop.engine import advance
@@ -54,6 +55,19 @@ def kb_contact_id(body: dict, truth: GameState) -> str:
         return distance_nm(kb, type(kb)(**c["estimated_pos"]))
 
     return min(body["view"]["contacts"], key=miss)["id"]
+
+
+def pending_air_battle(api: TestClient, db: str) -> tuple[str, GameState]:
+    """An umpire game stopped at a tabletop strike on Kido Butai. Returns the umpire's token and the true state."""
+    seats = new_game(api, mode="umpire", resolver="tabletop", phase_minutes=150)
+    s = staged(load_scenario("eastern_solomons"))
+    put_state(db, seats["umpire"], s)
+    submit(api, seats["japan"])
+    cid = kb_contact_id(submit(api, seats["allied"], SEARCH), s)
+    submit(api, seats["allied"], Orders(strikes=[StrikeOrder(source_id="TF16", contact_id=cid, aircraft={"SBD": 20, "TBF": 10})]), advance="run")
+    body = submit(api, seats["japan"], advance="run")
+    assert body["status"]["awaiting_umpire"]
+    return seats["umpire"], GameState.model_validate(api.get(f"/api/seats/{seats['umpire']}").json()["state"])
 
 
 def test_create_rules(api):
@@ -131,6 +145,8 @@ def test_umpire_tabletop_surface_action(api, db):
     assert body["status"]["awaiting_umpire"] and body["status"]["surface_resolver"] == "tabletop"
     sheets = api.get(f"/api/seats/{seats['umpire']}/engagements").json()
     assert len(sheets) == 1 and sheets[0]["engagement"]["kind"] == "surface" and "Jintsu" in sheets[0]["sheet_md"]
+    assert {k: d["torpedo_factor"] for k, d in sheets[0]["doctrine"].items()} == {"allied": 0.5, "japan": 1.0}
+    assert sheets[0]["points_per_hit"] == {"gunfire": 1, "torpedo": 2}
     aid = sheets[0]["engagement"]["id"]
     url = f"/api/seats/{{}}/surface-actions/{aid}"
     good = SurfaceResult(ship_damage={"japan": {"Jintsu": 1}}).model_dump(mode="json")
@@ -187,6 +203,8 @@ def test_player_responses_never_leak_enemy_truth(api, db):
         leaked = {n for n in names for x in strings if n in x}
         assert not leaked, f"{side} saw enemy names {leaked}"
         assert "target_id" not in json.dumps(seen[side])
+        secret = {v for t in tfs for sh in t.ships for v in (sh.cls, sh.hull_no) if v}
+        assert secret and not secret & set(strings), f"{side} saw enemy ship classes or hull numbers"
 
 
 def test_simultaneous_final_submissions_resolve_once(db):
@@ -210,3 +228,77 @@ def test_serves_map_page(api):
     js = api.get("/app.js")
     assert js.status_code == 200 and js.headers["cache-control"] == "no-cache", "browsers must not run a stale app.js"
     assert api.get("/", headers={"if-none-match": r.headers["etag"]}).status_code == 304
+
+
+def test_ship_classes_endpoint(api):
+    r = api.get("/api/ship-classes")
+    assert r.status_code == 200
+    body = r.json()
+    assert {"yorktown", "CV", "DD"} <= set(body)
+    assert all(set(c) == {"name", "type", "length_m", "outline"} for c in body.values())
+
+
+def test_old_save_with_pending_battle_can_be_resolved(api, db):
+    umpire, state = pending_air_battle(api, db)
+    with sqlite3.connect(db) as c:
+        c.execute("UPDATE games SET state_json = ?", (json.dumps(as_old_save(state)),))
+    assert api.get(f"/api/seats/{umpire}").status_code == 200
+    sheets = api.get(f"/api/seats/{umpire}/engagements")
+    assert sheets.status_code == 200
+    eid = sheets.json()[0]["engagement"]["id"]
+    assert sheets.json()[0]["points_per_hit"] == {"bomb": 1, "torpedo": 2}
+    assert api.post(f"/api/seats/{umpire}/engagements/{eid}", json={"ship_damage": {}}).status_code == 200
+
+
+def test_tabletop_hits_reach_the_ship_and_stay_hidden_from_the_attacker(api, db):
+    umpire, _ = pending_air_battle(api, db)
+    battle = api.get(f"/api/seats/{umpire}/engagements").json()[0]["engagement"]
+    url = f"/api/seats/{umpire}/engagements/{battle['id']}"
+    hit = {"ship": "Shokaku", "cause": "torpedo", "points": 2}
+    assert api.post(url, json={"hits": [hit], "ship_damage": {"Shokaku": 1}}).status_code == 422
+    body = api.post(url, json={"hits": [hit]}).json()
+    shokaku = next(sh for t in body["state"]["task_forces"] for sh in t["ships"] if sh["name"] == "Shokaku")
+    assert [(h["cause"], h["points"], h["time"]) for h in shokaku["hits"]] == [("torpedo", 2, battle["time"])]
+    with sqlite3.connect(db) as c:
+        us = c.execute("SELECT token FROM seats WHERE role = 'allied'").fetchone()[0]
+    view = api.get(f"/api/seats/{us}").json()["view"]
+    assert not [sh for t in view["task_forces"] for sh in t["ships"] if sh["hits"]]
+
+
+def test_report_waits_for_the_end(api, db):
+    seats = new_game(api, mode="umpire", resolver="tabletop")
+    s = load_scenario("eastern_solomons")
+
+    def codes() -> set[int]:
+        return {api.get(f"/api/seats/{t}/report").status_code for t in seats.values()}
+
+    assert codes() == {409}
+    s.time = s.end
+    pending = s.model_copy(deep=True)
+    pending.pending = pending_air_battle(api, db)[1].pending
+    put_state(db, seats["umpire"], pending)
+    assert codes() == {409}
+    put_state(db, seats["umpire"], s)
+    assert codes() == {200}
+    r = api.get(f"/api/seats/{seats['allied']}/report").json()
+    assert set(r["sides"]) == {"allied", "japan"} and r["sides"]["japan"]["carriers"] == 3
+    assert api.get("/api/seats/nope/report").status_code == 404
+
+
+def test_report_for_an_old_game(api, db):
+    seats = new_game(api, mode="solo")
+    s = load_scenario("eastern_solomons")
+    s.time = s.end
+    s.tf("TF16").air["F4F"] -= 4
+    with sqlite3.connect(db) as c:
+        c.execute("UPDATE games SET state_json = ?", (json.dumps(as_old_save(s)),))
+    r = api.get(f"/api/seats/{seats['allied']}/report")
+    assert r.status_code == 200 and r.json()["sides"]["allied"]["aircraft_lost"] == {"F4F": 4}
+
+
+def test_serves_forces_page(api):
+    for path in ("/forces.html", "/forces.js", "/ships.js", "/common.js", "/forces.css"):
+        r = api.get(path)
+        assert r.status_code == 200 and r.headers["cache-control"] == "no-cache", path
+    page = api.get("/").text
+    assert 'id="forces-link"' in page and 0 < page.index("common.js") < page.index("app.js")
