@@ -22,7 +22,7 @@ from playwright.sync_api import Browser, Error, Page, Route, expect, sync_playwr
 from flattop.model import GameState
 from flattop.server import create_app
 
-TIMEOUT_MS = 8000
+TIMEOUT_MS = 30_000 if os.environ.get("CI") else 8_000  # CI draws the map with no graphics card
 LIBRARIES = re.compile(r"^https://unpkg\.com/(maplibre-gl|topojson-client)@")
 NO_LAND = {"type": "Topology", "arcs": [], "objects": {"land": {"type": "GeometryCollection", "geometries": []}}}
 

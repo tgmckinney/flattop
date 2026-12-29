@@ -348,6 +348,43 @@ def test_solo_player_does_not_see_armed_planes_on_enemy_carriers(api, db):
     assert "armed aircraft burned below. 2 more points" in body.text, "you rolled the hits, so you learn what they did"
 
 
+def test_solo_player_does_not_see_what_enemy_transports_landed(api, db):
+    seat = new_game(api, mode="solo", solo_side="allied", resolver="tabletop", surface_resolver="tabletop", keep_score=True)["allied"]
+    s = place(staged(load_scenario("eastern_solomons")), 3)
+    s.keep_score = True
+    for x in s.tf("TAN").ships:
+        x.loads = 5 if x.type == "AP" else 0
+    put_state(db, seat, s)
+    submit(api, seat)
+    sheets = api.get(f"/api/seats/{seat}/engagements").json()
+    enemy = sheets[0]["engagement"]["ships"]["japan"]
+    assert any(x["type"] == "AP" for x in enemy) and all(x["loads"] == 0 for x in enemy)
+    body = api.get(f"/api/seats/{seat}").json()
+    assert body["score"] is None and body["view"]["keep_score"] and '"loads": 5' not in json.dumps(body)
+
+
+def test_the_head_start_is_the_scenarios_unless_the_game_sets_it(api):
+    assert api.get("/api/scenarios/eastern_solomons").json()["head_start"] == {"allied": 60}
+    assert api.get("/api/scenarios/nowhere").status_code == 404
+
+    def start(**cfg):
+        seat = new_game(api, mode="solo", solo_side="japan", keep_score=True, **cfg)["japan"]
+        return api.get(f"/api/seats/{seat}").json()["view"]["head_start"]
+
+    assert start() == {"allied": 60}
+    assert start(head_start={"allied": 0, "japan": 25}) == {"allied": 0, "japan": 25}
+    for bad in (-1, 1001, 2.5):
+        assert api.post("/api/games", json={"head_start": {"allied": bad}}).status_code == 422
+
+
+def test_only_the_umpire_gets_the_running_score(api, db):
+    seats = new_game(api, mode="umpire", keep_score=True)
+    assert api.get(f"/api/seats/{seats['umpire']}").json()["score"]["sides"]["japan"]["total"] == 0
+    assert api.get(f"/api/seats/{seats['umpire']}").json()["score"]["sides"]["allied"]["total"] == 60
+    assert api.get(f"/api/seats/{seats['japan']}").json()["score"] is None
+    assert api.get(f"/api/seats/{new_game(api, mode='umpire')['umpire']}").json()["score"] is None
+
+
 def test_umpire_sees_all_planes_caught(api, db):
     umpire = new_game(api, mode="umpire", resolver="tabletop")["umpire"]
     s = staged(load_scenario("eastern_solomons"))

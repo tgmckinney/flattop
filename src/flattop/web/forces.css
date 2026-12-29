@@ -136,3 +136,8 @@ td, th { padding: 5px 12px 5px 0; vertical-align: top; }
   .cards { grid-template-columns: 1fr 1fr; gap: 3mm; }
   .fleet { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 }
+
+/* The winner and the points, above the losses. */
+.score { max-width: 640px; margin-bottom: 28px; }
+.score th:not(:first-child), .score td:not(:first-child) { text-align: right; }
+.score .total td { font-weight: 700; border-top: 1px solid currentColor; }

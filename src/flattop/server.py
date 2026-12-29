@@ -15,11 +15,17 @@ from flattop.model import Cause, Doctrine, EngagementResult, GameState, Pending,
 from flattop.orders import Orders
 from flattop.places import Place, SourcedPlace, near, places
 from flattop.report import BattleReport
-from flattop.scenario import list_scenarios
+from flattop.scenario import list_scenarios, load_scenario
+from flattop.score import Score, score
 from flattop.sheet import Caught, engagement_sheet, planes_caught, points_per_hit, surface_sheet
 from flattop.ships import Outline, outlines
 from flattop.store import Advance, GameConfig, Mode, Preview, Role, SeatStatus, Store, StoreError
 from flattop.view import SideView, WeatherView, view, weather_now
+
+
+class ScenarioInfo(BaseModel):
+    name: str
+    head_start: dict[Side, int]  # points
 
 
 class FreshStaticFiles(StaticFiles):
@@ -52,6 +58,7 @@ class SeatView(BaseModel):
     view: SideView | None = None  # players
     state: GameState | None = None  # umpire only
     weather: list[WeatherView] | None = None  # umpire only: fronts where they are now (players have it in `view`)
+    score: Score | None = None  # umpire only, in a game that keeps score
     near: dict[str, str] | None = None  # umpire only: words for where each contact was reported
 
 
@@ -63,11 +70,12 @@ class PendingSheet(BaseModel):
     doctrine: dict[Side, Doctrine] | None = None  # surface actions: torpedo factors for the table
 
 
-def _without_enemy_decks(e: Pending, viewer: Side) -> Pending:
-    """A solo player fights both sides of a battle, but may not see what is below on the enemy's carriers."""
+def _without_enemy_secrets(e: Pending, viewer: Side) -> Pending:
+    """A solo player fights both sides of a battle, but may not see what is below on the enemy's carriers,
+    or what the enemy's transports have landed."""
     e = e.model_copy(deep=True)
     for s in e.ships[viewer.enemy] if isinstance(e, SurfaceAction) else e.ships if e.attacker_side is viewer else []:
-        s.deck = None
+        s.deck, s.loads = None, 0
     return e
 
 
@@ -83,12 +91,20 @@ def create_app(db_path: str | None = None) -> FastAPI:
         role, _, state, status = store.seat(token)
         if role == "umpire":
             return SeatView(status=status, state=state, weather=weather_now(state),
+                            score=score(state, state.start_air) if state.keep_score else None,
                             near={c.id: words for c in state.contacts if (words := near(c.reported_pos))})
         return SeatView(status=status, view=view(state, Side(role)))
 
     @app.get("/api/scenarios")
     def scenarios() -> list[str]:
         return list_scenarios()
+
+    @app.get("/api/scenarios/{name}")
+    def scenario(name: str) -> ScenarioInfo:
+        """What the setup page offers to change."""
+        if name not in list_scenarios():
+            raise HTTPException(404, f"no scenario {name!r}")
+        return ScenarioInfo(name=name, head_start=load_scenario(name).head_start)
 
     @app.get("/api/ship-classes")
     def ship_outlines() -> dict[str, Outline]:
@@ -130,10 +146,10 @@ def create_app(db_path: str | None = None) -> FastAPI:
             raise HTTPException(403, "only the umpire (or a solo player) sees engagement sheets")
         viewer = cfg.solo_side if cfg.mode is Mode.SOLO else None
         return [
-            PendingSheet(engagement=e if viewer is None else _without_enemy_decks(e, viewer), sheet_md=surface_sheet(e, state.doctrine),
+            PendingSheet(engagement=e if viewer is None else _without_enemy_secrets(e, viewer), sheet_md=surface_sheet(e, state.doctrine),
                          points_per_hit=points_per_hit(e, state.aircraft_types), doctrine=state.doctrine)
             if isinstance(e, SurfaceAction)
-            else PendingSheet(engagement=e if viewer is None else _without_enemy_decks(e, viewer), caught=planes_caught(e, viewer),
+            else PendingSheet(engagement=e if viewer is None else _without_enemy_secrets(e, viewer), caught=planes_caught(e, viewer),
                               sheet_md=engagement_sheet(e, state.aircraft_types, viewer=viewer),
                               points_per_hit=points_per_hit(e, state.aircraft_types))
             for e in state.pending

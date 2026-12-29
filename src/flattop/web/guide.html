@@ -40,6 +40,7 @@
   <li><a href="#map">Read the map</a></li>
   <li><a href="#orders">Give orders</a></li>
   <li><a href="#deck">Run the flight decks</a></li>
+  <li><a href="#landing">Land troops</a></li>
   <li><a href="#clock">Run the clock</a></li>
   <li><a href="#battles">Battles</a></li>
   <li><a href="#forces">Forces and the final report</a></li>
@@ -118,6 +119,25 @@
 <p>Click <b>Open the deck view</b> to see the deck from above, with each plane in its place, and a schedule below it. The schedule shows the last half hour and the next two hours. The white line is now. You can give every deck order there. Click <b>Back to the map</b> to return. Your orders stay.</p>
 <p>The panel and the deck view show what your orders will do before you send them. “Not current” means that it does not match your orders yet.</p>
 
+<h3 id="landing">Land troops</h3>
+<p>Some forces have transports and a place to land. In Eastern Solomons, the Japanese transports go to Guadalcanal.</p>
+<ul>
+  <li><b>Unload:</b> stop the force within 5 nm of its objective. It needs no other order. The first hour is for anchoring. After that, each transport puts one load ashore each hour, up to 8.</li>
+  <li><b>Leave and come back:</b> loads that are ashore stay there. The ships must anchor again when they return. A surface battle also stops the work. An air attack does not.</li>
+  <li><b>Pick the hour:</b> an airbase within 15 nm sees ships by day in clear air. Night and cloud hide them. A scout or a ship that finds them in clear air can also report that they unload.</li>
+</ul>
+<p>If you chose <b>Keep score</b> when you made the game, the report names a winner. The side with more points wins. If neither side scores 50 in the battle, it is a draw.</p>
+<p><b>Head start:</b> points that a side has before the battle, to make the sides even. In Eastern Solomons the Allies start with 60, because only Japan can score with a landing. You can change it for each side when you make the game. It does not count toward the 50.</p>
+<table>
+  <tr><th>Points for</th><th>Value</th></tr>
+  <tr><td>One of your loads ashore</td><td>3</td></tr>
+  <tr><td>An enemy transport sunk</td><td>24, less 3 for each load it has landed. An empty one is worth 2.</td></tr>
+  <tr><td>An enemy ship sunk</td><td>Fleet carrier 52, light carrier 26, battleship 40, heavy cruiser 16, light cruiser 12, destroyer 6</td></tr>
+  <tr><td>An enemy ship under repair</td><td>Her value, shared over 26 weeks. A fleet carrier costs 2 for each week.</td></tr>
+  <tr><td>Enemy aircraft lost</td><td>1 for each 3</td></tr>
+</table>
+<p>You see only your own landing points until the end.</p>
+
 <h3 id="clock">Run the clock</h3>
 <p>The clock moves only when you send your orders. The bot plans its own side at the same time, and you never wait for it.</p>
 <ul>
@@ -130,6 +150,7 @@
   <li>An air strike hits, or a surface contact or surface action starts.</li>
   <li>Dawn or dusk arrives.</li>
   <li>A force reaches its waypoint.</li>
+  <li>Your transports start to unload, stop, or have all their loads ashore.</li>
   <li>A strike is ready on deck, or must wait, or planes come home to a closed deck.</li>
 </ul>
 <p>Read the log after each stop, change orders, and send again. The header shows “scenario ended” when the game is over.</p>
@@ -152,7 +173,7 @@
   <li><b>AA:</b> anti-aircraft fire, from 1 to 10. The total for the group sets the chance that flak hits each enemy bomber, up to a limit of 30%.</li>
   <li><b>Ship record:</b> click a ship to see her ratings, each hit, the aircraft of a carrier, and how long she needs in a dockyard. A hit patched at sea still needs dockyard time.</li>
   <li><b>Print cards:</b> prints a card for each ship, eight to a page.</li>
-  <li><b>After the battle:</b> when the scenario ends, this link shows the losses of both sides and how many carriers each side has fit for service in the weeks that follow.</li>
+  <li><b>After the battle:</b> when the scenario ends, this link shows the losses of both sides and how many carriers each side has fit for service in the weeks that follow. It also shows the loads put ashore. If the game keeps score, it starts with the winner and the points.</li>
 </ul>
 
 <h3 id="bot">Tips against the bot</h3>
@@ -166,6 +187,9 @@
   <tr><td>Moves its carriers away from your ships after dark</td><td>Strike at first light, before its carriers open the range.</td></tr>
   <tr><td>Sends warship groups after contacts they can reach before dawn</td><td>Keep carriers clear of known enemy surface groups at night.</td></tr>
   <tr><td>Runs transports for their objective, and turns them away from your carriers by day</td><td>Watch the route to the objective.</td></tr>
+  <tr><td>Keeps its carriers about 200 nm from a landing, to cover it</td><td>Search the side of the objective that its carriers come from.</td></tr>
+  <tr><td>Closes its carriers on your transports when it knows of no carrier</td><td>A landing pulls its carriers in. Be ready to strike them.</td></tr>
+  <tr><td>Sends its transports home when all is ashore</td><td>Catch them before they finish. An empty transport is worth little.</td></tr>
   <tr><td>Retires a group that is badly damaged</td><td>A crippled group is a target that runs. Finish it fast or let it go.</td></tr>
 </table>
 </main>

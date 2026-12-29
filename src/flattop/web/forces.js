@@ -182,12 +182,25 @@ function carrierChart(report) {
       Array.from({ length: weeks }, (_, w) => h("tr", {}, h("td", {}, day(w)), sides.map(([, s]) => h("td", {}, s.carriers_by_week[w])))))));
 }
 
+const POINT_ROWS = { head_start: "Head start", landing: "Loads put ashore", sunk: "Enemy ships sunk", damaged: "Enemy ships under repair", aircraft: "Enemy aircraft lost", total: "Total" };
+/** The winner, and where the points came from. Only a game that keeps score has them. */
+function scoreView(score) {
+  if (!score) return [];
+  const sides = Object.entries(score.sides), best = Math.max(...sides.map(([, p]) => p.total - p.head_start));
+  const why = best < 50 ? `Neither side scored 50 points${sides.some(([, p]) => p.head_start) ? " in the battle" : ""}.` : score.winner ? "" : "Both sides have the same number of points.";
+  return [h("section", { class: "score" },
+    h("h2", { class: score.winner ?? "" }, score.winner ? `${score.winner === "japan" ? "Japan wins" : "The Allies win"}` : "A draw"), why && h("p", {}, why),
+    h("table", {}, h("tr", {}, h("th", {}, "Points"), sides.map(([side]) => h("th", {}, SIDE_NAME[side]))),
+      Object.entries(POINT_ROWS).filter(([k]) => k !== "head_start" || sides.some(([, p]) => p[k])).map(([k, label]) => h("tr", { class: k }, h("td", {}, label), sides.map(([, p]) => h("td", {}, p[k]))))))];
+}
+
 function reportView() {
   if (!F.report) return [h("h1", { class: "side" }, "After the battle"), h("p", {}, F.wait ?? "Loading the report."), h("a", { href: "#" }, "All ships")];
   const sides = Object.entries(F.report.sides), weeks = sides[0][1].carriers_by_week.length;
-  return [h("h1", { class: "side" }, "After the battle"),
+  return [h("h1", { class: "side" }, "After the battle"), ...scoreView(F.report.score),
     h("div", { class: "sides" }, sides.map(([side, s]) => h("section", { class: `loss ${side}` }, h("h2", {}, SIDE_NAME[side]),
-      h("p", {}, h("b", {}, plural(s.carrier_weeks_lost, "carrier-week")), ` lost over ${weeks} weeks`), lossList(s)))),
+      h("p", {}, h("b", {}, plural(s.carrier_weeks_lost, "carrier-week")), ` lost over ${weeks} weeks`),
+      s.loads != null && h("p", {}, `${plural(s.loads, "load")} put ashore.`), lossList(s)))),
     carrierChart(F.report),
     h("p", { class: "note" }, `A carrier-week is one carrier out of action for one week. A sunk carrier counts all ${weeks}. Return dates are estimates.`),
     ...fleetView(knownForces())];

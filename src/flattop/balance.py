@@ -13,11 +13,21 @@ from concurrent.futures import ProcessPoolExecutor
 from flattop import deck
 from flattop.bot import bot_orders
 from flattop.engine import step
+from flattop.landing import LOADS
 from flattop.model import AircraftType, Engagement, EngagementResult, GameState, Side
 from flattop.resolve import AutoResolver
 from flattop.scenario import load_scenario
+from flattop.score import score
 from flattop.view import view
 
+TARGETS = {  # lowest and highest value that we accept; change them here
+    "ordered strikes that attack": (0.30, 0.45),
+    "attacks that catch a strike arming or on deck": (0.15, 0.40),
+    "carriers sunk in a game": (2, 3.5),
+    "games won by allied": (0, 0.65),
+    "games won by japan": (0, 0.65),
+    "landings complete": (0.15, 0.50),
+}
 WORKERS = 5
 
 
@@ -75,6 +85,13 @@ def play(seed: int) -> Counter[str]:
             if e.kind == "strike_missed":
                 count["strikes that found nothing"] += 1
     count["strikes ordered"] = len(ordered)
+    points = score(s, s.start_air)
+    count[f"won: {points.winner or 'nobody'}"] += 1
+    for side in Side:
+        for k, n in points.sides[side].model_dump().items():
+            count[f"points, {side}: {k}"] = n
+    count["loads landed"] = sum(c.loads for t in s.task_forces for c in t.ships)
+    count["landings complete"] = count["loads landed"] == sum(c.type == "AP" for t in s.task_forces for c in t.ships) * LOADS
     count["carriers sunk"] = sum(c.sunk for t in s.task_forces for c in t.ships if c.type in deck.LIMIT)
     return count
 
@@ -87,9 +104,16 @@ def main() -> None:
             total += c
     for k, n in sorted(total.items()):
         print(f"{k:48} {n / games:6.2f} a game")
-    print(f"{'ordered strikes that attack':48} {total['strikes that attacked'] / max(1, total['strikes ordered']):6.0%}   target 30% to 45%")
-    print(f"{'attacks that catch a strike arming or on deck':48} {total['caught a strike'] / max(1, total['attacks on carrier groups']):6.0%}   target 15% to 30%")
-    print(f"{'carriers sunk in a game':48} {total['carriers sunk'] / games:6.2f}   target 2 to 3.5")
+    rates = {
+        "ordered strikes that attack": total["strikes that attacked"] / max(1, total["strikes ordered"]),
+        "attacks that catch a strike arming or on deck": total["caught a strike"] / max(1, total["attacks on carrier groups"]),
+        "carriers sunk in a game": total["carriers sunk"] / games,
+        **{f"games won by {side}": total[f"won: {side}"] / games for side in Side},
+        "landings complete": total["landings complete"] / games,
+    }
+    for name, x in rates.items():
+        low, high = TARGETS[name]
+        print(f"{name:48} {x:6.2f}   target {low} to {high}{'' if low <= x <= high else '   MISSED'}")
 
 
 if __name__ == "__main__":

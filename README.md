@@ -7,6 +7,8 @@ WW2 Pacific carrier campaign aid. The engine runs in phases, with simultaneous o
 | Module | Role |
 |---|---|
 | `model.py` | `GameState`: umpire truth (task forces, bases, contacts, missions, log) |
+| `landing.py` | Transports that unload at their force's `objective`: 1 hour to anchor, then 1 load an hour, up to 8 |
+| `score.py` | Points and the winner, for a game with `keep_score` |
 | `places.py` | The places of the Pacific war (`data/places.json`), and words for a position: "60 nm north-east of Tulagi" |
 | `orders.py` | Per-phase orders: move, CAP, flight deck, search, strike |
 | `engine.py` | `step()` (fixed phase), `advance()` (run until something happens), `resolve_pending()` (tabletop result in) |
@@ -14,7 +16,7 @@ WW2 Pacific carrier campaign aid. The engine runs in phases, with simultaneous o
 | `deck.py` | Flight deck work: one tick at a time for one task force. Knows nothing about the enemy |
 | `forecast.py` | The next two hours on each deck, and the warnings. Runs the engine's own code on a copy with no enemy |
 | `balance.py` | Computer against computer, to measure the flight deck rules: `uv run python -m flattop.balance 24` |
-| `bot.py` | Solo opponent: reads only its own `SideView`; searches, holds CAP, strikes fresh contacts, arms a strike at night, sets its decks to land first until it knows of a carrier, closes to strike range, retires when crippled, hides under cloud when threatened, searches into fronts. Carrier groups steam away from enemy ships after dark. Warship groups hunt contacts they can reach before dawn. Transport groups run for their scenario `objective` and turn away from enemy carriers by day |
+| `bot.py` | Solo opponent: reads only its own `SideView`; searches, holds CAP, strikes fresh contacts, arms a strike at night, sets its decks to land first until it knows of a carrier, closes to strike range, retires when crippled, hides under cloud when threatened, searches into fronts. Carrier groups steam away from enemy ships after dark. Warship groups hunt contacts they can reach before dawn. Transport groups run for their scenario `objective` and turn away from enemy carriers by day Transports stay to unload and go home when done; carriers cover a landing and close on enemy transports when no carrier is known. |
 | `view.py` | `view(state, side)`: the only thing a player client should receive |
 | `weather.py` | Generated weather: random fronts for a game, from a seed |
 | `ships.py` | The ship library (`data/ship_classes.json`): classes with ratings and outlines |
@@ -101,7 +103,7 @@ In a tabletop result, send `hits`. If you send only `ship_damage`, the cause is 
 A point patched at sea counts half. Multiply by 0.6 for destroyers and transports, and by 0.8 for light cruisers. The constants are in `repair.py`.
 
 **The forces page** (`/forces.html?seat=<token>`) shows the fleet, a record for each ship, and print cards for the table.
-When the scenario ends and no battle awaits a result, each seat can read the report at `GET /api/seats/<token>/report`. It shows both sides.
+When the scenario ends and no battle awaits a result, each seat can read the report at `GET /api/seats/<token>/report`. It shows both sides. It includes the loads put ashore. For a game made with `keep_score: true` in `POST /api/games`, it also has the points and the winner. `head_start` (for example `{"allied": 60}`) sets the points that a side starts with; without it, the scenario's `head_start` applies.
 
 ## Flight decks
 
