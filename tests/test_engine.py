@@ -4,7 +4,7 @@ import pytest
 
 from flattop.engine import DEFAULT_INTERRUPTS, EngineError, advance, resolve_pending, step, two_player_interrupts
 from flattop.geo import Pos, destination, distance_nm
-from flattop.model import EngagementResult, GameState, Side
+from flattop.model import EngagementResult, GameState, Side, StrikeMission
 from flattop.orders import CapOrder, OrderError, Orders, SearchOrder, StrikeOrder
 from flattop.resolve import AutoResolver, TabletopResolver
 from flattop.scenario import load_scenario
@@ -189,3 +189,22 @@ def test_tabletop_result_validated(s0):
     ):
         with pytest.raises(EngineError, match="rejected"):
             resolve_pending(r.state, eid, bad)
+
+
+def test_cap_losses_skip_a_covering_group_with_no_aircraft_left(s0):
+    s = staged(s0)
+    tf11, tf16 = s.tf("TF11"), s.tf("TF16")
+    tf11.pos = tf16.pos  # close enough to cover each other
+    saratoga = next(sh for sh in tf11.ships if sh.name == "Saratoga")
+    saratoga.damage = 99
+    assert saratoga.sunk
+    tf11.air, tf11.cap, tf16.cap = {}, 0, 12  # as the engine leaves a group whose last carrier has sunk
+    s.strikes.append(StrikeMission(id="J-K1", side=JP, source_id="KB", contact_id="J-C1", aircraft={"D3A": 10},
+                                   aim=tf16.pos, launched_at=s.time, arrive_at=s.time))
+    s = step(s, minutes=10, resolver=TabletopResolver()).state
+    e = s.pending[0]
+    e.target_tf, e.covering_tfs = "TF16", ["TF11", "TF16"]
+    before = tf16.air["F4F"]
+    s = resolve_pending(s, e.id, EngagementResult(cap_losses={"F4F": 5})).state
+    assert s.tf("TF16").air["F4F"] == before - 5 and s.tf("TF16").cap == 7
+    assert s.tf("TF11").air == {}
