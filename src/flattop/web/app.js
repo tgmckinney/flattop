@@ -446,6 +446,7 @@ function onMapClick(e) {
   render();
 }
 function pickOnMap(what) {
+  if (deckRoute()) location.hash = "map";
   S.picking = S.picking === what ? false : what;
   map.getCanvas().classList.toggle("picking", !!S.picking);
   render();
@@ -484,7 +485,15 @@ function render() {
   header();
   const p = $("#panel");
   p.replaceChildren();
-  const st = S.body.status;
+  const st = S.body.status, at = deckRoute();
+  if (at) {
+    if (S.selected !== at.tf.id) { S.selected = at.tf.id; S.form = { search: null, strike: null }; }
+    S.deckShip = at.ship.name;
+    Decks.request(S.draft);
+    showDeckView(at);
+    return drawMap();
+  }
+  showDeckView(null);
   if (st.can_resolve && st.awaiting_umpire) p.append(resolvePanel());
   if (st.role === "umpire") p.append(umpirePanel());
   else {
@@ -809,6 +818,7 @@ async function start() {
   try { S.body = await api(`/api/seats/${seat}`); }
   catch (err) { toast(err.message); return; }
   initMap();
+  await Ships.load().catch(() => {}); // without the outlines, a deck has a plain shape
   await afterUpdate();
 }
 start();
