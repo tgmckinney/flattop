@@ -37,7 +37,7 @@ const Decks = {
       this.error = err.status === 422 ? err.message : null;
       if (!this.error) this.timer = setTimeout(() => this.ask(draft, mine), PREVIEW_RETRY_MS);
     }
-    keepInputs(render);
+    render();
   },
   of(name) {
     const ship = S.d.tfs.flatMap((t) => t.ships).find((s) => s.name === name);
@@ -47,12 +47,12 @@ const Decks = {
 
 /** Run `draw` and put back what the player was typing. */
 function keepInputs(draw) {
-  const el = document.activeElement, label = el?.matches?.("#game input, #game select, #game button, #game a") && (el.getAttribute("aria-label") || el.textContent);
+  const el = document.activeElement, label = el?.matches?.("#game input, #game select, #game button, #game a, #deck-view h2") && (el.getAttribute("aria-label") || el.textContent);
   const typed = el?.matches?.("#game input") ? el.value : null;
   draw();
   if (!label) return;
   const again = [...document.querySelectorAll(`#game ${el.tagName}`)].find((x) => (x.getAttribute("aria-label") || x.textContent) === label);
-  if (!again) return;
+  if (!again || again.disabled) return void $("#deck-view h2")?.focus({ preventScroll: true }); // it cannot take the focus: stay in the view
   if (typed != null) again.value = typed;
   again.focus({ preventScroll: true });
 }
@@ -123,7 +123,7 @@ function giveDeckOrder(tf, ship, order) {
   const standing = STANDING.includes(order.action);
   S.draft.decks = S.draft.decks.filter((o) => o.ship !== ship.name || STANDING.includes(o.action) !== standing);
   if (!standing || (order.action === "landings_first") !== ship.deck.landings_first) S.draft.decks.push({ tf_id: tf.id, ship: ship.name, ...order });
-  keepInputs(render);
+  render();
 }
 
 function deckOrders(tf, ship) {
@@ -225,10 +225,13 @@ function deckPlan(ship) {
   return { deck: [deck.from, deck.to], islands: islands.map((b) => [b.from, b.to]) };
 }
 
+/** Planes to draw as outlines. A strike that has not started to come up is still in the hangar. */
+const onTheWay = (d) => (count(d.strike?.up) ? comingUp(d) : 0);
+
 function deckDrawing(ship, d) {
   const { deck: [from, to], islands } = deckPlan(ship), open = deckOpen(ship), svg = Ships.svg, len = to - from;
   const beam = ship.type === "CV" ? 27 : 25, row = (beam - 1.5) / 3, p = d.strike;
-  const coming = comingUp(d) ? Object.fromEntries(Object.entries(p.aircraft).map(([k, n]) => [k, n - (p.up[k] ?? 0)])) : {};
+  const coming = onTheWay(d) ? Object.fromEntries(Object.entries(p.aircraft).map(([k, n]) => [k, n - (p.up[k] ?? 0)])) : {};
   // Fighters come up first and are parked forward, so planes still to come leave a gap at the stern of each type.
   const strike = eachPlane(p ? addAir(p.up, coming) : {}).reduce((out, { type }) => {
     const first = out.filter((x) => x.type === type).length;
@@ -257,9 +260,9 @@ function deckDrawing(ship, d) {
 function hangar(d) {
   const p = d.strike, left = p ? Object.fromEntries(Object.entries(p.aircraft).map(([k, n]) => [k, n - (p.up[k] ?? 0)])) : {};
   const arming = p && p.armed_at > S.d.time, scouts = addAir(...d.scouts.map((q) => ({ [q.aircraft]: q.count - q.up })));
-  const groups = [[comingUp(d) ? {} : left, "armed", p?.standing_down ? "Armed, standing down" : arming ? "Arming, then wait below" : "Armed, below"],
+  const groups = [[onTheWay(d) ? {} : left, "armed", p?.standing_down ? "Armed, standing down" : !arming ? "Armed" : p.when === "below" ? "Arming, then wait below" : "Arming"],
     [scouts, "scouts", "Scouts that wait to launch"], [d.below, "below", "Not armed"]];
-  return h("div", { class: "hangar" }, h("h3", {}, `Below: ${count(d.below) + (comingUp(d) ? 0 : count(left)) + count(scouts)}`),
+  return h("div", { class: "hangar" }, h("h3", {}, `Below: ${count(d.below) + (onTheWay(d) ? 0 : count(left)) + count(scouts)}`),
     groups.filter(([air]) => count(air)).map(([air, state, word]) => h("div", {}, h("p", { class: "small" }, `${word}: ${airText(air)}`),
       h("div", { class: "parked", "aria-hidden": "true" }, eachPlane(air, state).map((x) => Ships.svg("svg", { viewBox: "-6.5 -6.5 13 13" }, planeShape(x.type, state)))))));
 }
@@ -267,7 +270,7 @@ function hangar(d) {
 function planeKey(d) {
   const types = Object.keys(aboardShip(d)).filter((k) => aboardShip(d)[k] > 0).sort((a, b) => HEAVY_FIRST.indexOf(S.d.types[b].role) - HEAVY_FIRST.indexOf(S.d.types[a].role));
   return h("div", { class: "plane-key small" }, types.map((k) => h("span", {}, Ships.svg("svg", { viewBox: "-6.5 -6.5 13 13", "aria-hidden": "true" }, Ships.svg("path", { d: PLANE, fill: look(k)[0], transform: `scale(${look(k)[1]})` })), S.d.types[k].name)),
-    comingUp(d) > 0 && h("span", {}, "Outline: still to come up"), d.landed.length > 0 && h("span", {}, "Dashed edge: just landed"));
+    onTheWay(d) > 0 && h("span", {}, "Outline: still to come up"), d.landed.length > 0 && h("span", {}, "Dashed edge: just landed"));
 }
 
 // --- schedule --------------------------------------------------------------------------------
