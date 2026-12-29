@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from pydantic import BaseModel
+
+from flattop import deck
 from flattop.geo import fmt_pos
 from flattop.model import (
     BOMB_POINTS,
@@ -11,6 +14,7 @@ from flattop.model import (
     Cause,
     Doctrine,
     Engagement,
+    Ship,
     Side,
     SurfaceAction,
 )
@@ -29,7 +33,50 @@ def points_per_hit(e: Engagement | SurfaceAction, types: dict[str, AircraftType]
     return {"bomb": max(bomb, default=BOMB_POINTS), "torpedo": max(torpedo, default=TORPEDO_POINTS)}
 
 
-def engagement_sheet(e: Engagement, types: dict[str, AircraftType]) -> str:
+class Caught(BaseModel):
+    """Planes that burn when their carrier is hit, and what they do to the points of a hit."""
+
+    ship: str
+    on_deck: int
+    bomb_factor: float
+    armed_below: int | None = None  # None: the reader may not know
+    torpedo_factor: float | None = None
+
+
+def _factor(planes: int, ship: Ship) -> float:
+    return round(1 + min(planes, deck.limit(ship)) / deck.limit(ship), 2)
+
+
+def planes_caught(e: Engagement, viewer: Side | None = None) -> list[Caught]:
+    """One row for each carrier. `viewer` is a player who may not know what is below on the enemy's decks."""
+    hidden = viewer is e.attacker_side
+    rows = []
+    for s in e.ships:
+        if s.deck is None or s.type not in deck.LIMIT:
+            continue
+        up, armed = deck.caught(s)
+        rows.append(Caught(ship=s.name, on_deck=up, bomb_factor=_factor(up, s), armed_below=None if hidden else armed,
+                           torpedo_factor=None if hidden else _factor(armed, s)))
+    return rows
+
+
+def _caught_table(rows: list[Caught]) -> list[str]:
+    if not rows:
+        return []
+    below = rows[0].armed_below is not None
+    return [
+        "",
+        "## Planes caught aboard",
+        "| Carrier | On deck | Bomb points × |" + (" Armed below | Torpedo points × |" if below else ""),
+        "|---|---|---|" + ("---|---|" if below else ""),
+        *[f"| {r.ship} | {r.on_deck} | {r.bomb_factor:.2f} |" + (f" {r.armed_below} | {r.torpedo_factor:.2f} |" if below else "")
+          for r in rows],
+        "",
+        "Enter the hits as you rolled them. The game adds the fire damage.",
+    ]
+
+
+def engagement_sheet(e: Engagement, types: dict[str, AircraftType], *, viewer: Side | None = None) -> str:
     lines = [
         f"# Engagement {e.id}",
         "",
@@ -48,6 +95,7 @@ def engagement_sheet(e: Engagement, types: dict[str, AircraftType]) -> str:
         "|---|---|---|---|---|",
         *[f"| {s.name} | {s.type} | {s.damage} | {s.ratings.capacity} | {s.ratings.aa} |"
           for s in e.ships],
+        *_caught_table(planes_caught(e, viewer)),
         "",
         "Return result as EngagementResult JSON: attacker_losses, cap_losses, hits (a list of ship, cause, points).",
         "Cause is bomb or torpedo.",

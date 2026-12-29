@@ -3,10 +3,12 @@ import sqlite3
 
 import pytest
 from fastapi.testclient import TestClient
+from test_deck import strike_on
 from test_engine import staged
 from test_ships import as_old_save
 from test_surface import place
 
+from flattop.deck import start_strike
 from flattop.engine import advance
 from flattop.geo import distance_nm
 from flattop.model import EngagementResult, GameState, SurfaceResult
@@ -302,3 +304,41 @@ def test_serves_forces_page(api):
         assert r.status_code == 200 and r.headers["cache-control"] == "no-cache", path
     page = api.get("/").text
     assert 'id="forces-link"' in page and 0 < page.index("common.js") < page.index("app.js")
+
+
+def test_solo_player_does_not_see_armed_planes_on_enemy_carriers(api, db):
+    seat = new_game(api, mode="solo", solo_side="allied", resolver="tabletop")["allied"]
+    s = staged(load_scenario("eastern_solomons"))
+    kb = s.tf("KB")
+    shokaku = kb.carriers[0]
+    start_strike(s, shokaku, "J-K1", {"B5N": 18}, when="below")
+    start_strike(s, kb.carriers[1], "J-K2", {"D3A": 18}, when="below").up = {"D3A": 18}
+    s = strike_on(s, "KB", {"TBF": 10})
+    put_state(db, seat, s)
+    r = api.get(f"/api/seats/{seat}/engagements")
+    sheet = r.json()[0]
+    assert sheet["caught"] == [
+        {"ship": "Shokaku", "on_deck": 0, "bomb_factor": 1.0, "armed_below": None, "torpedo_factor": None},
+        {"ship": "Zuikaku", "on_deck": 18, "bomb_factor": 1.5, "armed_below": None, "torpedo_factor": None}]
+    assert "J-K1" not in r.text and "B5N" not in r.text and all(sh["deck"] is None for sh in sheet["engagement"]["ships"])
+    assert "Armed below" not in sheet["sheet_md"]
+    url = f"/api/seats/{seat}/engagements/{sheet['engagement']['id']}"
+    body = api.post(url, json={"hits": [{"ship": "Shokaku", "cause": "torpedo", "points": 4}]})
+    assert body.status_code == 200, body.text
+    assert "armed aircraft burned below. 2 more points" in body.text, "you rolled the hits, so you learn what they did"
+
+
+def test_umpire_sees_all_planes_caught(api, db):
+    umpire = new_game(api, mode="umpire", resolver="tabletop")["umpire"]
+    s = staged(load_scenario("eastern_solomons"))
+    start_strike(s, s.tf("KB").carriers[0], "J-K1", {"B5N": 18}, when="below")
+    put_state(db, umpire, strike_on(s, "KB", {"TBF": 10}))
+    first = api.get(f"/api/seats/{umpire}/engagements").json()[0]["caught"][0]
+    assert first["armed_below"] == 18 and first["torpedo_factor"] == 1.5
+
+
+def test_player_cannot_enter_fire(api, db):
+    umpire, _ = pending_air_battle(api, db)
+    eid = api.get(f"/api/seats/{umpire}/engagements").json()[0]["engagement"]["id"]
+    r = api.post(f"/api/seats/{umpire}/engagements/{eid}", json={"hits": [{"ship": "Shokaku", "cause": "fire", "points": 1}]})
+    assert r.status_code == 422

@@ -308,7 +308,7 @@ class Store:
             if not self.can_resolve(cfg, role):
                 raise StoreError(403, "only the umpire (or a solo player) enters tabletop results")
             try:
-                res = resolve_pending(state, engagement_id, result)
+                res = resolve_pending(state, engagement_id, result, tell=cfg.solo_side if cfg.mode is Mode.SOLO else None)
             except EngineError as e:
                 raise StoreError(422, str(e)) from None
             self._save(c, game_id, phase, res)

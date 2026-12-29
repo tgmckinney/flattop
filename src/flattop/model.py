@@ -87,7 +87,8 @@ GENERIC_RATINGS: dict[str, ShipRatings] = {
 }
 
 
-Cause = Literal["bomb", "torpedo", "gunfire", "unknown"]
+EnteredCause = Literal["bomb", "torpedo", "gunfire", "unknown"]  # what a battle result can say
+Cause = Literal[EnteredCause, "fire"]  # fire: planes caught aboard; only the engine adds it
 
 
 class Hit(BaseModel):
@@ -109,7 +110,7 @@ class HitReport(BaseModel):
     """A hit in a battle result, before the engine applies it."""
 
     ship: str
-    cause: Cause
+    cause: EnteredCause
     points: int = Field(ge=1)
 
 

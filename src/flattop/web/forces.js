@@ -33,7 +33,7 @@ function fleetView(tfs = taskForces()) {
 }
 
 // --- ship record -----------------------------------------------------------------------------
-const CAUSE = { bomb: "Bomb", torpedo: "Torpedo", gunfire: "Gunfire", unknown: "Cause not recorded" };
+const CAUSE = { bomb: "Bomb", torpedo: "Torpedo", gunfire: "Gunfire", fire: "Fire", unknown: "Cause not recorded" };
 function hitState(ship, hit) {
   if (isSunk(ship)) return "";
   const part = hit.patched > 0 && hit.patched < hit.points ? ` (${hit.patched} of ${hit.points} patched)` : "";

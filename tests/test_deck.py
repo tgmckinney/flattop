@@ -8,16 +8,19 @@ from pathlib import Path
 
 import pytest
 
-from flattop import deck
+from flattop import deck, engine
 from flattop.engine import advance, resolve_pending, step, two_player_interrupts
 from flattop.geo import destination, distance_nm
 from flattop.model import (
     Contact,
     EngagementResult,
+    Front,
     GameState,
     HitReport,
+    Landed,
     Patrol,
     Returning,
+    SearchMission,
     Ship,
     Side,
     StrikeMission,
@@ -28,6 +31,7 @@ from flattop.model import (
 from flattop.orders import DeckOrder, OrderError, Orders, StrikeOrder
 from flattop.resolve import AutoResolver, TabletopResolver
 from flattop.scenario import aircraft_of, load_scenario
+from flattop.sheet import engagement_sheet
 
 AUTO = AutoResolver()
 US, JP = Side.ALLIED, Side.JAPAN
@@ -725,3 +729,187 @@ def test_step_is_deterministic_and_does_not_change_its_input(morning):
     before = morning.model_dump_json()
     a, b = (step(morning, o, minutes=240, resolver=AUTO).state.model_dump_json() for _ in range(2))
     assert a == b and morning.model_dump_json() == before
+
+
+# --- danger, and what the enemy learns -----------------------------------------------------------
+
+
+def park(s: GameState, name: str, up: dict[str, int] | None = None, below: dict[str, int] | None = None,
+         landed: dict[str, int] | None = None) -> Ship:
+    """Put planes straight into a state: a strike on deck, armed below, or just landed."""
+    c, up, below, landed = ship(s, name), up or {}, below or {}, landed or {}
+    if up or below:
+        p = arm(s, name, add_planes(up, below), "deck")
+        p.up = dict(up)
+    if landed:
+        take_planes(c.deck.below, landed)
+        c.deck.landed.append(Landed(aircraft=dict(landed), ready_at=s.time + timedelta(minutes=30)))
+    return c
+
+
+def hit(s: GameState, name: str, *hits: tuple[str, int]) -> tuple[Ship, list]:
+    """An air battle at the ship's group with these hits. Returns the ship after it, and the events."""
+    tf = next(t for t in s.task_forces if any(x.name == name for x in t.ships))
+    s.strikes.append(StrikeMission(id="X-K9", side=tf.side.enemy, source_id="TF16" if tf.side is JP else "KB", contact_id=None,
+                                   aircraft={"SBD" if tf.side is JP else "D3A": 10}, aim=tf.pos, launched_at=s.time, arrive_at=s.time))
+    s = step(s, minutes=10, resolver=TabletopResolver()).state
+    r = resolve_pending(s, s.pending[0].id, EngagementResult(hits=[HitReport(ship=name, cause=c, points=n) for c, n in hits]))
+    return ship(r.state, name), r.events
+
+
+def history(c: Ship) -> list[tuple[str, int]]:
+    return [(h.cause, h.points) for h in c.hits]
+
+
+def test_three_bombs_sink_a_full_deck(morning):
+    park(morning, "Shokaku", up=planes(36, jp=True))
+    c, events = hit(morning, "Shokaku", ("bomb", 3))
+    assert c.sunk and history(c) == [("bomb", 3), ("fire", 3)]
+    assert any(e.visible_to == [JP] and "burned on deck. 3 more points" in e.text for e in events)
+
+
+def test_three_bombs_on_an_empty_deck_do_not(morning):
+    c, _ = hit(morning, "Shokaku", ("bomb", 3))
+    assert c.damage == 3 and history(c) == [("bomb", 3)]
+
+
+def test_torpedoes_burn_planes_armed_below_not_on_deck(morning):
+    s = morning.model_copy(deep=True)
+    park(s, "Shokaku", landed=planes(36, jp=True))
+    assert history(hit(s, "Shokaku", ("torpedo", 2))[0]) == [("torpedo", 2)]
+    park(morning, "Shokaku", below=planes(36, jp=True))
+    s = morning.model_copy(deep=True)
+    assert history(hit(s, "Shokaku", ("bomb", 2))[0]) == [("bomb", 2)]
+    c, events = hit(morning, "Shokaku", ("torpedo", 2))
+    assert history(c) == [("torpedo", 2), ("fire", 2)]
+    assert any("Shokaku: armed aircraft burned below. 2 more points of damage." in e.text for e in events)
+    assert not any("burned" in e.text for e in events if US in e.visible_to), "the attacker does not learn it"
+
+
+def test_each_point_destroys_three_planes(morning):
+    park(morning, "Shokaku", landed={"D3A": 18})
+    c, events = hit(morning, "Shokaku", ("bomb", 1))
+    assert c.damage == 2 and sum(sum(x.aircraft.values()) for x in c.deck.landed) == 12
+    assert sum(c.deck.below.values()) == 71 - 18
+    assert any(e.kind == "aircraft_lost" and "6 aircraft destroyed aboard Shokaku" in e.text and e.visible_to == [JP] for e in events)
+
+
+def test_planes_burned_on_deck_leave_the_strike(morning):
+    park(morning, "Enterprise", up={"SBD": 12}, below={"TBF": 6})
+    c, _ = hit(morning, "Enterprise", ("bomb", 1), ("torpedo", 1))
+    p = c.deck.strike  # bomb 1 + 0 fire: 3 off the deck; torpedo 1 + 0: 3 from below
+    assert p.up == {"SBD": 9} and p.aircraft == {"SBD": 9, "TBF": 3}
+
+
+def test_a_strike_that_burns_completely_is_gone(morning):
+    park(morning, "Enterprise", up={"SBD": 3})
+    c, _ = hit(morning, "Enterprise", ("bomb", 1))
+    assert c.deck.strike is None
+
+
+def test_fire_while_launching_does_not_stop_the_game(morning):
+    s = launching(morning)
+    s.tf("TF16").carriers[0].deck.want_patrol = 0
+    c = ship(s, "Enterprise")
+    c.deck.strike.up, c.deck.strike.aircraft = {"SBD": 3}, {"SBD": 3}
+    s.strikes.append(StrikeMission(id="J-K9", side=JP, source_id="KB", contact_id=None, aircraft={"D3A": 10},
+                                   aim=s.tf("TF16").pos, launched_at=s.time, arrive_at=s.time))
+    s.strikes.pop()
+    out: list = []
+    engine._burn(s, s.tf("TF16"), c, {"bomb": 1}, "E1", out)
+    assert c.deck.strike is None
+    r = step(s, minutes=10, resolver=TabletopResolver())
+    assert sum(sum(k.aircraft.values()) for k in r.state.strikes if k.side is US) == 24
+
+
+def test_launch_with_nothing_left_on_deck_sends_no_empty_strike(morning):
+    c = park(morning, "Enterprise", up={"SBD": 3}, below={"SBD": 5})
+    deck.launch_now(c)
+    engine._burn(morning, morning.tf("TF16"), c, {"bomb": 1}, "E1", [])
+    r = step(morning, minutes=10, resolver=AUTO)
+    p = ship(r.state, "Enterprise").deck.strike
+    assert not r.state.strikes and p.when == "below" and p.aircraft == {"SBD": 5}
+
+
+def test_fire_never_exceeds_capacity(morning):
+    park(morning, "Shokaku", up=planes(36, jp=True))
+    c, _ = hit(morning, "Shokaku", ("bomb", 5))
+    assert c.sunk and history(c) == [("bomb", 5), ("fire", 1)] and c.damage == c.ratings.capacity
+
+
+def test_points_of_one_battle_are_added_before_rounding(morning):
+    park(morning, "Shokaku", landed={"D3A": 12})
+    c, _ = hit(morning, "Shokaku", ("bomb", 1), ("bomb", 1))
+    assert history(c) == [("bomb", 1), ("bomb", 1), ("fire", 1)]
+
+
+def test_second_battle_in_a_tick_does_not_count_the_first_fire_again(morning):
+    c = park(morning, "Shokaku", landed={"D3A": 18})
+    kb = morning.tf("KB")
+    engine._burn(morning, kb, c, {"bomb": 1}, "E1", [])
+    assert deck.on_deck(c) == 12 and c.damage == 1
+    engine._burn(morning, kb, c, {"bomb": 1}, "E2", [])
+    assert deck.on_deck(c) == 9 and c.damage == 1
+
+
+def test_gunfire_adds_no_fire(morning):
+    park(morning, "Shokaku", up=planes(36, jp=True))
+    assert history(hit(morning, "Shokaku", ("gunfire", 2))[0]) == [("gunfire", 2)]
+
+
+def look(s: GameState, dice: float, monkeypatch) -> str:
+    """The sighting text when TF 16 scouts find Kido Butai and the good-look die shows `dice`."""
+    real = engine._rng
+
+    def rng(state, salt=""):
+        r = real(state, salt)
+        if salt.startswith("look:"):
+            r.random = lambda: dice
+        return r
+
+    monkeypatch.setattr(engine, "_rng", rng)
+    m = SearchMission(id="A-S9", side=US, source_id="TF16", aircraft="SBD", count=8, origin=s.tf("TF16").pos,
+                      bearing_from=0, bearing_to=90, radius_nm=200, launched_at=s.time)
+    out: list = []
+    s = s.model_copy(deep=True)
+    monkeypatch.setattr(engine, "_describe", lambda tf, rng: "2 carriers")
+    engine._report(s, m, s.tf("KB"), random.Random(3), out)
+    return next(e.text for e in out if e.kind == "sighting")
+
+
+def test_good_look_reports_the_deck(morning, monkeypatch):
+    full, thin = morning.model_copy(deep=True), morning.model_copy(deep=True)
+    park(full, "Zuikaku", landed={"D3A": 12})
+    park(thin, "Zuikaku", landed={"D3A": 11})
+    assert "Planes on deck." in look(full, 0.3, monkeypatch)
+    assert "Decks clear." in look(thin, 0.3, monkeypatch)
+    assert "deck" not in look(full, 0.34, monkeypatch).lower()
+    full.weather = [Front(id="WX", name="w", pos=full.tf("KB").pos, at=full.time, radius_nm=60)]
+    assert "deck" not in look(full, 0.3, monkeypatch).lower()
+
+
+def test_good_look_does_not_change_other_dice(morning, monkeypatch):
+    texts = {look(morning, d, monkeypatch).replace(" Decks clear.", "") for d in (0.1, 0.9)}
+    assert len(texts) == 1
+
+
+def test_strike_report_mentions_a_full_deck(morning):
+    s = morning.model_copy(deep=True)
+    park(s, "Shokaku", landed={"D3A": 12})
+    seen = [e.text for e in hit(s, "Shokaku", ("bomb", 1))[1] if e.kind == "attack" and US in e.visible_to]
+    assert len(seen) == 1 and "Planes seen on deck." in seen[0]
+    park(morning, "Shokaku", landed={"D3A": 11}, below={"B5N": 18})
+    seen = [e.text for e in hit(morning, "Shokaku", ("bomb", 1))[1] if e.kind == "attack" and US in e.visible_to]
+    assert "deck" not in seen[0]
+
+
+def test_sheet_hides_the_enemys_armed_planes(morning):
+    park(morning, "Shokaku", up={"D3A": 18}, below={"B5N": 9})
+    s = strike_on(morning, "KB", {"SBD": 10})
+    e = s.pending[0]
+    both = engagement_sheet(e, s.aircraft_types)
+    assert "| Shokaku | 18 | 1.50 | 9 | 1.25 |" in both and "Armed below" in both
+    assert "The game adds the fire damage" in both
+    hidden = engagement_sheet(e, s.aircraft_types, viewer=US)
+    assert "| Shokaku | 18 | 1.50 |" in hidden and "rmed" not in hidden
+    assert "Armed below" in engagement_sheet(e, s.aircraft_types, viewer=JP)

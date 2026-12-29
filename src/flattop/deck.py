@@ -82,6 +82,11 @@ def armed_below(ship: Ship) -> int:
     return count(p.aircraft) - count(p.up) if p else 0
 
 
+def caught(ship: Ship) -> tuple[int, int]:
+    """Planes that burn: (on deck, for bombs; armed or arming below, for torpedoes)."""
+    return (on_deck(ship), armed_below(ship)) if ship.deck else (0, 0)
+
+
 def hangar_room(ship: Ship) -> int:
     """Room for more planes. Planes that belong here and are over the ship keep their places."""
     d = deck_of(ship)
@@ -267,15 +272,19 @@ class _Tick:
         gone = _pick(p.up, self.left[c.name], self._up_keys(p.up))
         take_planes(p.aircraft, gone)
         self.left[c.name] -= count(gone)
-        parts = self.tf.forming.setdefault(p.id, {})
-        self.tf.forming_to.setdefault(p.id, Target(contact_id=p.contact_id, aim=p.aim))
-        parts[c.name] = add_planes(parts.get(c.name, {}), gone)
+        if gone:
+            self._form(c, p, gone)
         if not p.up:
             p.launching, p.ready_at = False, None
             if p.aircraft:
                 self._leave_behind(p)
             else:
                 d.strike = None
+
+    def _form(self, c: Ship, p: StrikePrep, gone: Planes) -> None:
+        parts = self.tf.forming.setdefault(p.id, {})
+        self.tf.forming_to.setdefault(p.id, Target(contact_id=p.contact_id, aim=p.aim))
+        parts[c.name] = add_planes(parts.get(c.name, {}), gone)
 
     def _up_keys(self, planes: Planes) -> list[str]:
         return sorted(planes, key=lambda k: (UP_ORDER.get(self.state.aircraft_types[k].role, 9), k))

@@ -14,7 +14,7 @@ if TYPE_CHECKING:
     from flattop.model import Hit
 
 BASE_DAYS = 14  # passage to a dockyard, survey and trials
-DAYS_PER_POINT = {"bomb": 13, "torpedo": 35, "gunfire": 8, "unknown": 13}
+DAYS_PER_POINT = {"bomb": 13, "torpedo": 35, "gunfire": 8, "fire": 13, "unknown": 13}
 PATCHED_FACTOR = 0.5  # a hit patched at sea still needs a proper repair
 TYPE_FACTOR = {"DD": 0.6, "AP": 0.6, "CL": 0.8}  # smaller ships repair faster; all other types are 1
 

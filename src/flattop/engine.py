@@ -54,6 +54,9 @@ ACQUIRE_NM_DAY = 30.0
 ACQUIRE_NM_NIGHT = 8.0
 MUTUAL_CAP_NM = 25.0
 DIVERT_NM = 200.0
+GOOD_LOOK_P = 1 / 3  # chance that scouts see what is on the decks of a carrier group in clear air
+SEEN_ON_DECK = 12  # planes on one deck that an enemy notices
+PLANES_PER_POINT = 3  # planes aboard destroyed by each point of damage in an air attack
 SNOOPER_SPOTTED_P = 0.6  # chance a found group sees the scout that found it (daylight only)
 # Surface contact and action
 SURFACE_RADAR_P = 0.8  # chance per tick that radar finds a group inside its range
@@ -558,13 +561,25 @@ def _report(state: GameState, m: SearchMission, tf: TaskForce, rng: random.Rando
     src = state.unit(m.source_id)
     _emit(state, out, "sighting",
           f"Search {m.id} ({src.name if src else '?'}) reports {desc} at {fmt_pos(pos)}, "
-          f"course {course:03.0f}, speed {speed:.0f}. Contact {c.id}.", m.side, refs={"contact": c.id})
+          f"course {course:03.0f}, speed {speed:.0f}. Contact {c.id}.{_good_look(state, m, tf, desc)}", m.side,
+          refs={"contact": c.id})
     # Snoopers were often seen. Draw from a separate stream so the finder's luck does not change.
     if _rng(state, f"snoop:{m.id}:{tf.id}").random() < SNOOPER_SPOTTED_P:
         came_from = bearing_deg(tf.pos, m.origin)
         _emit(state, out, "snooper",
               f"{tf.name} sighted an enemy scout plane, probably from the {COMPASS[round(came_from / 45) % 8]}. "
               f"Assume we have been reported.", tf.side, refs={"bearing": f"{came_from:.0f}", "tf": tf.id})
+
+
+def _full_deck(tf: TaskForce) -> bool:
+    return any(deck.on_deck(c) >= SEEN_ON_DECK for c in tf.carriers if c.deck)
+
+
+def _good_look(state: GameState, m: SearchMission, tf: TaskForce, desc: str) -> str:
+    """What scouts say about the decks. Says nothing unless they reported carriers."""
+    if "carrier" not in desc or state.front_over(tf.pos) or _rng(state, f"look:{m.id}:{tf.id}").random() >= GOOD_LOOK_P:
+        return ""
+    return " Planes on deck." if _full_deck(tf) else " Decks clear."
 
 
 def _set_contact(state: GameState, side: Side, tf: TaskForce, pos: Pos, course: float, speed: float, err: float,
@@ -674,7 +689,7 @@ def _turn_home(state: GameState, m: StrikeMission) -> None:
     m.return_at = _ceil_tick(state, state.time + timedelta(hours=distance_nm(m.aim, home) / speed))
 
 
-def _apply_result(state: GameState, e: Engagement, r: EngagementResult, out: list[Event]) -> None:
+def _apply_result(state: GameState, e: Engagement, r: EngagementResult, out: list[Event], tell: Side | None = None) -> None:
     m = next(s for s in state.strikes if s.id == e.strike_id)
     for k, n in r.attacker_losses.items():
         n = min(n, m.aircraft.get(k, 0))
@@ -693,7 +708,8 @@ def _apply_result(state: GameState, e: Engagement, r: EngagementResult, out: lis
                     n -= take
     target = state.tf(e.target_tf)
     assert target is not None
-    hit, sunk = _damage_tf(state, target, r.hits, _rng(state, f"hits:{e.id}"), out)
+    full = _full_deck(target)
+    hit, sunk = _damage_tf(state, target, r.hits, _rng(state, f"hits:{e.id}"), out, battle=e.id, tell=tell)
 
     defender = target.side
     lost_att = sum(r.attacker_losses.values())
@@ -705,13 +721,13 @@ def _apply_result(state: GameState, e: Engagement, r: EngagementResult, out: lis
     _emit(state, out, "attack",
           f"Strike {m.id} attacked an enemy group at {fmt_pos(e.pos)}: "
           f"{len(hit) + len(sunk)} ship{'' if len(hit) + len(sunk) == 1 else 's'} seen hit{', a ship seen sinking' if sunk else ''}. "
-          f"{lost_att} of ours lost.", m.side)
+          f"{lost_att} of ours lost.{' Planes seen on deck.' if full else ''}", m.side)
     for name in sunk:
         _emit(state, out, "ship_sunk", f"{name} has sunk.", defender)
     _turn_home(state, m)
 
 
-def _hit(ship: Ship, report: HitReport, at: datetime, rng: random.Random) -> None:
+def _hit(ship: Ship, report: HitReport | Hit, at: datetime, rng: random.Random) -> None:
     """Add damage. Each new point is repairable at sea with chance REPAIRABLE_P. A sunk ship has nothing to repair."""
     d = min(report.points, ship.ratings.capacity - ship.damage)
     if d <= 0:
@@ -728,9 +744,68 @@ def _hit(ship: Ship, report: HitReport, at: datetime, rng: random.Random) -> Non
     ship.repairable += hit.repairable
 
 
+def _burn(state: GameState, tf: TaskForce, ship: Ship, points: dict[str, int], battle: str, out: list[Event],
+          *, tell: Side | None = None) -> None:
+    """Planes caught aboard burn: more damage to the ship, and planes destroyed."""
+    rng = _rng(state, f"fire:{battle}:{ship.name}")
+    room = ship.ratings.capacity
+    on_deck, armed = deck.caught(ship)
+    fire = 0
+    fires = []
+    for cause, planes, where in (("bomb", on_deck, "aircraft burned on deck"), ("torpedo", armed, "armed aircraft burned below")):
+        before = ship.damage
+        extra = deck.fire_points(points.get(cause, 0), planes, deck.limit(ship))
+        if extra and before < room:
+            _hit(ship, Hit(cause="fire", points=extra), state.time, rng)
+            fire += ship.damage - before
+            fires.append(f"{ship.name}: {where}. {_points(ship.damage - before)} of damage.")
+    for text in fires:
+        _emit(state, out, "attack", text, *dict.fromkeys([tf.side, *([tell] if tell else [])]))
+    if ship.sunk:
+        return  # the rest go down with her
+    torpedo = points.get("torpedo", 0)
+    lost = _destroy(ship, PLANES_PER_POINT * (sum(points.values()) - torpedo + fire), ("deck", "armed", "below"), rng)
+    lost += _destroy(ship, PLANES_PER_POINT * torpedo, ("armed", "below", "deck"), rng)
+    if lost:
+        _emit(state, out, "aircraft_lost", f"{lost} aircraft destroyed aboard {ship.name}.", tf.side)
+
+
+def _points(n: int) -> str:
+    return f"{n} more point{'' if n == 1 else 's'}"
+
+
+def _destroy(ship: Ship, n: int, order: tuple[str, ...], rng: random.Random) -> int:
+    """Destroy up to `n` planes, one place aboard after another. Returns how many."""
+    d = deck.deck_of(ship)
+    lost = 0
+    for place in order:
+        while lost < n:
+            p = d.strike
+            below = add_planes(p.aircraft) if p else {}
+            take_planes(below, p.up if p else {})
+            pools = {"deck": [*([p.up] if p else []), *(x.aircraft for x in d.landed)], "armed": [below], "below": [d.below]}[place]
+            there = [(pool, k) for pool in pools for k in sorted(pool) for _ in range(pool[k])]
+            if not there:
+                break
+            pool, k = rng.choice(there)
+            take_planes(pool, {k: 1})
+            if p and (pool is p.up or pool is below):
+                take_planes(p.aircraft, {k: 1})
+            lost += 1
+    d.landed = [x for x in d.landed if x.aircraft]
+    if d.strike and not d.strike.aircraft:
+        d.strike = None
+    elif d.strike and not d.strike.up and not d.strike.launching:
+        d.strike.ready_at = None
+    return lost
+
+
 def _damage_tf(state: GameState, tf: TaskForce, hits: list[HitReport], rng: random.Random,
-               out: list[Event]) -> tuple[list[str], list[str]]:
-    """Apply hits by ship name. Returns (hit, sunk) names. Aircraft go down with their carrier."""
+               out: list[Event], *, battle: str | None = None, tell: Side | None = None) -> tuple[list[str], list[str]]:
+    """Apply hits by ship name. Returns (hit, sunk) names. Aircraft go down with their carrier.
+
+    `battle` is the id of an air battle: only there do planes aboard burn. `tell` also hears of the fires.
+    """
     hit: list[str] = []
     sunk: list[str] = []
     for ship in tf.ships:
@@ -739,6 +814,11 @@ def _damage_tf(state: GameState, tf: TaskForce, hits: list[HitReport], rng: rand
             continue
         for h in mine:
             _hit(ship, h, state.time, rng)
+        if battle and ship.deck:
+            points: dict[str, int] = {}
+            for h in mine:
+                points[h.cause] = points.get(h.cause, 0) + h.points
+            _burn(state, tf, ship, points, battle, out, tell=tell)
         (sunk if ship.sunk else hit).append(ship.name)
     for c in (s for s in tf.ships if s.name in sunk and s.deck):
         assert c.deck is not None
@@ -1005,8 +1085,12 @@ def _check_surface_result(a: SurfaceAction, r: SurfaceResult) -> None:
         raise EngineError("tabletop result rejected: " + "; ".join(problems))
 
 
-def resolve_pending(state: GameState, engagement_id: str, result: EngagementResult | SurfaceResult) -> StepResult:
-    """Feed a tabletop result back in. After an air attack the strike turns for home."""
+def resolve_pending(state: GameState, engagement_id: str, result: EngagementResult | SurfaceResult,
+                    *, tell: Side | None = None) -> StepResult:
+    """Feed a tabletop result back in. After an air attack the strike turns for home.
+
+    `tell` is the player who fought the battle alone: that side also learns of the fires it caused.
+    """
     s = state.model_copy(deep=True)
     e = next((e for e in s.pending if e.id == engagement_id), None)
     if e is None:
@@ -1023,6 +1107,6 @@ def resolve_pending(state: GameState, engagement_id: str, result: EngagementResu
             raise EngineError(f"{engagement_id}: air engagement; send an air result")
         _check_result(e, result)
         s.pending.remove(e)
-        _apply_result(s, e, result, out)
+        _apply_result(s, e, result, out, tell)
     _refresh_pending(s)
     return StepResult(state=s, events=out, interrupted=bool(s.pending))
