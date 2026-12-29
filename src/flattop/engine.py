@@ -446,6 +446,8 @@ def _apply_result(state: GameState, e: Engagement, r: EngagementResult, out: lis
             if tf is None or n <= 0:
                 continue
             take = min(n, _cap_by_type(state, tf).get(k, 0))
+            if not take:  # a group whose carriers have sunk has no aircraft of any type
+                continue
             tf.air[k] -= take
             tf.cap -= take
             n -= take
