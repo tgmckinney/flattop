@@ -349,7 +349,8 @@ class Store:
         rows = c.execute(
             "SELECT role, orders_json, advance FROM submissions WHERE game_id = ? AND phase = ?", (game_id, phase)
         ).fetchall()
-        orders = {Side(r["role"]): Orders.model_validate_json(r["orders_json"]) for r in rows}
+        # Orders stored before an upgrade can have an old shape. Those the engine would refuse are dropped.
+        orders = {(s := Side(r["role"])): _keep_valid(state, s, Orders.model_validate_json(r["orders_json"])) for r in rows}
         wanted = [forced] if forced else [r["advance"] for r in rows]
         minutes = cfg.phase_minutes if "phase" in wanted else RUN_MAX_MINUTES  # the more cautious side wins
         solo = cfg.mode is Mode.SOLO
@@ -385,7 +386,7 @@ class Store:
 
 
 def _keep_valid(state: GameState, side: Side, orders: Orders) -> Orders:
-    """Drop any bot order the engine would reject, rather than stall the game on it."""
+    """Drop any order the engine would reject, rather than stall the game on it."""
     scratch = state.model_copy(deep=True)
     kept = Orders()
     for field in ("moves", "cap", "decks", "searches", "strikes"):

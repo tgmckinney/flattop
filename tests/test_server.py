@@ -13,7 +13,7 @@ from flattop.deck import start_strike
 from flattop.engine import advance
 from flattop.geo import distance_nm
 from flattop.model import EngagementResult, GameState, SurfaceResult
-from flattop.orders import Orders, SearchOrder, StrikeOrder
+from flattop.orders import MoveOrder, Orders, SearchOrder, StrikeOrder
 from flattop.resolve import AutoResolver
 from flattop.scenario import load_scenario
 from flattop.server import create_app
@@ -405,3 +405,19 @@ def test_no_enemy_deck_in_any_player_response(api, db):
             walk(body, names[enemy])
             kinds |= {e["kind"] for e in body["view"]["log"]}
     assert {"strike_launched", "attack", "strike_recovered"} <= kinds, "the game went through a full strike"
+
+
+@pytest.mark.parametrize("old", [
+    {"strikes": [{"source_id": "TF16", "contact_id": "A-C1", "aircraft": {"SBD": 12}}]},
+    {"cap": [{"unit_id": "TF16", "fighters": 8}]},
+])
+def test_orders_stored_before_the_flight_decks_do_not_stop_the_game(api, db, old):
+    seats = new_game(api, mode="two_player", phase_minutes=60)
+    submit(api, seats["allied"], Orders(moves=[MoveOrder(tf_id="TF16", waypoint=None, speed_kn=0)]))
+    with sqlite3.connect(db) as c:
+        stored = json.loads(c.execute("SELECT orders_json FROM submissions").fetchone()[0])
+        c.execute("UPDATE submissions SET orders_json = ?", (json.dumps(stored | old),))
+    body = submit(api, seats["japan"])
+    assert body["status"]["phase"] == 2
+    tf = next(t for t in api.get(f"/api/seats/{seats['allied']}").json()["view"]["task_forces"] if t["id"] == "TF16")
+    assert tf["speed_kn"] == 0, "the orders that are still valid stay"

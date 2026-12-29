@@ -412,7 +412,6 @@ def _apply_deck(state: GameState, side: Side, o: DeckOrder) -> None:
         raise OrderError(f"{c.name}: no strike in preparation")
     if p.launching:
         raise OrderError(f"{c.name}: strike {p.id} is launching")
-    whole = [x for x in tf.carriers if (q := deck.deck_of(x).strike) and q.id == p.id]
     if o.action == "clear":
         deck.clear(c)
     elif o.action == "stand_down":
@@ -423,13 +422,14 @@ def _apply_deck(state: GameState, side: Side, o: DeckOrder) -> None:
         why = "daylight" if not state.is_day() else strike_block(state, tf, p)
         if why is not None:
             raise OrderError(f"{c.name}: strike {p.id} cannot launch. {WHY[why]}")
-        for x in whole:
-            deck.launch_now(x)
+        deck.launch_now(state, tf, c)
     else:
+        if p.standing_down:
+            raise OrderError(f"{c.name}: strike {p.id} is standing down")
         _check_target(state, tf, p.aircraft, o.contact_id, o.aim)
-        for x in whole:
-            q = deck.deck_of(x).strike
-            assert q is not None
+        for q in deck.parts_of(tf, p.id):
+            if q.standing_down:
+                continue
             if o.contact_id is not None or o.aim is not None:
                 q.contact_id, q.aim = o.contact_id, o.aim
             q.when, q.told, q.clearing = o.when or q.when, None, False
@@ -464,7 +464,8 @@ def strike_block(state: GameState, tf: TaskForce, p: StrikePrep) -> deck.Reason 
     """Why this strike has no target that it can reach after its launch, or None."""
     if p.contact_id is None and p.aim is None:
         return "no_target"
-    sizes = [(x, q.aircraft) for x in tf.carriers if (q := deck.deck_of(x).strike) and q.id == p.id]
+    sizes = [(x, q.aircraft) for x in tf.carriers
+             if (q := deck.deck_of(x).strike) and q.id == p.id and (q is p or not q.standing_down) and not x.deck_out]
     planes = add_planes(*(a for _, a in sizes)) or p.aircraft
     delay = timedelta(minutes=max((deck.move_minutes(x, sum(a.values())) for x, a in sizes), default=0))
     try:

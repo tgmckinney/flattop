@@ -123,11 +123,35 @@ def start_strike(state: GameState, ship: Ship, strike_id: str, aircraft: Planes,
     return d.strike
 
 
-def launch_now(ship: Ship) -> None:
-    """Launch the planes that are on deck. The rest stay armed below."""
+def launch_now(state: GameState, tf: TaskForce, ship: Ship) -> None:
+    """Launch the planes of this strike that are on deck. The rest stay armed below.
+
+    A sister that stands down does not take part.
+    """
     p = deck_of(ship).strike
-    if p and p.up:
-        p.launching, p.clearing, p.standing_down = True, False, False
+    if not p or not p.up:
+        return
+    for q in parts_of(tf, p.id):
+        if q is p or (q.up and not q.standing_down):
+            q.launching, q.clearing, q.standing_down = True, False, False
+    split_off(state, tf, p.id)
+
+
+def parts_of(tf: TaskForce, strike_id: str) -> list[StrikePrep]:
+    return [p for c in tf.carriers if (p := deck_of(c).strike) and p.id == strike_id]
+
+
+def leave_behind(state: GameState, tf: TaskForce, p: StrikePrep) -> None:
+    """A part that does not go is a strike of its own: a mission id is never used twice."""
+    p.id, p.when, p.ready_at = state.new_id("K", tf.side), "below", None
+    p.clearing = bool(p.up)
+
+
+def split_off(state: GameState, tf: TaskForce, strike_id: str) -> None:
+    """Leave behind each part of a strike that is not launching with it."""
+    for q in parts_of(tf, strike_id):
+        if not q.launching:
+            leave_behind(state, tf, q)
 
 
 def clear(ship: Ship) -> None:
@@ -210,6 +234,7 @@ class _Tick:
 
     def run(self) -> Outcome:
         for c in self.tf.carriers:
+            self._drop_empty(deck_of(c))
             if not rate(c):
                 self._close(c)
         self._start_launches()
@@ -237,6 +262,11 @@ class _Tick:
         self.out.departed = [k for k in self.tf.forming if k not in launching]
         return self.out
 
+    def _drop_empty(self, d: Deck) -> None:
+        """Groups that were shot down. Left in the queue, they would hold up the planes behind them."""
+        d.patrols = [p for p in d.patrols if count(p.aircraft)]
+        d.returning = [r for r in d.returning if count(r.aircraft)]
+
     def _close(self, c: Ship) -> None:
         """The deck is out of action: the strike goes below and is unarmed."""
         p = deck_of(c).strike
@@ -257,15 +287,9 @@ class _Tick:
             first = min(p.ready_at for p in ready if p.ready_at is not None)
             if len(ready) < len(preps) and first > self.start - self._minutes(PART_WAIT_MIN):
                 continue
-            for c, p in preps:
-                if p in ready:
-                    p.launching = True
-                else:
-                    self._leave_behind(p)
-                    clear(c)
-
-    def _leave_behind(self, p: StrikePrep) -> None:
-        p.id, p.when, p.ready_at = self.state.new_id("K", self.tf.side), "below", None
+            for p in ready:
+                p.launching = True
+            split_off(self.state, self.tf, ready[0].id)
 
     def _checks(self, c: Ship) -> None:
         """Send a strike below when it cannot stay on deck."""
@@ -302,7 +326,7 @@ class _Tick:
         if not p.up:
             p.launching, p.ready_at = False, None
             if p.aircraft:
-                self._leave_behind(p)
+                leave_behind(self.state, self.tf, p)
             else:
                 d.strike = None
 
@@ -426,7 +450,7 @@ class _Tick:
                 q.up += n
                 self._did(c, "scouts", "launch", n)
                 self.left[c.name] -= n
-            if not day:  # too late: those still aboard go back
+            if not day or (q.up and self.closed(c)):  # those in the air go, those still aboard go back
                 d.below = add_planes(d.below, {q.aircraft: q.count - q.up})
                 q.count = q.up
             if q.up == q.count:

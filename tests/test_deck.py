@@ -824,7 +824,7 @@ def test_fire_while_launching_does_not_stop_the_game(morning):
 
 def test_launch_with_nothing_left_on_deck_sends_no_empty_strike(morning):
     c = park(morning, "Enterprise", up={"SBD": 3}, below={"SBD": 5})
-    deck.launch_now(c)
+    deck.launch_now(morning, morning.tf("TF16"), c)
     engine._burn(morning, morning.tf("TF16"), c, {"bomb": 1}, "E1", [])
     r = step(morning, minutes=10, resolver=AUTO)
     p = ship(r.state, "Enterprise").deck.strike
@@ -913,3 +913,113 @@ def test_sheet_hides_the_enemys_armed_planes(morning):
     hidden = engagement_sheet(e, s.aircraft_types, viewer=US)
     assert "| Shokaku | 18 | 1.50 |" in hidden and "rmed" not in hidden
     assert "Armed below" in engagement_sheet(e, s.aircraft_types, viewer=JP)
+
+
+# --- found in review ---------------------------------------------------------------------------
+
+
+def order_deck(s: GameState, name: str, action: str, **kw) -> Orders:
+    tf = next(t for t in s.task_forces if any(x.name == name for x in t.ships))
+    return Orders(decks=[DeckOrder(tf_id=tf.id, ship=name, action=action, **kw)])
+
+
+def test_a_patrol_that_was_shot_down_does_not_block_the_deck(noon):
+    d = ship(noon, "Enterprise").deck
+    d.want_patrol, d.patrols = 8, [Patrol(aircraft={"F4F": 0}, up_since=noon.time - timedelta(minutes=120))]
+    home(noon, "Enterprise", {"SBD": 12})
+    r = Run(noon, "TF16").go(20)
+    assert r.landed[0] == (10, "Enterprise", 12) and d.returning == []
+    assert sum(sum(p.aircraft.values()) for p in d.patrols) == 8, "a new patrol goes up"
+
+
+def test_an_empty_group_over_the_ship_does_not_block_the_deck(noon):
+    d = ship(noon, "Enterprise").deck
+    d.returning.append(Returning(aircraft={}, label="Patrol", kind="patrol"))
+    home(noon, "Enterprise", {"SBD": 12})
+    assert Run(noon, "TF16").go(10).landed == [(10, "Enterprise", 12)]
+
+
+def two_part_strike(s: GameState, shokaku: dict, zuikaku: dict) -> GameState:
+    """Kido Butai at 09:00: Shokaku's part is on deck, Zuikaku's is armed below behind planes that just landed."""
+    cid = report(s, "TF16", JP, id_="J-C9")
+    park(s, "Shokaku", up=shokaku)
+    park(s, "Zuikaku", below=zuikaku, landed={"D3A": 25})
+    for name in ("Shokaku", "Zuikaku"):
+        p = ship(s, name).deck.strike
+        p.id, p.contact_id, p.when, p.armed_at = "J-K7", cid, "launch", s.time
+    return s
+
+
+def test_launch_now_gives_the_part_that_stays_its_own_name(morning):
+    s = two_part_strike(morning, {"D3A": 12}, {"B5N": 18})
+    r = step(s, {JP: order_deck(s, "Shokaku", "launch_now")}, minutes=10, resolver=AUTO).state
+    assert [m.parts for m in r.strikes] == [{"Shokaku": {"D3A": 12}}]
+    left = ship(r, "Zuikaku").deck.strike
+    assert left.id != "J-K7" and left.when == "below" and left.aircraft == {"B5N": 18}
+
+
+def test_launch_now_does_not_send_a_sister_that_stands_down(morning):
+    s = two_part_strike(morning, {"D3A": 12}, {"B5N": 18})
+    z = ship(s, "Zuikaku").deck
+    z.landed, z.strike.up = [], {"B5N": 18}
+    both = Orders(decks=order_deck(s, "Zuikaku", "stand_down").decks + order_deck(s, "Shokaku", "launch_now").decks)
+    r = step(s, {JP: both}, minutes=10, resolver=AUTO).state
+    assert [m.parts for m in r.strikes] == [{"Shokaku": {"D3A": 12}}]
+    assert ship(step(r, minutes=50, resolver=AUTO).state, "Zuikaku").deck.strike is None
+
+
+def test_a_strike_that_leaves_keeps_its_name_from_a_part_that_stands_down(morning):
+    s = two_part_strike(morning, {"D3A": 12}, {"B5N": 18})
+    z, k = ship(s, "Zuikaku").deck, ship(s, "Shokaku").deck.strike
+    z.landed, z.strike.up, k.ready_at = [], {"B5N": 18}, s.time
+    r = step(s, {JP: order_deck(s, "Zuikaku", "stand_down")}, minutes=10, resolver=AUTO).state
+    assert [m.id for m in r.strikes] == ["J-K7"] and ship(r, "Zuikaku").deck.strike.id != "J-K7"
+
+
+def test_a_closed_deck_does_not_hold_her_sisters_strike(morning):
+    report(morning, "TF16", JP, id_="J-C9", speed=15)
+    s = step(morning, {JP: strike({"Shokaku": {"D3A": 24}, "Zuikaku": {"D3A": 24}}, tf="KB", contact_id="J-C9")},
+             minutes=50, resolver=AUTO).state
+    ship(s, "Shokaku").damage = 3
+    assert ship(s, "Shokaku").deck_out
+    r = step(s, minutes=30, resolver=AUTO)
+    assert minutes_to(morning, r.events, "strike_waiting") == []
+    assert [m.parts for m in r.state.strikes] == [{"Zuikaku": {"D3A": 24}}]
+
+
+def test_a_new_target_does_not_stop_a_sister_that_stands_down(morning):
+    s = morning
+    cid = report(s, "TF16", JP, id_="J-C9")
+    for name in ("Shokaku", "Zuikaku"):
+        p = park(s, name, up={"D3A": 24}).deck.strike
+        p.id, p.contact_id = "J-K1", cid
+    both = Orders(decks=order_deck(s, "Shokaku", "stand_down").decks
+                  + order_deck(s, "Zuikaku", "retarget", contact_id="J-C9", when="deck").decks)
+    r = step(s, {JP: both}, minutes=60, resolver=AUTO).state
+    assert ship(r, "Shokaku").deck.strike is None and sum(ship(r, "Zuikaku").deck.strike.up.values()) == 24
+    s2 = step(s, {JP: order_deck(s, "Shokaku", "stand_down")}, minutes=10, resolver=AUTO).state
+    with pytest.raises(OrderError, match="standing down"):
+        step(s2, {JP: order_deck(s2, "Shokaku", "retarget", contact_id="J-C9", when="deck")}, minutes=10, resolver=AUTO)
+
+
+@pytest.mark.parametrize("why", ["damage", "strike"])
+def test_scouts_in_the_air_leave_when_the_deck_closes(noon, why):
+    e = ship(noon, "Enterprise")
+    deck.queue_scouts(noon, e, "SBD", 20, 0, 90, 200)
+    Run(noon, "TF16").go(10)
+    assert e.deck.scouts[0].up == 12
+    if why == "damage":
+        e.damage = 3
+    else:
+        park(noon, "Enterprise", up={"TBF": 12})
+    noon.time += timedelta(minutes=10)
+    o = deck.work(noon, noon.tf("TF16"), due={}, can_launch=lambda tf, p: None)
+    assert [(n, q.count) for n, q in o.scouts_away] == [("Enterprise", 12)] and e.deck.scouts == []
+    assert e.deck.below["SBD"] == 36 - 12
+
+
+@pytest.mark.parametrize("bad", [{"source_id": "TF16", "parts": {"Enterprise": {"SBD": 36, "F4F": -15}}},
+                                 {"source_id": "HEND", "aircraft": {"F4F": 5, "SBD": -50}}])
+def test_an_order_cannot_hold_a_negative_number_of_planes(bad):
+    with pytest.raises(ValueError, match="greater than or equal to 0"):
+        StrikeOrder(**bad)

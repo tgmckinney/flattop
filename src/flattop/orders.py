@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
 from flattop.geo import Pos
-from flattop.model import Planes
+
+Planned = dict[str, Annotated[int, Field(ge=0)]]  # aircraft type -> count
 
 
 class MoveOrder(BaseModel):
@@ -34,8 +35,8 @@ class SearchOrder(BaseModel):
 
 class StrikeOrder(BaseModel):
     source_id: str
-    parts: dict[str, Planes] = Field(default_factory=dict)  # by carrier, for a task force
-    aircraft: Planes = Field(default_factory=dict)  # for a base
+    parts: dict[str, Planned] = Field(default_factory=dict)  # by carrier, for a task force
+    aircraft: Planned = Field(default_factory=dict)  # for a base
     contact_id: str | None = None
     aim: Pos | None = None  # a point on the map, in place of a contact
     when: Literal["launch", "deck", "below"] = "launch"  # what to do when the planes are armed
