@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from flattop.geo import fmt_pos
-from flattop.model import SHIP_CLASSES, AircraftType, Doctrine, Engagement, Side, SurfaceAction
+from flattop.model import AircraftType, Doctrine, Engagement, Side, SurfaceAction
 
 
 def engagement_sheet(e: Engagement, types: dict[str, AircraftType]) -> str:
@@ -21,9 +21,9 @@ def engagement_sheet(e: Engagement, types: dict[str, AircraftType]) -> str:
         *([f"- {n} × {types[k].name}" for k, n in sorted(e.defender_cap.items()) if n] or ["- none"]),
         "",
         "## Ships",
-        "| Ship | Type | Damage | Capacity | Flak |",
+        "| Ship | Type | Damage | Capacity | AA |",
         "|---|---|---|---|---|",
-        *[f"| {s.name} | {s.type} | {s.damage} | {SHIP_CLASSES[s.type].capacity} | {SHIP_CLASSES[s.type].flak} |"
+        *[f"| {s.name} | {s.type} | {s.damage} | {s.ratings.capacity} | {s.ratings.aa} |"
           for s in e.ships],
         "",
         "Return result as EngagementResult JSON: attacker_losses, cap_losses, ship_damage (by ship name).",
@@ -45,8 +45,8 @@ def surface_sheet(a: SurfaceAction, doctrine: dict[Side, Doctrine]) -> str:
             f"## {side} ({a.tfs[side]}), torpedo factor {doctrine[side].torpedo_factor}",
             "| Ship | Type | Damage | Capacity | Guns | Torpedoes | Radar nm |",
             "|---|---|---|---|---|---|---|",
-            *[f"| {s.name} | {s.type} | {s.damage} | {SHIP_CLASSES[s.type].capacity} | {SHIP_CLASSES[s.type].guns} "
-              f"| {SHIP_CLASSES[s.type].torpedoes} | {s.radar_nm:g} |" for s in a.ships[side]],
+            *[f"| {s.name} | {s.type} | {s.damage} | {s.ratings.capacity} | {s.ratings.guns} "
+              f"| {s.ratings.torpedoes} | {s.radar_nm:g} |" for s in a.ships[side]],
         ]
     lines += ["", "Return result as SurfaceResult JSON: ship_damage by side, then by ship name."]
     return "\n".join(lines)

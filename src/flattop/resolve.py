@@ -6,7 +6,6 @@ import random
 from typing import Protocol
 
 from flattop.model import (
-    SHIP_CLASSES,
     AircraftType,
     Doctrine,
     Engagement,
@@ -20,7 +19,7 @@ from flattop.model import (
 ESCORT_KILL = 0.12  # per fighter, per exchange, scaled by air_combat
 CAP_VS_BOMBER = 0.35
 ESCORTS_TIE_UP = 0.5  # CAP fighters held off per escort
-FLAK_PER_POINT = 0.012
+FLAK_PER_POINT = 0.006  # per point of AA in the target group
 FLAK_CAP = 0.3
 CARRIER_FIXATION = 0.8
 GUN_HIT_DAY = 0.06  # per gun roll, per round
@@ -86,7 +85,7 @@ class AutoResolver:
 
         # Flak: half of its toll falls before release.
         afloat = [s for s in e.ships if not s.sunk]
-        p_flak = min(FLAK_CAP, FLAK_PER_POINT * sum(SHIP_CLASSES[s.type].flak for s in afloat))
+        p_flak = min(FLAK_CAP, FLAK_PER_POINT * sum(s.ratings.aa for s in afloat))
         releasing: list[str] = []
         for k, n in list(bombers.items()):
             for _ in range(n):
@@ -154,7 +153,7 @@ class AutoSurfaceResolver:
                 torpedoes_fired.add(side)
                 p_torp = TORPEDO_HIT * doctrine[side].torpedo_factor
                 for ship in (s for s in fleet[side].values() if not s.sunk):
-                    cls = SHIP_CLASSES[ship.type]
+                    cls = ship.ratings
                     for _ in range(cls.guns):
                         if rng.random() < p_gun:
                             _add(incoming[side.enemy], rng.choice(enemy).name)
@@ -164,7 +163,7 @@ class AutoSurfaceResolver:
             for side, hits in incoming.items():  # fire in one round is simultaneous
                 for name, d in sorted(hits.items()):
                     ship = fleet[side][name]
-                    d = min(d, SHIP_CLASSES[ship.type].capacity - ship.damage)
+                    d = min(d, ship.ratings.capacity - ship.damage)
                     if d > 0:
                         ship.damage += d
                         _add(added[side], name, d)

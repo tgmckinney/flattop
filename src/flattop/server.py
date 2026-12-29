@@ -15,6 +15,7 @@ from flattop.model import EngagementResult, GameState, Pending, Side, SurfaceAct
 from flattop.orders import Orders
 from flattop.scenario import list_scenarios
 from flattop.sheet import engagement_sheet, surface_sheet
+from flattop.ships import Outline, outlines
 from flattop.store import Advance, GameConfig, Role, SeatStatus, Store, StoreError
 from flattop.view import SideView, WeatherView, view, weather_now
 
@@ -73,6 +74,11 @@ def create_app(db_path: str | None = None) -> FastAPI:
     @app.get("/api/scenarios")
     def scenarios() -> list[str]:
         return list_scenarios()
+
+    @app.get("/api/ship-classes")
+    def ship_outlines() -> dict[str, Outline]:
+        """Names and drawings for every class. Reference data: it says nothing about any game."""
+        return outlines()
 
     @app.post("/api/games", status_code=201)
     def create(cfg: GameConfig) -> Created:

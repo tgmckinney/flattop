@@ -4,6 +4,7 @@ import sqlite3
 import pytest
 from fastapi.testclient import TestClient
 from test_engine import staged
+from test_ships import as_old_save
 from test_surface import place
 
 from flattop.engine import advance
@@ -54,6 +55,19 @@ def kb_contact_id(body: dict, truth: GameState) -> str:
         return distance_nm(kb, type(kb)(**c["estimated_pos"]))
 
     return min(body["view"]["contacts"], key=miss)["id"]
+
+
+def pending_air_battle(api: TestClient, db: str) -> tuple[str, GameState]:
+    """An umpire game stopped at a tabletop strike on Kido Butai. Returns the umpire's token and the true state."""
+    seats = new_game(api, mode="umpire", resolver="tabletop", phase_minutes=150)
+    s = staged(load_scenario("eastern_solomons"))
+    put_state(db, seats["umpire"], s)
+    submit(api, seats["japan"])
+    cid = kb_contact_id(submit(api, seats["allied"], SEARCH), s)
+    submit(api, seats["allied"], Orders(strikes=[StrikeOrder(source_id="TF16", contact_id=cid, aircraft={"SBD": 20, "TBF": 10})]), advance="run")
+    body = submit(api, seats["japan"], advance="run")
+    assert body["status"]["awaiting_umpire"]
+    return seats["umpire"], GameState.model_validate(api.get(f"/api/seats/{seats['umpire']}").json()["state"])
 
 
 def test_create_rules(api):
@@ -187,6 +201,8 @@ def test_player_responses_never_leak_enemy_truth(api, db):
         leaked = {n for n in names for x in strings if n in x}
         assert not leaked, f"{side} saw enemy names {leaked}"
         assert "target_id" not in json.dumps(seen[side])
+        secret = {v for t in tfs for sh in t.ships for v in (sh.cls, sh.hull_no) if v}
+        assert secret and not secret & set(strings), f"{side} saw enemy ship classes or hull numbers"
 
 
 def test_simultaneous_final_submissions_resolve_once(db):
@@ -210,3 +226,22 @@ def test_serves_map_page(api):
     js = api.get("/app.js")
     assert js.status_code == 200 and js.headers["cache-control"] == "no-cache", "browsers must not run a stale app.js"
     assert api.get("/", headers={"if-none-match": r.headers["etag"]}).status_code == 304
+
+
+def test_ship_classes_endpoint(api):
+    r = api.get("/api/ship-classes")
+    assert r.status_code == 200
+    body = r.json()
+    assert {"yorktown", "CV", "DD"} <= set(body)
+    assert all(set(c) == {"name", "type", "length_m", "outline"} for c in body.values())
+
+
+def test_old_save_with_pending_battle_can_be_resolved(api, db):
+    umpire, state = pending_air_battle(api, db)
+    with sqlite3.connect(db) as c:
+        c.execute("UPDATE games SET state_json = ?", (json.dumps(as_old_save(state)),))
+    assert api.get(f"/api/seats/{umpire}").status_code == 200
+    sheets = api.get(f"/api/seats/{umpire}/engagements")
+    assert sheets.status_code == 200
+    eid = sheets.json()[0]["engagement"]["id"]
+    assert api.post(f"/api/seats/{umpire}/engagements/{eid}", json={"ship_damage": {}}).status_code == 200

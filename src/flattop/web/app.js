@@ -105,7 +105,7 @@ const units = () => [...S.d.tfs, ...S.d.bases];
 const unit = (id) => units().find((u) => u.id === id);
 const mine = (u) => S.d.side && u.side === S.d.side;
 const isTf = (u) => "ships" in u;
-const operational = (u) => (isTf(u) ? u.ships.some((s) => ["CV", "CVL"].includes(s.type) && s.damage < (s.type === "CV" ? 2 : 1)) : u.operational);
+const operational = (u) => (isTf(u) ? u.ships.some(deckOpen) : u.operational);
 
 // --- map -------------------------------------------------------------------------------------
 let map;
@@ -468,13 +468,9 @@ function targetContact(id) {
     if (S.d.side) toast("Select one of your carriers or airfields first, then click a contact to aim a strike at it.");
   }
 }
-const CAPACITY = { CV: 6, CVL: 3, BB: 9, CA: 4, CL: 3, DD: 2, AP: 2 };
-const isSunk = (s) => s.damage >= CAPACITY[s.type];
-// Mirrors SHIP_CLASSES hangar/deck_out_at in model.py.
-const HANGAR = { CV: 90, CVL: 37 }, DECK_OUT = { CV: 2, CVL: 1 };
-const hangarOf = (u) => (isTf(u)
-  ? u.ships.reduce((a, s) => a + (HANGAR[s.type] && !isSunk(s) && s.damage < DECK_OUT[s.type] ? HANGAR[s.type] : 0), 0) || null
-  : u.hangar ?? null);
+const isSunk = (s) => s.damage >= s.ratings.capacity;
+const deckOpen = (s) => s.ratings.deck_out_at != null && !isSunk(s) && s.damage < s.ratings.deck_out_at;
+const hangarOf = (u) => (isTf(u) ? u.ships.reduce((a, s) => a + (deckOpen(s) ? s.ratings.hangar : 0), 0) || null : u.hangar ?? null);
 
 function onMapClick(e) {
   if (!S.picking || !S.selected) return;
@@ -688,7 +684,7 @@ function resolvePanel() {
     const num = (max) => h("input", { type: "number", min: 0, max, value: 0 });
     const att = Object.fromEntries(Object.entries(e.attackers).map(([k, n]) => [k, num(n)]));
     const cap = Object.fromEntries(Object.entries(e.defender_cap).map(([k, n]) => [k, num(n)]));
-    const ships = Object.fromEntries(e.ships.map((s) => [s.name, num(CAPACITY[s.type])]));
+    const ships = Object.fromEntries(e.ships.map((s) => [s.name, num(s.ratings.capacity - s.damage)]));
     const group = (title, inputs) => h("div", {}, h("div", { class: "muted small" }, title),
       h("div", { class: "row" }, Object.entries(inputs).map(([k, el]) => h("label", { class: "small" }, `${k} `, el))));
     const vals = (o) => Object.fromEntries(Object.entries(o).map(([k, el]) => [k, +el.value]).filter(([, n]) => n > 0));
@@ -706,7 +702,7 @@ function resolvePanel() {
 function surfaceForm(e, sheet_md) {
   const sides = Object.keys(e.ships).sort();
   const inputs = Object.fromEntries(sides.map((side) => [side, Object.fromEntries(e.ships[side].map((s) =>
-    [s.name, h("input", { type: "number", min: 0, max: CAPACITY[s.type] - s.damage, value: 0 })]))]));
+    [s.name, h("input", { type: "number", min: 0, max: s.ratings.capacity - s.damage, value: 0 })]))]));
   const vals = (o) => Object.fromEntries(Object.entries(o).map(([k, el]) => [k, +el.value]).filter(([, n]) => n > 0));
   return [h("pre", {}, sheet_md),
     ...sides.map((side) => h("div", {}, h("div", { class: "muted small" }, `Damage to ${side} ships`),

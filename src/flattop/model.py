@@ -6,7 +6,7 @@ from datetime import datetime, time
 from enum import StrEnum
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, Discriminator, Field, Tag
+from pydantic import BaseModel, Discriminator, Field, Tag, model_validator
 
 from flattop.geo import Pos, destination, distance_nm
 
@@ -36,23 +36,27 @@ class AircraftType(BaseModel):
     air_combat: float = 1.0
 
 
-class ShipClass(BaseModel):
+class ShipRatings(BaseModel):
+    """What a ship can do. Each ship keeps her own copy, so a later edit to the library changes new games only."""
+
+    aa: int = Field(ge=1, le=10)  # anti-aircraft fire; the group's total sets the flak chance
     capacity: int  # damage that sinks her
-    flak: float
     deck_out_at: int | None = None  # damage that closes a flight deck
     hangar: int = 0  # carrier aircraft she can operate (floatplanes on cruisers do not count)
     guns: int = 0  # gun rolls per round in a surface action
     torpedoes: int = 0  # torpedo rolls, once per action
+    speed_kn: float  # shown to players; move orders do not enforce it
 
 
-SHIP_CLASSES: dict[str, ShipClass] = {
-    "CV": ShipClass(capacity=6, flak=3, deck_out_at=2, hangar=90, guns=1),
-    "CVL": ShipClass(capacity=3, flak=2, deck_out_at=1, hangar=37, guns=1),
-    "BB": ShipClass(capacity=9, flak=5, guns=6),
-    "CA": ShipClass(capacity=4, flak=3, guns=3, torpedoes=1),
-    "CL": ShipClass(capacity=3, flak=3, guns=2, torpedoes=1),
-    "DD": ShipClass(capacity=2, flak=1.5, guns=1, torpedoes=2),
-    "AP": ShipClass(capacity=2, flak=0.5),
+# For a ship with no class: games saved before the ship library, and scenarios that name no class.
+GENERIC_RATINGS: dict[str, ShipRatings] = {
+    "CV": ShipRatings(aa=6, capacity=6, deck_out_at=2, hangar=90, guns=1, speed_kn=32),
+    "CVL": ShipRatings(aa=4, capacity=3, deck_out_at=1, hangar=37, guns=1, speed_kn=29),
+    "BB": ShipRatings(aa=10, capacity=9, guns=6, speed_kn=27),
+    "CA": ShipRatings(aa=6, capacity=4, guns=3, torpedoes=1, speed_kn=32),
+    "CL": ShipRatings(aa=6, capacity=3, guns=2, torpedoes=1, speed_kn=32),
+    "DD": ShipRatings(aa=3, capacity=2, guns=1, torpedoes=2, speed_kn=35),
+    "AP": ShipRatings(aa=1, capacity=2, speed_kn=15),
 }
 
 
@@ -62,14 +66,25 @@ class Ship(BaseModel):
     damage: int = 0
     repairable: int = 0  # part of `damage` that damage control at sea can still fix
     radar_nm: float = 0  # range at which her radar finds a surface group; 0 means no radar
+    cls: str | None = None  # key in the ship library (`flattop.ships`)
+    hull_no: str | None = None
+    aa: int | None = Field(default=None, ge=1, le=10)  # scenario override of the class AA rating
+    ratings: ShipRatings
+
+    @model_validator(mode="before")
+    @classmethod
+    def _generic_ratings(cls, data: Any) -> Any:
+        if isinstance(data, dict) and not data.get("ratings") and data.get("type") in GENERIC_RATINGS:
+            return {**data, "ratings": GENERIC_RATINGS[data["type"]].model_copy()}
+        return data
 
     @property
     def sunk(self) -> bool:
-        return self.damage >= SHIP_CLASSES[self.type].capacity
+        return self.damage >= self.ratings.capacity
 
     @property
     def deck_out(self) -> bool:
-        at = SHIP_CLASSES[self.type].deck_out_at
+        at = self.ratings.deck_out_at
         return at is not None and self.damage >= at
 
 
@@ -95,7 +110,7 @@ class TaskForce(BaseModel):
 
     @property
     def hangar(self) -> int:
-        return sum(SHIP_CLASSES[s.type].hangar for s in self.ships if not s.sunk and not s.deck_out)
+        return sum(s.ratings.hangar for s in self.ships if not s.sunk and not s.deck_out)
 
 
 class Airbase(BaseModel):
@@ -304,6 +319,7 @@ class GameState(BaseModel):
     # Umpire-only memory of surface contact, keyed "<observer tf>|<target tf>" and "<tf>|<tf>" (sorted pair).
     surface_seen: dict[str, datetime] = Field(default_factory=dict)
     surface_fought: dict[str, datetime] = Field(default_factory=dict)
+    start_air: dict[Side, dict[str, int]] = Field(default_factory=dict)  # aircraft at the start; empty in older games
     # Per-side counters: a shared counter would let a player infer enemy activity from gaps in their own ids.
     next_id: dict[str, int] = Field(default_factory=dict)
 

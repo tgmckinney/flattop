@@ -19,7 +19,6 @@ from pydantic import BaseModel
 from flattop.contacts import estimate
 from flattop.geo import Pos, bearing_deg, destination, distance_nm, fmt_pos, in_sector, sector_width
 from flattop.model import (
-    SHIP_CLASSES,
     Airbase,
     Contact,
     Engagement,
@@ -471,7 +470,7 @@ def _apply_result(state: GameState, e: Engagement, r: EngagementResult, out: lis
 
 def _hit(ship: Ship, d: int, rng: random.Random) -> None:
     """Add damage. Each new point is repairable at sea with chance REPAIRABLE_P. A sunk ship has nothing to repair."""
-    d = min(d, SHIP_CLASSES[ship.type].capacity - ship.damage)
+    d = min(d, ship.ratings.capacity - ship.damage)
     if d <= 0:
         return
     ship.damage += d
