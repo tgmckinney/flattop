@@ -260,3 +260,34 @@ def test_tabletop_hits_reach_the_ship_and_stay_hidden_from_the_attacker(api, db)
         us = c.execute("SELECT token FROM seats WHERE role = 'allied'").fetchone()[0]
     view = api.get(f"/api/seats/{us}").json()["view"]
     assert not [sh for t in view["task_forces"] for sh in t["ships"] if sh["hits"]]
+
+
+def test_report_waits_for_the_end(api, db):
+    seats = new_game(api, mode="umpire", resolver="tabletop")
+    s = load_scenario("eastern_solomons")
+
+    def codes() -> set[int]:
+        return {api.get(f"/api/seats/{t}/report").status_code for t in seats.values()}
+
+    assert codes() == {409}
+    s.time = s.end
+    pending = s.model_copy(deep=True)
+    pending.pending = pending_air_battle(api, db)[1].pending
+    put_state(db, seats["umpire"], pending)
+    assert codes() == {409}
+    put_state(db, seats["umpire"], s)
+    assert codes() == {200}
+    r = api.get(f"/api/seats/{seats['allied']}/report").json()
+    assert set(r["sides"]) == {"allied", "japan"} and r["sides"]["japan"]["carriers"] == 3
+    assert api.get("/api/seats/nope/report").status_code == 404
+
+
+def test_report_for_an_old_game(api, db):
+    seats = new_game(api, mode="solo")
+    s = load_scenario("eastern_solomons")
+    s.time = s.end
+    s.tf("TF16").air["F4F"] -= 4
+    with sqlite3.connect(db) as c:
+        c.execute("UPDATE games SET state_json = ?", (json.dumps(as_old_save(s)),))
+    r = api.get(f"/api/seats/{seats['allied']}/report")
+    assert r.status_code == 200 and r.json()["sides"]["allied"]["aircraft_lost"] == {"F4F": 4}

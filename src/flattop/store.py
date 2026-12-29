@@ -32,6 +32,7 @@ from flattop.engine import (
 )
 from flattop.model import EngagementResult, GameState, Side, SurfaceResult
 from flattop.orders import OrderError, Orders
+from flattop.report import BattleReport, battle_report
 from flattop.resolve import (
     AutoResolver,
     AutoSurfaceResolver,
@@ -232,6 +233,14 @@ class Store:
                 "SELECT seq, at, role, kind, payload_json FROM actions WHERE game_id = ? ORDER BY seq", (game_id,)
             ).fetchall()
         return [{**dict(r), "payload_json": json.loads(r["payload_json"])} for r in rows]
+
+    def report(self, token: str) -> BattleReport:
+        """Both sides in full. Safe only when no more orders are possible."""
+        with self._conn() as c:
+            _, _, cfg, _, state = self._load(c, token)
+        if state.time < state.end or state.pending:
+            raise StoreError(409, "The report is available when the scenario ends and no battle awaits a result.")
+        return battle_report(state, state.start_air or load_scenario(cfg.scenario).start_air)
 
     # --- writes -----------------------------------------------------------------------------------
 

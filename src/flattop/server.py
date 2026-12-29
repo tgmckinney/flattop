@@ -13,6 +13,7 @@ from pydantic import BaseModel
 
 from flattop.model import EngagementResult, GameState, Pending, Side, SurfaceAction, SurfaceResult
 from flattop.orders import Orders
+from flattop.report import BattleReport
 from flattop.scenario import list_scenarios
 from flattop.sheet import engagement_sheet, surface_sheet
 from flattop.ships import Outline, outlines
@@ -116,6 +117,10 @@ def create_app(db_path: str | None = None) -> FastAPI:
     def resolve_surface(token: str, action_id: str, result: SurfaceResult) -> SeatView:
         store.resolve(token, action_id, result)
         return seat_view(token)
+
+    @app.get("/api/seats/{token}/report")
+    def report(token: str) -> BattleReport:
+        return store.report(token)
 
     @app.get("/api/seats/{token}/actions")
     def actions(token: str) -> list[dict]:

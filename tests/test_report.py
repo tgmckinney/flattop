@@ -2,7 +2,8 @@ from datetime import date, datetime
 
 import pytest
 
-from flattop.model import GameState, Hit, Ship, Side
+from flattop.model import GameState, Hit, Ship, Side, StrikeMission
+from flattop.report import battle_report
 from flattop.scenario import load_scenario
 
 US, JP = Side.ALLIED, Side.JAPAN
@@ -61,3 +62,65 @@ def test_no_return_date_without_a_hit_time():
 def test_state_round_trips_with_computed_fields(s0):
     hurt(s0.tf("TF16").ships[0], bomb())
     assert GameState.model_validate_json(s0.model_dump_json()) == s0
+
+
+# --- the report -----------------------------------------------------------------------------------
+
+
+def report(s: GameState):
+    return battle_report(s, s.start_air)
+
+
+def carriers(s: GameState, side: Side) -> list[Ship]:
+    return [sh for tf in s.task_forces if tf.side is side for sh in tf.ships if sh.type in ("CV", "CVL")]
+
+
+def test_week_count(s0):
+    s0.end = datetime(1942, 8, 25, 23, 50)
+    hurt(s0.tf("TF16").ships[0], bomb(), bomb(), bomb())  # Enterprise: back on 16 October
+    us = report(s0).sides[US]
+    assert us.carriers == 2
+    assert us.carriers_by_week == [1] * 8 + [2] * 18
+    assert us.carrier_weeks_lost == 8
+
+
+def test_hit_with_no_time_counts_from_the_scenario_end(s0):
+    s0.end = datetime(1942, 8, 25, 23, 50)
+    hurt(s0.tf("TF16").ships[0], bomb(time=None, cause="unknown"))  # 27 days
+    assert report(s0).sides[US].carrier_weeks_lost == 4
+
+
+def test_sunk_carrier_loses_every_week(s0):
+    hurt(s0.tf("RYU").ships[0], bomb(points=3))
+    jp = report(s0).sides[JP]
+    assert (jp.carriers, jp.carriers_by_week, jp.carrier_weeks_lost) == (3, [2] * 26, 26)
+
+
+def test_side_without_carriers(s0):
+    for tf in s0.task_forces:
+        if tf.side is US:
+            tf.ships = [sh for sh in tf.ships if sh.type != "CV"]
+    us = report(s0).sides[US]
+    assert (us.carriers, us.carriers_by_week, us.carrier_weeks_lost) == (0, [0] * 26, 0)
+
+
+def test_all_carriers_sunk(s0):
+    for sh in carriers(s0, US):
+        hurt(sh, bomb(points=6))
+    us = report(s0).sides[US]
+    assert (us.carriers_by_week, us.carrier_weeks_lost) == ([0] * 26, 52)
+
+
+def test_aircraft_lost_counts_missions_in_the_air(s0):
+    tf16 = s0.tf("TF16")
+    tf16.air["SBD"] -= 8
+    s0.strikes.append(StrikeMission(id="A-K1", side=US, source_id="TF16", contact_id="A-C1", aircraft={"SBD": 5},
+                                    aim=tf16.pos, launched_at=s0.time, arrive_at=s0.end))
+    r = report(s0)
+    assert r.sides[US].aircraft_lost == {"SBD": 3} and r.sides[JP].aircraft_lost == {}
+
+
+def test_report_shows_both_sides_task_forces(s0):
+    r = report(s0)
+    assert [tf.id for tf in r.sides[US].task_forces] == ["TF11", "TF16"]
+    assert {tf.id for tf in r.sides[JP].task_forces} == {"KB", "RYU", "TAN"}
