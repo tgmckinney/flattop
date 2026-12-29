@@ -1,6 +1,6 @@
 # Flight deck operations
 
-Status: for the user's approval, 2026-12-29. Checked once by a fresh reviewer. Mockup A, B and C combined: approved.
+Status: approved 2026-12-29. Checked once by a fresh reviewer. Mockup A, B and C combined: approved.
 
 Items marked **(call)** are the author's decisions, open to correction. Everything else was agreed in conversation or is a fact about the code.
 
