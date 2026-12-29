@@ -1,6 +1,6 @@
 # Landing and points
 
-Status: draft 2026-12-29, awaiting approval. Project 1 of 4 for open play.
+Status: draft 2026-12-29, awaiting approval. Checked once by a fresh reviewer. Project 1 of 4 for open play.
 
 Items marked **(call)** are the author's decisions, open to correction. Everything else was agreed in conversation or is a fact about the code.
 
@@ -57,8 +57,9 @@ This project adds landings and points to the present game. The later projects ar
 ### 2. What the enemy sees
 
 - A search or surface contact that reports transports adds "Unloading." when they are, in clear air.
-- An enemy airbase within 15 nm of a force that unloads sees it, and reports a contact when the work starts and each hour after **(call)**. Henderson Field is about 8 nm from the Guadalcanal objective.
-- The defender hears nothing else, and never the number of loads.
+- An airbase reports any enemy force within 15 nm, once an hour, by day and in clear air only **(call)**. Night and cloud hide a landing from the airfield beside it, so a night landing is the way to beat Henderson Field, which is about 8 nm from the Guadalcanal objective.
+- The airbase report is the same if the force unloads or not. It never says "Unloading.", so the start and the end of the work do not show in it.
+- The game never gives the defender the number of loads or the landing points. A defender who counts hours can make an estimate, as a real commander could.
 
 ### 3. Points
 
@@ -73,8 +74,8 @@ This project adds landings and points to the present game. The later projects ar
 | Aircraft lost | 1 for each 3 |
 
 - The transport values are *Flat Top*'s. Its table for other ships is not in the user's copy of the rules, so those values are the author's **(call)**.
-- 26 weeks is the span of the present report. A fleet carrier therefore costs 2 points for each week she is out, and a sunk one counts all 26. *Enterprise*'s 53 days of August 1942 would cost 15 points.
-- *Flat Top* gives 2 points for 3 aircraft, and 1 as an option for land-based ones. This game loses about 100 aircraft on each side, so the lower rate applies to all **(call)**.
+- 26 weeks is the span of the present report. Weeks are counted as that report counts them: whole weeks, from the end of the scenario. A fleet carrier therefore costs 2 points for each week she is out, and a sunk one counts all 26. *Enterprise*'s 53 days of August 1942 would cost 16 points.
+- *Flat Top* gives 2 points for 3 aircraft, and 1 as an option for land-based ones. This game loses about 80 to 100 aircraft on each side, so the lower rate applies to all **(call)**.
 - Aircraft lost with a carrier count too.
 
 ### 4. Winner
@@ -97,12 +98,12 @@ The side with more points at the end wins. If neither has 50, or both have the s
 
 ## Facts measured
 
-In 20 games of the present bot against itself, the transports reached the objective in 17, mostly near midnight on 23/24 August. In 10 games all three were sunk by the end.
+In 20 games of the present bot against itself, the transports reached the objective in 17, mostly near midnight on 23/24 August. In 10 games all three were sunk by the end. A front covers the objective until 08:00 on 24 August, so most first landings start in the dark and under cloud.
 
 ## Checks
 
 - Unloading: anchoring, eight loads, leaving and coming back, a surface action, an air attack, a transport sunk half-empty.
-- What each side sees, with a test that no player response holds enemy loads, points or losses before the end.
+- What each side sees, with a test that no player response holds enemy loads, points or losses before the end, and that an airbase report is the same for a force that unloads and one that does not.
 - Points for each row of the table, the draw rules, and saved games from before this change.
 - The bot lands, covers and withdraws.
 - Balance over 96 games stays inside its present targets. In addition, neither side wins more than 65% of the games, and a full landing of 24 loads happens in 15% to 50% of them **(call)**. If tuning the bot and the values cannot reach this, the work stops and the user decides.
