@@ -160,3 +160,5 @@ Properties the tests enforce:
 ```sh
 uv run pytest
 ```
+
+The tests in `tests/browser` open the real pages in the installed Chrome. The app runs inside the test, and map tiles are blank. The map libraries come from unpkg, so these tests need a network connection. If Chrome is not installed, they are skipped; in CI they fail. To leave them out: `uv run pytest --ignore=tests/browser`.
