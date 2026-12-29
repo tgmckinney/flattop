@@ -145,6 +145,7 @@ def test_umpire_tabletop_surface_action(api, db):
     assert body["status"]["awaiting_umpire"] and body["status"]["surface_resolver"] == "tabletop"
     sheets = api.get(f"/api/seats/{seats['umpire']}/engagements").json()
     assert len(sheets) == 1 and sheets[0]["engagement"]["kind"] == "surface" and "Jintsu" in sheets[0]["sheet_md"]
+    assert {k: d["torpedo_factor"] for k, d in sheets[0]["doctrine"].items()} == {"allied": 0.5, "japan": 1.0}
     aid = sheets[0]["engagement"]["id"]
     url = f"/api/seats/{{}}/surface-actions/{aid}"
     good = SurfaceResult(ship_damage={"japan": {"Jintsu": 1}}).model_dump(mode="json")

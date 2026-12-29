@@ -647,7 +647,7 @@ function resolvePanel() {
     const group = (title, inputs) => h("div", {}, h("div", { class: "muted small" }, title),
       h("div", { class: "row" }, Object.entries(inputs).map(([k, el]) => h("label", { class: "small" }, `${k} `, el))));
     const vals = (o) => Object.fromEntries(Object.entries(o).map(([k, el]) => [k, +el.value]).filter(([, n]) => n > 0));
-    sec.append(h("pre", {}, sheet_md), group("Attackers lost", att), group("CAP lost", cap), h("div", {}, h("div", { class: "muted small" }, "Damage points to ships, by cause"), ships.el),
+    sec.append(h("pre", {}, sheet_md), printLink(e), group("Attackers lost", att), group("CAP lost", cap), h("div", {}, h("div", { class: "muted small" }, "Damage points to ships, by cause"), ships.el),
       h("button", { class: "primary", onclick: async () => {
         try {
           S.body = await post(`/api/seats/${seat}/engagements/${e.id}`, { attacker_losses: vals(att), cap_losses: vals(cap), hits: ships.read() });
@@ -657,6 +657,8 @@ function resolvePanel() {
   }
   return sec;
 }
+
+const printLink = (e) => h("a", { class: "print-link", target: "_blank", href: `forces.html?seat=${encodeURIComponent(seat)}#print/battle/${encodeURIComponent(e.id)}` }, "Print cards");
 
 /** A table of damage inputs, one row per ship afloat and one column per cause. */
 function hitInputs(ships, causes) {
@@ -672,7 +674,7 @@ function hitInputs(ships, causes) {
 function surfaceForm(e, sheet_md) {
   const sides = Object.keys(e.ships).sort();
   const inputs = Object.fromEntries(sides.map((side) => [side, hitInputs(e.ships[side], ["gunfire", "torpedo"])]));
-  return [h("pre", {}, sheet_md),
+  return [h("pre", {}, sheet_md), printLink(e),
     ...sides.map((side) => h("div", {}, h("div", { class: "muted small" }, `Damage points to ${side} ships, by cause`), inputs[side].el)),
     h("button", { class: "primary", onclick: async () => {
       try {

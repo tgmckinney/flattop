@@ -82,3 +82,37 @@ td, th { padding: 5px 12px 5px 0; vertical-align: top; }
   .lower { grid-template-columns: minmax(0, 1fr); }
   .tag { font-size: 14px; } .tag b { font-size: 15px; }
 }
+
+/* Print cards: eight to a Letter page */
+.bar { display: flex; gap: 18px; align-items: center; margin-bottom: 16px; }
+.brief, .deal { background: #fff; color: #000; padding: 20px; margin-bottom: 20px; }
+.brief h1 { font: 700 36px/1.1 var(--display); margin-bottom: 12px; }
+.brief dl { margin-bottom: 16px; } .brief dl > div { display: grid; grid-template-columns: 220px 1fr; padding: 6px 0; border-top: 1px solid #999; }
+.brief dt { font-weight: 600; } .brief dd { margin: 0; } .brief ul { list-style: none; padding: 0; }
+.deal h2 { font: 700 24px/1.2 var(--display); margin-bottom: 8px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 350px), 1fr)); gap: 3mm; }
+.card { border: 1.5px solid #000; border-top: 6px solid var(--allied); padding: 2mm 3mm; height: 60mm; display: flex; flex-direction: column; break-inside: avoid; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.card.japan { border-top-color: var(--japan); }
+.card header { all: unset; display: flex; justify-content: space-between; align-items: baseline; }
+.card h3 { font: 700 21px/1.1 var(--display); } .card p { font-size: 14px; line-height: 1.2; }
+.card svg { margin-top: auto; fill: #000; }
+.card dl { display: grid; grid-template-columns: repeat(4, 1fr); border: 1.5px solid #000; margin: 1.5mm 0; text-align: center; }
+.card dl div + div { border-left: 1.5px solid #000; } .card dl div:first-child { background: #000; color: #fff; }
+.card dt { font-size: 13px; line-height: 1.2; } .card dd { font: 700 22px/1.05 var(--display); margin: 0; }
+.card footer { display: flex; gap: 8px; align-items: center; justify-content: space-between; font-size: 13px; }
+.card .boxes { gap: 4px; padding: 0; } .card .boxes i { width: 19px; height: 19px; border-color: #000; }
+.card .boxes i.hit { background: linear-gradient(45deg, transparent 45%, #000 45% 55%, transparent 55%), linear-gradient(-45deg, transparent 45%, #000 45% 55%, transparent 55%); }
+.card .boxes i.deck { border-right-width: 6px; }
+
+@page { size: letter; margin: 10mm; }
+@media print {
+  body { background: #fff; color: #000; }
+  body > header, .bar, #notice { display: none !important; }
+  main { max-width: none; padding: 0; }
+  .brief, .deal { padding: 0; margin: 0; }
+  .brief, .deal + .deal { break-after: page; } .deal:last-child { break-after: auto; }
+  .deal + .deal { break-before: page; }
+  .deal h2 { font-size: 14px; margin: 0 0 1mm; height: 5mm; }
+  .cards { grid-template-columns: 1fr 1fr; gap: 3mm; }
+  .fleet { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+}

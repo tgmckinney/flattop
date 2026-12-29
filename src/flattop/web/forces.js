@@ -1,12 +1,12 @@
 "use strict";
 // The forces page: the fleet, one ship's record, print cards and the report. Read-only: orders and results stay on the map page.
-// Addresses: # (fleet), #ship/<tf id>/<ship name>.
+// Addresses: # (fleet), #ship/<tf id>/<ship name>, #print/tf/<tf id>, #print/battle/<engagement id>.
 
 const REFRESH_MS = 10000;
 const NARROW = matchMedia("(max-width: 760px)");
 const SIDE_NAME = { allied: "Allied", japan: "Japan" };
 const TYPE_NAME = { CV: "carrier", CVL: "light carrier", BB: "battleship", CA: "heavy cruiser", CL: "light cruiser", DD: "destroyer", AP: "transport" };
-const F = { body: null, drawn: null };
+const F = { body: null, sheets: null, drawn: null };
 
 const link = (...parts) => "#" + parts.map(encodeURIComponent).join("/");
 const route = () => location.hash.slice(1).split("/").filter(Boolean).map(decodeURIComponent);
@@ -21,7 +21,7 @@ function groupSection(tf) {
   const afloat = tf.ships.filter((s) => !isSunk(s)), carriers = afloat.filter(isCarrier).length;
   const facts = [`${plural(afloat.length, "ship")} afloat`, carriers && plural(carriers, "carrier"), `total AA ${afloat.reduce((a, s) => a + s.ratings.aa, 0)}`,
     sum(tf.air) > 0 && `aircraft: ${airText(tf.air)}`].filter(Boolean).join(", ");
-  return h("section", { class: "group" }, h("div", { class: "group-head" }, h("h2", {}, tf.name), h("p", {}, facts)),
+  return h("section", { class: "group" }, h("div", { class: "group-head" }, h("h2", {}, tf.name), h("p", {}, facts), afloat.length > 0 && h("a", { class: "button", href: link("print", "tf", tf.id) }, "Print cards")),
     Ships.fleet(tf.ships, { rowM: NARROW.matches ? 285 : 600, href: (s) => link("ship", tf.id, s.name) }));
 }
 
@@ -77,6 +77,47 @@ function shipView(tf, s) {
           h("section", {}, h("h2", {}, "Out of action"), outOfAction(s)))))];
 }
 
+// --- print cards -----------------------------------------------------------------------------
+const CARD_M = 275; // width of every drawing in metres: one scale for all cards
+
+function card(s, side) {
+  const r = s.ratings;
+  return h("article", { class: `card ${side}` },
+    h("header", {}, h("h3", {}, s.name), h("span", {}, s.hull_no)), h("p", {}, className(s)),
+    Ships.silhouette(s, { width: CARD_M }),
+    h("dl", {}, [["AA", r.aa], ["Guns", r.guns], ["Torpedoes", r.torpedoes], ["Speed", r.speed_kn]].map(([k, v]) => h("div", {}, h("dt", {}, k), h("dd", {}, v)))),
+    h("footer", {}, Ships.boxes(s), h("span", {}, `${plural(r.capacity, "hit")} ${r.capacity === 1 ? "sinks" : "sink"} her`)));
+}
+const cards = (ships, side) => h("div", { class: "cards" }, Ships.sorted(ships.filter((s) => !isSunk(s))).map((s) => card(s, side)));
+const printBar = () => h("p", { class: "bar" }, h("a", { href: "#" }, "All ships"), h("button", { class: "button", onclick: () => print() }, "Print"));
+const legend = () => h("p", { class: "legend" }, "Cross off one box for each point of damage. The box with a thick edge closes the flight deck.");
+
+function battleSheet({ engagement: e, doctrine }) {
+  const types = (F.body.view ?? F.body.state).aircraft_types;
+  const list = (air) => { const l = Object.entries(air).filter(([, n]) => n > 0); return l.length ? h("ul", {}, l.map(([k, n]) => h("li", {}, `${n} × ${types[k].name}`))) : h("p", {}, "None"); };
+  const row = (k, ...v) => h("div", {}, h("dt", {}, k), h("dd", {}, v));
+  const surface = e.kind === "surface", sides = surface ? Object.keys(e.ships).sort() : [e.attacker_side === "allied" ? "japan" : "allied"];
+  const ships = surface ? e.ships : { [sides[0]]: e.ships };
+  return [h("section", { class: "brief" }, h("h1", {}, surface ? `Surface action ${e.id}` : `Air attack ${e.id}`),
+      h("dl", {}, row("Time", `${fmtTime(e.time)}, ${e.daylight ? "day" : "night"}`), row("Position", fmtPos(e.pos)),
+        surface ? [row("Surprised", e.surprised.length ? `${e.surprised.map((s) => SIDE_NAME[s]).join(", ")} (no fire in the first round)` : "Neither side"),
+          sides.map((s) => row(`${SIDE_NAME[s]} torpedo factor`, doctrine[s].torpedo_factor))]
+          : [row("Attacker", SIDE_NAME[e.attacker_side]), row("Attacking aircraft", list(e.attackers)), row("Defending CAP", list(e.defender_cap)),
+            row("Total AA of the target group", e.ships.filter((s) => !isSunk(s)).reduce((a, s) => a + s.ratings.aa, 0))]),
+      legend(), h("p", {}, "Enter the result on the map page: damage points for each ship, by cause.")),
+    ...sides.map((s) => h("section", { class: "deal" }, h("h2", {}, SIDE_NAME[s]), cards(ships[s], s)))];
+}
+
+function printView(kind, id) {
+  if (kind === "tf") {
+    const tf = taskForces().find((t) => t.id === id);
+    return tf ? [printBar(), h("section", { class: "deal" }, h("h2", {}, tf.name), cards(tf.ships, tf.side))] : null;
+  }
+  if (!F.body.status.can_resolve) return [printBar(), h("p", {}, "Only the umpire or a solo player can print this battle.")];
+  const sheet = F.sheets?.find((x) => x.engagement.id === id);
+  return sheet ? [printBar(), ...battleSheet(sheet)] : [h("p", {}, "This battle has a result already."), h("a", { href: "#" }, "All ships")];
+}
+
 // --- page ------------------------------------------------------------------------------------
 function currentView() {
   const [name, tfId, shipName] = route();
@@ -84,6 +125,7 @@ function currentView() {
     const tf = taskForces().find((t) => t.id === tfId), s = tf?.ships.find((x) => x.name === shipName);
     return s ? shipView(tf, s) : [h("p", {}, "This ship is not in your forces. "), h("a", { href: "#" }, "All ships")];
   }
+  if (name === "print") return printView(tfId, shipName) ?? fleetView();
   return fleetView();
 }
 
@@ -94,7 +136,7 @@ function header() {
 
 /** Redraw only when the data or the address changed. A refresh keeps the scroll position and the focus. */
 function render() {
-  const key = JSON.stringify([location.hash, NARROW.matches, F.body]);
+  const key = JSON.stringify([location.hash, NARROW.matches, F.body, F.sheets]);
   if (key === F.drawn?.key) return;
   const moved = location.hash !== F.drawn?.hash, y = scrollY, focused = document.activeElement?.getAttribute("href");
   header();
@@ -119,6 +161,8 @@ async function refresh() {
   try {
     await Ships.load();
     F.body = await api(`/api/seats/${encodeURIComponent(seat)}`);
+    const battle = route()[0] === "print" && route()[1] === "battle" && F.body.status.can_resolve;
+    F.sheets = battle ? await api(`/api/seats/${encodeURIComponent(seat)}/engagements`) : null;
     notice(null);
     render();
   } catch (err) {
@@ -131,7 +175,7 @@ async function refresh() {
 
 if (!seat) noSeat();
 else {
-  addEventListener("hashchange", () => F.body && render());
+  addEventListener("hashchange", () => (route()[1] === "battle" ? refresh() : F.body && render()));
   addEventListener("focus", refresh);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
   NARROW.addEventListener("change", () => F.body && render());
