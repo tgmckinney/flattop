@@ -1,21 +1,24 @@
 import json
 import sqlite3
+from datetime import timedelta
 
 import pytest
 from fastapi.testclient import TestClient
+from test_deck import report, strike_on
 from test_engine import staged
 from test_ships import as_old_save
 from test_surface import place
 
+from flattop.deck import start_strike
 from flattop.engine import advance
 from flattop.geo import distance_nm
 from flattop.model import EngagementResult, GameState, SurfaceResult
-from flattop.orders import Orders, SearchOrder, StrikeOrder
+from flattop.orders import MoveOrder, Orders, SearchOrder, StrikeOrder
 from flattop.resolve import AutoResolver
 from flattop.scenario import load_scenario
 from flattop.server import create_app
 
-SEARCH = Orders(searches=[SearchOrder(source_id="TF16", aircraft="SBD", count=8, bearing_from=320, bearing_to=40)])
+SEARCH = Orders(searches=[SearchOrder(source_id="TF16", ship="Enterprise", aircraft="SBD", count=8, bearing_from=320, bearing_to=40)])
 
 
 @pytest.fixture
@@ -64,7 +67,7 @@ def pending_air_battle(api: TestClient, db: str) -> tuple[str, GameState]:
     put_state(db, seats["umpire"], s)
     submit(api, seats["japan"])
     cid = kb_contact_id(submit(api, seats["allied"], SEARCH), s)
-    submit(api, seats["allied"], Orders(strikes=[StrikeOrder(source_id="TF16", contact_id=cid, aircraft={"SBD": 20, "TBF": 10})]), advance="run")
+    submit(api, seats["allied"], Orders(strikes=[StrikeOrder(source_id="TF16", contact_id=cid, parts={"Enterprise": {"SBD": 20, "TBF": 10}})]), advance="run")
     body = submit(api, seats["japan"], advance="run")
     assert body["status"]["awaiting_umpire"]
     return seats["umpire"], GameState.model_validate(api.get(f"/api/seats/{seats['umpire']}").json()["state"])
@@ -91,7 +94,7 @@ def test_players_get_views_umpire_gets_truth(api):
 def test_two_player_phase_flow(api):
     seats = new_game(api, mode="two_player", phase_minutes=60)
     t0 = api.get(f"/api/seats/{seats['allied']}").json()["view"]["time"]
-    bad = Orders(strikes=[StrikeOrder(source_id="TF16", contact_id="A-C1", aircraft={"SBD": 1})])
+    bad = Orders(strikes=[StrikeOrder(source_id="TF16", contact_id="A-C1", parts={"Enterprise": {"SBD": 1}})])
     submit(api, seats["allied"], bad, ok=422)
     body = submit(api, seats["allied"], advance="run")
     assert body["status"]["submitted"] == ["allied"] and body["view"]["time"] == t0  # waits for Japan
@@ -107,7 +110,7 @@ def test_umpire_tabletop_flow(api, db):
     submit(api, seats["japan"])
     body = submit(api, seats["allied"], SEARCH)
     cid = kb_contact_id(body, s)
-    strike = Orders(strikes=[StrikeOrder(source_id="TF16", contact_id=cid, aircraft={"SBD": 20, "TBF": 10, "F4F": 8})])
+    strike = Orders(strikes=[StrikeOrder(source_id="TF16", contact_id=cid, parts={"Enterprise": {"SBD": 20, "TBF": 10, "F4F": 6}})])
     submit(api, seats["allied"], strike, advance="run")
     body = submit(api, seats["japan"], advance="run")
     assert body["status"]["awaiting_umpire"]
@@ -188,7 +191,7 @@ def test_player_responses_never_leak_enemy_truth(api, db):
 
     body = both(SEARCH, "phase")
     cid = kb_contact_id(body, s)
-    both(Orders(strikes=[StrikeOrder(source_id="TF16", contact_id=cid, aircraft={"SBD": 20, "TBF": 10, "F4F": 8})]),
+    both(Orders(strikes=[StrikeOrder(source_id="TF16", contact_id=cid, parts={"Enterprise": {"SBD": 20, "TBF": 10, "F4F": 6}})]),
          "run")
     body = both(Orders(), "run")
     assert any(e["kind"] == "attack" for e in body["view"]["log"]), "strike should have attacked"
@@ -289,7 +292,7 @@ def test_report_for_an_old_game(api, db):
     seats = new_game(api, mode="solo")
     s = load_scenario("eastern_solomons")
     s.time = s.end
-    s.tf("TF16").air["F4F"] -= 4
+    s.tf("TF16").carriers[0].deck.below["F4F"] -= 4
     with sqlite3.connect(db) as c:
         c.execute("UPDATE games SET state_json = ?", (json.dumps(as_old_save(s)),))
     r = api.get(f"/api/seats/{seats['allied']}/report")
@@ -302,3 +305,119 @@ def test_serves_forces_page(api):
         assert r.status_code == 200 and r.headers["cache-control"] == "no-cache", path
     page = api.get("/").text
     assert 'id="forces-link"' in page and 0 < page.index("common.js") < page.index("app.js")
+
+
+def test_solo_player_does_not_see_armed_planes_on_enemy_carriers(api, db):
+    seat = new_game(api, mode="solo", solo_side="allied", resolver="tabletop")["allied"]
+    s = staged(load_scenario("eastern_solomons"))
+    kb = s.tf("KB")
+    shokaku = kb.carriers[0]
+    start_strike(s, shokaku, "J-K1", {"B5N": 18}, when="below")
+    start_strike(s, kb.carriers[1], "J-K2", {"D3A": 18}, when="below").up = {"D3A": 18}
+    s = strike_on(s, "KB", {"TBF": 10})
+    put_state(db, seat, s)
+    r = api.get(f"/api/seats/{seat}/engagements")
+    sheet = r.json()[0]
+    assert sheet["caught"] == [
+        {"ship": "Shokaku", "on_deck": 0, "bomb_factor": 1.0, "armed_below": None, "torpedo_factor": None},
+        {"ship": "Zuikaku", "on_deck": 18, "bomb_factor": 1.5, "armed_below": None, "torpedo_factor": None}]
+    assert "J-K1" not in r.text and "B5N" not in r.text and all(sh["deck"] is None for sh in sheet["engagement"]["ships"])
+    assert "Armed below" not in sheet["sheet_md"]
+    url = f"/api/seats/{seat}/engagements/{sheet['engagement']['id']}"
+    body = api.post(url, json={"hits": [{"ship": "Shokaku", "cause": "torpedo", "points": 4}]})
+    assert body.status_code == 200, body.text
+    assert "armed aircraft burned below. 2 more points" in body.text, "you rolled the hits, so you learn what they did"
+
+
+def test_umpire_sees_all_planes_caught(api, db):
+    umpire = new_game(api, mode="umpire", resolver="tabletop")["umpire"]
+    s = staged(load_scenario("eastern_solomons"))
+    start_strike(s, s.tf("KB").carriers[0], "J-K1", {"B5N": 18}, when="below")
+    put_state(db, umpire, strike_on(s, "KB", {"TBF": 10}))
+    first = api.get(f"/api/seats/{umpire}/engagements").json()[0]["caught"][0]
+    assert first["armed_below"] == 18 and first["torpedo_factor"] == 1.5
+
+
+def test_player_cannot_enter_fire(api, db):
+    umpire, _ = pending_air_battle(api, db)
+    eid = api.get(f"/api/seats/{umpire}/engagements").json()[0]["engagement"]["id"]
+    r = api.post(f"/api/seats/{umpire}/engagements/{eid}", json={"hits": [{"ship": "Shokaku", "cause": "fire", "points": 1}]})
+    assert r.status_code == 422
+
+
+def deck_strike(cid: str, n: int = 12) -> Orders:
+    return Orders(strikes=[StrikeOrder(source_id="TF16", contact_id=cid, parts={"Enterprise": {"SBD": n}})])
+
+
+def test_preview_shows_the_draft_and_changes_nothing(api, db):
+    seats = new_game(api)
+    s = staged(load_scenario("eastern_solomons"))
+    cid = report(s, "KB")
+    put_state(db, seats["allied"], s)
+    url = f"/api/seats/{seats['allied']}"
+    before = api.get(url).json()
+    r = api.post(f"{url}/preview", json=deck_strike(cid).model_dump(mode="json"))
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["forecast"]["Enterprise"]["away_at"] == (s.time + timedelta(minutes=50)).isoformat()
+    assert body["decks"]["Enterprise"]["strike"]["aircraft"] == {"SBD": 12} and set(body["decks"]) == {"Enterprise", "Saratoga"}
+    after = api.get(url).json()
+    assert after == before and before["view"]["forecast"]["Enterprise"]["away_at"] is None
+
+
+def test_preview_refuses_with_a_reason(api, db):
+    seats = new_game(api, mode="umpire")
+    s = staged(load_scenario("eastern_solomons"))
+    cid = report(s, "KB")
+    put_state(db, seats["umpire"], s)
+    r = api.post(f"/api/seats/{seats['allied']}/preview", json=deck_strike(cid, 37).model_dump(mode="json"))
+    assert r.status_code == 422 and r.json()["detail"] == "Enterprise: 37 aircraft requested, 36 fit on deck"
+    assert api.post(f"/api/seats/{seats['umpire']}/preview", json={}).status_code == 403
+    assert api.post("/api/seats/nope/preview", json={}).status_code == 404
+
+
+def test_no_enemy_deck_in_any_player_response(api, db):
+    seats = new_game(api, mode="two_player", phase_minutes=60)
+    s = staged(load_scenario("eastern_solomons"))
+    put_state(db, seats["allied"], s)
+    names = {side: {c.name for tf in s.task_forces if tf.side == side for c in tf.carriers} for side in ("allied", "japan")}
+
+    def walk(x, enemy: set[str]) -> None:
+        if isinstance(x, dict):
+            assert not (x.get("name") in enemy or x.get("ship") in enemy), x
+            assert not enemy & set(x), "keyed by an enemy carrier"
+            for v in x.values():
+                walk(v, enemy)
+        elif isinstance(x, list):
+            for v in x:
+                walk(v, enemy)
+
+    report_us, report_jp = report(s, "KB"), report(s, "TF16", side="japan", id_="J-C9")
+    put_state(db, seats["allied"], s)
+    first = {"allied": deck_strike(report_us, 24),
+             "japan": Orders(strikes=[StrikeOrder(source_id="KB", contact_id=report_jp, parts={"Shokaku": {"D3A": 18}})])}
+    kinds = set()
+    for i in range(6):
+        for side, enemy in (("allied", "japan"), ("japan", "allied")):
+            walk(submit(api, seats[side], first[side] if i == 0 else None), names[enemy])
+            walk(api.post(f"/api/seats/{seats[side]}/preview", json={}).json(), names[enemy])
+            body = api.get(f"/api/seats/{seats[side]}").json()
+            walk(body, names[enemy])
+            kinds |= {e["kind"] for e in body["view"]["log"]}
+    assert {"strike_launched", "attack", "strike_recovered"} <= kinds, "the game went through a full strike"
+
+
+@pytest.mark.parametrize("old", [
+    {"strikes": [{"source_id": "TF16", "contact_id": "A-C1", "aircraft": {"SBD": 12}}]},
+    {"cap": [{"unit_id": "TF16", "fighters": 8}]},
+])
+def test_orders_stored_before_the_flight_decks_do_not_stop_the_game(api, db, old):
+    seats = new_game(api, mode="two_player", phase_minutes=60)
+    submit(api, seats["allied"], Orders(moves=[MoveOrder(tf_id="TF16", waypoint=None, speed_kn=0)]))
+    with sqlite3.connect(db) as c:
+        stored = json.loads(c.execute("SELECT orders_json FROM submissions").fetchone()[0])
+        c.execute("UPDATE submissions SET orders_json = ?", (json.dumps(stored | old),))
+    body = submit(api, seats["japan"])
+    assert body["status"]["phase"] == 2
+    tf = next(t for t in api.get(f"/api/seats/{seats['allied']}").json()["view"]["task_forces"] if t["id"] == "TF16")
+    assert tf["speed_kn"] == 0, "the orders that are still valid stay"

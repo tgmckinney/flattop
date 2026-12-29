@@ -13,14 +13,17 @@ import math
 import random
 from collections.abc import Mapping
 from datetime import datetime, timedelta
+from typing import Literal
 
 from pydantic import BaseModel
 
+from flattop import deck
 from flattop.contacts import estimate
 from flattop.geo import Pos, bearing_deg, destination, distance_nm, fmt_pos, in_sector, sector_width
 from flattop.model import (
     Airbase,
     Contact,
+    Deck,
     Engagement,
     EngagementResult,
     Event,
@@ -28,15 +31,21 @@ from flattop.model import (
     GameState,
     Hit,
     HitReport,
+    Planes,
+    Returning,
+    ScoutPrep,
     SearchMission,
     Ship,
     Side,
     StrikeMission,
+    StrikePrep,
     SurfaceAction,
     SurfaceResult,
     TaskForce,
+    add_planes,
+    take_planes,
 )
-from flattop.orders import CapOrder, MoveOrder, OrderError, Orders, SearchOrder, StrikeOrder
+from flattop.orders import CapOrder, DeckOrder, MoveOrder, OrderError, Orders, SearchOrder, StrikeOrder
 from flattop.resolve import AutoSurfaceResolver, Resolver, SurfaceResolver
 
 SEARCH_DEG_PER_PLANE = 10.0
@@ -45,6 +54,9 @@ ACQUIRE_NM_DAY = 30.0
 ACQUIRE_NM_NIGHT = 8.0
 MUTUAL_CAP_NM = 25.0
 DIVERT_NM = 200.0
+GOOD_LOOK_P = 1 / 3  # chance that scouts see what is on the decks of a carrier group in clear air
+SEEN_ON_DECK = 12  # planes on one deck that an enemy notices
+PLANES_PER_POINT = 3  # planes aboard destroyed by each point of damage in an air attack
 SNOOPER_SPOTTED_P = 0.6  # chance a found group sees the scout that found it (daylight only)
 # Surface contact and action
 SURFACE_RADAR_P = 0.8  # chance per tick that radar finds a group inside its range
@@ -60,7 +72,7 @@ COMPASS = ("north", "north-east", "east", "south-east", "south", "south-west", "
 
 DEFAULT_INTERRUPTS: frozenset[EventKind] = frozenset(
     {"dawn", "dusk", "waypoint", "sighting", "snooper", "attack", "engagement_pending", "surface_contact",
-     "surface_action"}
+     "surface_action", "strike_ready", "strike_waiting", "deck_warning", "aircraft_ditched"}
 )
 # Two-player: the clock is shared, so stopping on a private event (one side's sighting) would tell
 # the other side something happened. Only events both sides receive may stop the clock.
@@ -119,26 +131,22 @@ def _own_unit(state: GameState, side: Side, unit_id: str) -> Unit:
     return u
 
 
-def _fighter_keys(state: GameState, u: Unit) -> list[str]:
-    return [k for k in sorted(u.air) if state.aircraft_types[k].role == "fighter"]
+def _fighter_keys(state: GameState, planes: Planes) -> list[str]:
+    return [k for k in sorted(planes) if state.aircraft_types[k].role == "fighter"]
 
 
-def _available(state: GameState, u: Unit, key: str) -> int:
-    n = u.air.get(key, 0)
-    if state.aircraft_types[key].role == "fighter":
-        held = u.cap
-        for k in _fighter_keys(state, u):
-            take = min(held, u.air.get(k, 0))
-            if k == key:
-                return n - take
-            held -= take
-    return n
+def _available(state: GameState, b: Airbase, key: str) -> int:
+    """Planes at a base that are not held for CAP."""
+    return b.air.get(key, 0) - _cap_by_type(state, b).get(key, 0)
 
 
-def _cap_by_type(state: GameState, u: Unit) -> dict[str, int]:
-    out: dict[str, int] = {}
+def _cap_by_type(state: GameState, u: Unit) -> Planes:
+    """Fighters in the air over a unit."""
+    if isinstance(u, TaskForce):
+        return add_planes(*(p.aircraft for c in u.carriers if c.deck for p in c.deck.patrols))
+    out: Planes = {}
     held = u.cap
-    for k in _fighter_keys(state, u):
+    for k in _fighter_keys(state, u.air):
         take = min(held, u.air.get(k, 0))
         if take:
             out[k] = take
@@ -146,49 +154,87 @@ def _cap_by_type(state: GameState, u: Unit) -> dict[str, int]:
     return out
 
 
-def _needs_deck(state: GameState, key: str) -> bool:
-    return state.aircraft_types[key].role != "search"  # search types are floatplanes or flying boats
+def _carrier(tf: TaskForce, name: str | None) -> tuple[Ship, Deck]:
+    c = next((c for c in tf.carriers if c.name == name), None)
+    if c is None or c.deck is None:
+        raise OrderError(f"{name or 'no carrier named'}: no such carrier in {tf.name}")
+    return c, c.deck
 
 
-def deck_space(state: GameState, u: Unit) -> float:
-    """Room for more carrier aircraft. Floatplanes ride on cruisers and do not count."""
-    limit = u.hangar
-    if limit is None:
-        return math.inf
-    return limit - sum(n for k, n in u.air.items() if _needs_deck(state, k))
+def base_room(b: Airbase) -> float:
+    return math.inf if b.hangar is None else max(0, b.hangar - sum(b.air.values()))
 
 
-def _land(state: GameState, side: Side, source_id: str, at: Pos, aircraft: dict[str, int], label: str,
-          kind: EventKind, out: list[Event]) -> None:
-    """Recover aircraft: home deck first, then the nearest friendly decks with room; the rest ditch."""
-    src = state.unit(source_id)
-    decks: list[Unit] = [src] if src is not None and src.can_operate_aircraft else []
-    decks += sorted((u for u in [*state.task_forces, *state.airbases]
-                     if u.side is side and u.can_operate_aircraft and u is not src
-                     and distance_nm(at, u.pos) <= DIVERT_NM), key=lambda u: distance_nm(at, u.pos))
-    left = {k: n for k, n in sorted(aircraft.items()) if n > 0}
-    landed: list[tuple[Unit, int]] = []
-    for dest in decks:
-        space = deck_space(state, dest)
-        took = 0
-        for k, n in left.items():
-            put = n if not _needs_deck(state, k) else int(min(n, max(0, space)))
-            if put:
-                dest.air[k] = dest.air.get(k, 0) + put
-                left[k] -= put
-                took += put
-                if _needs_deck(state, k):
-                    space -= put
-        if took:
-            landed.append((dest, took))
-        if not any(left.values()):
-            break
-    if landed:
-        parts = [f"{n} recovered" if d is src else f"{n} diverted to {d.name}" for d, n in landed]
-        _emit(state, out, kind, f"{label}: {'; '.join(parts)}.", side)
+def _divert(state: GameState, side: Side, at: Pos, aircraft: Planes, label: str, kind: Literal["strike", "search", "patrol"],
+            out: list[Event], *, not_to: Unit | None = None, ship: str | None = None) -> None:
+    """Send planes to the nearest open carriers and fields in reach. The rest ditch."""
+    refs = {"ship": ship} if ship else None
+    left = add_planes(aircraft)
+    near = sorted((u for u in [*state.task_forces, *state.airbases]
+                   if u.side is side and u.can_operate_aircraft and u is not not_to and distance_nm(at, u.pos) <= DIVERT_NM),
+                  key=lambda u: distance_nm(at, u.pos))
+    went = []
+    for u in near:
+        if isinstance(u, Airbase):
+            took = _take_some(left, base_room(u))
+            u.air = add_planes(u.air, took)
+            if took:
+                went.append(f"{sum(took.values())} diverted to {u.name}")
+            continue
+        if floats := {k: n for k, n in left.items() if not state.needs_deck(k)}:
+            take_planes(left, floats)
+            u.air = add_planes(u.air, floats)
+            went.append(f"{sum(floats.values())} diverted to {u.name}")
+        for c in u.carriers:
+            d = deck.deck_of(c)
+            if not deck.rate(c) or (d.strike and d.strike.up):
+                continue
+            if took := _take_some(left, deck.hangar_room(c)):
+                d.returning.append(Returning(aircraft=took, label=label, kind=kind, circled=deck.CIRCLE_MIN))
+                went.append(f"{sum(took.values())} diverted to {c.name}")
+    if went:
+        _emit(state, out, "strike_recovered", f"{label}: {'; '.join(went)}.", side, refs=refs)
     if lost := sum(left.values()):
-        why = "no deck or field in reach" if not decks else "no deck space in reach"
-        _emit(state, out, "aircraft_lost", f"{label}: {why}, {lost} aircraft lost.", side)
+        _emit(state, out, "aircraft_ditched", f"{label}: no open deck or field in reach. {lost} aircraft ditched.", side, refs=refs)
+
+
+def _take_some(pool: Planes, room: float) -> Planes:
+    out: Planes = {}
+    for k in sorted(pool):
+        if (n := int(min(pool[k], room - sum(out.values())))) > 0:
+            out[k] = n
+    take_planes(pool, out)
+    return out
+
+
+def _land(state: GameState, side: Side, source_id: str, at: Pos, aircraft: Planes, label: str,
+          kind: Literal["strike", "search"], out: list[Event], home: str | None = None) -> None:
+    """Planes are back. Carrier planes queue over their ship; floatplanes and base aircraft are down at once."""
+    src = state.unit(source_id)
+    left = add_planes(aircraft)
+    done: EventKind = "strike_recovered" if kind == "strike" else "search_returned"
+    if not left:
+        return
+    if isinstance(src, Airbase):
+        took = _take_some(left, base_room(src)) if src.can_operate_aircraft else {}
+        src.air = add_planes(src.air, took)
+        if took:
+            _emit(state, out, done, f"{label}: {sum(took.values())} recovered.", side)
+    elif src is not None and src.afloat:
+        floats = {k: n for k, n in left.items() if not state.needs_deck(k)}
+        if floats:
+            take_planes(left, floats)
+            src.air = add_planes(src.air, floats)
+            _emit(state, out, done, f"{label}: {sum(floats.values())} recovered.", side)
+        ship = next((c for c in src.carriers if c.name == home), None)
+        if left and ship is not None:
+            deck.deck_of(ship).returning.append(Returning(aircraft=left, label=label, kind=kind))
+            return
+        for c in src.carriers:  # their own ship has sunk
+            if took := _take_some(left, deck.hangar_room(c)):
+                deck.deck_of(c).returning.append(Returning(aircraft=took, label=label, kind=kind))
+    if left:
+        _divert(state, side, at, left, label, kind, out, not_to=src)
 
 
 def _describe(tf: TaskForce, rng: random.Random) -> str:
@@ -224,10 +270,18 @@ def _apply_move(state: GameState, side: Side, o: MoveOrder) -> None:
 
 def _apply_cap(state: GameState, side: Side, o: CapOrder) -> None:
     u = _own_unit(state, side, o.unit_id)
-    have = sum(u.air.get(k, 0) for k in _fighter_keys(state, u))
+    if isinstance(u, Airbase):
+        have = sum(u.air[k] for k in _fighter_keys(state, u.air))
+        if o.fighters > have:
+            raise OrderError(f"{u.name}: {o.fighters} CAP requested, {have} fighters ready")
+        u.cap = o.fighters
+        return
+    c, d = _carrier(u, o.ship)
+    pool = add_planes(d.below, *(p.aircraft for p in d.patrols), *(x.aircraft for x in d.landed))
+    have = sum(pool[k] for k in _fighter_keys(state, pool))
     if o.fighters > have:
-        raise OrderError(f"{u.name}: {o.fighters} CAP requested, {have} fighters ready")
-    u.cap = o.fighters
+        raise OrderError(f"{c.name}: {o.fighters} CAP requested, {have} fighters ready")
+    d.want_patrol = o.fighters
 
 
 def _apply_search(state: GameState, side: Side, o: SearchOrder, out: list[Event]) -> None:
@@ -239,55 +293,210 @@ def _apply_search(state: GameState, side: Side, o: SearchOrder, out: list[Event]
         raise OrderError("searches launch in daylight only")
     if not u.can_operate_aircraft:
         raise OrderError(f"{u.name}: cannot launch aircraft")
-    if _available(state, u, o.aircraft) < o.count:
-        raise OrderError(f"{u.name}: only {_available(state, u, o.aircraft)} {o.aircraft} available")
     radius = min(o.radius_nm or at.search_radius_nm, at.search_radius_nm)
-    u.air[o.aircraft] -= o.count
-    m = SearchMission(
-        id=state.new_id("S", side), side=side, source_id=u.id, aircraft=o.aircraft, count=o.count,
-        origin=u.pos, bearing_from=o.bearing_from, bearing_to=o.bearing_to, radius_nm=radius,
+    pool, name, ship = u.air, u.name, None
+    if isinstance(u, TaskForce) and state.needs_deck(o.aircraft):
+        ship, d = _carrier(u, o.ship)
+        if ship.deck_out:
+            raise OrderError(f"{ship.name}: cannot launch aircraft")
+        pool, name = d.below, ship.name
+    have = _available(state, u, o.aircraft) if isinstance(u, Airbase) else pool.get(o.aircraft, 0)
+    if have < o.count:
+        raise OrderError(f"{name}: only {have} {o.aircraft} available")
+    if ship is not None:
+        deck.queue_scouts(state, ship, o.aircraft, o.count, o.bearing_from, o.bearing_to, radius)
+        return
+    take_planes(pool, {o.aircraft: o.count})
+    _start_search(state, u, None, ScoutPrep(aircraft=o.aircraft, count=o.count, bearing_from=o.bearing_from,
+                                            bearing_to=o.bearing_to, radius_nm=radius))
+
+
+def _start_search(state: GameState, u: Unit, ship: str | None, q: ScoutPrep) -> None:
+    state.searches.append(SearchMission(
+        id=state.new_id("S", u.side), side=u.side, source_id=u.id, ship=ship, aircraft=q.aircraft, count=q.count,
+        origin=u.pos, bearing_from=q.bearing_from, bearing_to=q.bearing_to, radius_nm=q.radius_nm,
         launched_at=state.time,
-    )
-    state.searches.append(m)
+    ))
+
+
+def _aim(state: GameState, side: Side, at: Pos, aircraft: Planes, contact_id: str | None, point: Pos | None,
+         delay: timedelta = timedelta(0)) -> tuple[Pos, float, float]:
+    """(where to fly, distance, reach) for a strike that leaves after `delay`."""
+    speed = min(state.aircraft_types[k].speed_kn for k in aircraft)
+    reach = min(state.aircraft_types[k].strike_radius_nm for k in aircraft)
+    if point is not None:
+        return point, distance_nm(at, point), reach
+    c = next((c for c in state.contacts if c.id == contact_id and c.side is side), None)
+    if c is None:
+        raise OrderError(f"{contact_id}: no such contact")
+    # Aim where the contact should be on arrival (two passes of dead reckoning is plenty).
+    aim, _ = estimate(c, state.time + delay)
+    for _ in range(2):
+        arrive = state.time + delay + timedelta(hours=distance_nm(at, aim) / speed)
+        aim, _ = estimate(c, arrive)
+    return aim, distance_nm(at, aim), reach
+
+
+def _check_strike_types(state: GameState, aircraft: Planes) -> None:
+    for k in aircraft:
+        at = state.aircraft_types.get(k)
+        if at is None or at.strike_radius_nm <= 0:
+            raise OrderError(f"{k}: not a strike aircraft")
 
 
 def _apply_strike(state: GameState, side: Side, o: StrikeOrder, out: list[Event]) -> None:
     u = _own_unit(state, side, o.source_id)
-    c = next((c for c in state.contacts if c.id == o.contact_id and c.side is side), None)
-    if c is None:
-        raise OrderError(f"{o.contact_id}: no such contact")
+    if isinstance(u, TaskForce):
+        _prepare_strike(state, u, o)
+        return
     if not state.is_day():
         raise OrderError("strikes launch in daylight only")
     if not u.can_operate_aircraft:
         raise OrderError(f"{u.name}: cannot launch aircraft")
-    aircraft = {k: n for k, n in o.aircraft.items() if n > 0}
+    aircraft = add_planes(o.aircraft)
     if not aircraft:
         raise OrderError("strike has no aircraft")
+    _check_strike_types(state, aircraft)
     for k, n in aircraft.items():
-        at = state.aircraft_types.get(k)
-        if at is None or at.strike_radius_nm <= 0:
-            raise OrderError(f"{k}: not a strike aircraft")
         if _available(state, u, k) < n:
             raise OrderError(f"{u.name}: only {_available(state, u, k)} {k} available")
+    aim, d_nm, reach = _aim(state, side, u.pos, aircraft, o.contact_id, o.aim)
+    if d_nm > reach:
+        raise OrderError(f"target at {d_nm:.0f} nm, strike radius {reach:.0f} nm")
+    take_planes(u.air, aircraft)
+    _depart(state, u, state.new_id("K", side), aircraft, {}, o.contact_id, aim, out)
+
+
+def _check_target(state: GameState, tf: TaskForce, aircraft: Planes, contact_id: str | None, aim: Pos | None) -> None:
+    """A contact out of reach is allowed: the group can close, or a newer report can come in."""
+    if contact_id is None and aim is None:
+        return
+    _, d_nm, reach = _aim(state, tf.side, tf.pos, aircraft, contact_id, aim)
+    if aim is not None and d_nm > reach:
+        raise OrderError(f"target at {d_nm:.0f} nm, strike radius {reach:.0f} nm")
+
+
+def _prepare_strike(state: GameState, tf: TaskForce, o: StrikeOrder) -> None:
+    parts = {ship: p for ship, x in o.parts.items() if (p := add_planes(x))}
+    aircraft = add_planes(*parts.values())
+    if not aircraft:
+        raise OrderError("strike has no aircraft")
+    _check_strike_types(state, aircraft)
+    for name, x in parts.items():
+        c, d = _carrier(tf, name)
+        if c.deck_out:
+            raise OrderError(f"{name}: cannot launch aircraft")
+        if d.strike is not None:
+            raise OrderError(f"{name}: strike {d.strike.id} is already in preparation")
+        if (n := sum(x.values())) > deck.limit(c):
+            raise OrderError(f"{name}: {n} aircraft requested, {deck.limit(c)} fit on deck")
+        for k, n in x.items():
+            if d.below.get(k, 0) < n:
+                raise OrderError(f"{name}: only {d.below.get(k, 0)} {k} available")
+    _check_target(state, tf, aircraft, o.contact_id, o.aim)
+    strike_id = state.new_id("K", tf.side)
+    for name, x in parts.items():
+        deck.start_strike(state, _carrier(tf, name)[0], strike_id, x, when=o.when, contact_id=o.contact_id, aim=o.aim)
+
+
+def _apply_deck(state: GameState, side: Side, o: DeckOrder) -> None:
+    tf = _own_unit(state, side, o.tf_id)
+    if not isinstance(tf, TaskForce):
+        raise OrderError(f"{o.tf_id}: not a task force")
+    c, d = _carrier(tf, o.ship)
+    if o.action in ("strike_first", "landings_first"):
+        d.landings_first = o.action == "landings_first"
+        return
+    p = d.strike
+    if p is None:
+        raise OrderError(f"{c.name}: no strike in preparation")
+    if p.launching:
+        raise OrderError(f"{c.name}: strike {p.id} is launching")
+    if o.action == "clear":
+        deck.clear(c)
+    elif o.action == "stand_down":
+        deck.stand_down(state, c)
+    elif o.action == "launch_now":
+        if not p.up:
+            raise OrderError(f"{c.name}: no strike aircraft on deck")
+        why = "daylight" if not state.is_day() else strike_block(state, tf, p)
+        if why is not None:
+            raise OrderError(f"{c.name}: strike {p.id} cannot launch. {WHY[why]}")
+        deck.launch_now(state, tf, c)
+    else:
+        if p.standing_down:
+            raise OrderError(f"{c.name}: strike {p.id} is standing down")
+        _check_target(state, tf, p.aircraft, o.contact_id, o.aim)
+        for q in deck.parts_of(tf, p.id):
+            if q.standing_down:
+                continue
+            if o.contact_id is not None or o.aim is not None:
+                q.contact_id, q.aim = o.contact_id, o.aim
+            q.when, q.told, q.clearing = o.when or q.when, None, False
+
+
+def _depart(state: GameState, u: Unit, strike_id: str, aircraft: Planes, parts: dict[str, Planes],
+            contact_id: str | None, aim: Pos, out: list[Event]) -> None:
     speed = min(state.aircraft_types[k].speed_kn for k in aircraft)
-    reach = min(state.aircraft_types[k].strike_radius_nm for k in aircraft)
-    # Aim where the contact should be on arrival (two passes of dead reckoning is plenty).
-    aim, _ = estimate(c, state.time)
-    for _ in range(2):
-        arrive = state.time + timedelta(hours=distance_nm(u.pos, aim) / speed)
-        aim, _ = estimate(c, arrive)
-    if distance_nm(u.pos, aim) > reach:
-        raise OrderError(f"target at {distance_nm(u.pos, aim):.0f} nm, strike radius {reach:.0f} nm")
-    for k, n in aircraft.items():
-        u.air[k] -= n
+    d_nm = distance_nm(u.pos, aim)
     m = StrikeMission(
-        id=state.new_id("K", side), side=side, source_id=u.id, contact_id=c.id, aircraft=aircraft, aim=aim,
-        launched_at=state.time, arrive_at=_ceil_tick(state, state.time + timedelta(hours=distance_nm(u.pos, aim) / speed)),
+        id=strike_id, side=u.side, source_id=u.id, contact_id=contact_id, aircraft=aircraft, parts=parts, aim=aim,
+        launched_at=state.time, arrive_at=_ceil_tick(state, state.time + timedelta(hours=d_nm / speed)),
     )
     state.strikes.append(m)
+    against = f"contact {contact_id}" if contact_id else fmt_pos(aim)
     _emit(state, out, "strike_launched",
-          f"Strike {m.id} launched from {u.name}: {sum(aircraft.values())} aircraft against contact {c.id}, "
-          f"{distance_nm(u.pos, aim):.0f} nm.", side, refs={"strike": m.id, "contact": c.id})
+          f"Strike {m.id} launched from {u.name}: {sum(aircraft.values())} aircraft against {against}, "
+          f"{d_nm:.0f} nm.", u.side, refs={"strike": m.id, **({"contact": contact_id} if contact_id else {})})
+
+
+WHY = {
+    "ready": "It is on deck and waits for your order.",
+    "no_target": "It has no target.",
+    "range": "The target is out of reach.",
+    "daylight": "Strikes launch in daylight only.",
+    "room": "It waits for room on deck.",
+    "landings": "It waits for planes to land.",
+}
+
+
+def strike_block(state: GameState, tf: TaskForce, p: StrikePrep) -> deck.Reason | None:
+    """Why this strike has no target that it can reach after its launch, or None."""
+    if p.contact_id is None and p.aim is None:
+        return "no_target"
+    sizes = [(x, q.aircraft) for x in tf.carriers
+             if (q := deck.deck_of(x).strike) and q.id == p.id and (q is p or not q.standing_down) and not x.deck_out]
+    planes = add_planes(*(a for _, a in sizes)) or p.aircraft
+    delay = timedelta(minutes=max((deck.move_minutes(x, sum(a.values())) for x, a in sizes), default=0))
+    try:
+        _, d_nm, reach = _aim(state, tf.side, tf.pos, planes, p.contact_id, p.aim, delay)
+    except OrderError:
+        return "no_target"
+    return "range" if d_nm > reach else None
+
+
+def strike_home_at(m: StrikeMission) -> datetime:
+    """A strike still on its way out needs the same time to come back."""
+    return m.return_at or m.arrive_at + (m.arrive_at - m.launched_at)
+
+
+def search_home_at(state: GameState, m: SearchMission) -> datetime:
+    return m.launched_at + timedelta(hours=2 * m.radius_nm / state.aircraft_types[m.aircraft].speed_kn)
+
+
+def due_home(state: GameState, tf: TaskForce) -> dict[str, datetime]:
+    """When each carrier's next strike or scouts come back."""
+    due: dict[str, datetime] = {}
+    for m in state.strikes:
+        if m.source_id == tf.id:
+            t = strike_home_at(m)
+            for name in (n for n, p in m.parts.items() if any(p.values())):
+                due[name] = min(t, due.get(name, t))
+    for q in state.searches:
+        if q.source_id == tf.id and q.ship is not None:
+            t = search_home_at(state, q)
+            due[q.ship] = min(t, due.get(q.ship, t))
+    return due
 
 
 def apply_orders(state: GameState, side: Side, orders: Orders, out: list[Event]) -> None:
@@ -295,6 +504,8 @@ def apply_orders(state: GameState, side: Side, orders: Orders, out: list[Event])
         _apply_move(state, side, mo)
     for co in orders.cap:
         _apply_cap(state, side, co)
+    for do in orders.decks:
+        _apply_deck(state, side, do)
     for so in orders.searches:
         _apply_search(state, side, so, out)
     for ko in orders.strikes:
@@ -312,6 +523,34 @@ def _daylight_events(state: GameState, prev: datetime, out: list[Event]) -> None
         mark = datetime.combine(state.time.date(), t, tzinfo=state.time.tzinfo)
         if prev < mark <= state.time:
             _emit(state, out, kind, text, Side.ALLIED, Side.JAPAN)
+
+
+def _decks(state: GameState, out: list[Event]) -> None:
+    """One tick of crew work on every carrier."""
+    for tf in state.task_forces:
+        if not tf.carriers and not tf.forming:
+            continue
+        o = deck.work(state, tf, due=due_home(state, tf), can_launch=lambda t, p: strike_block(state, t, p))
+        for strike_id in o.departed:
+            parts, to = tf.forming.pop(strike_id), tf.forming_to.pop(strike_id)
+            aircraft = add_planes(*parts.values())
+            aim, _, _ = _aim(state, tf.side, tf.pos, aircraft, to.contact_id, to.aim)
+            _depart(state, tf, strike_id, aircraft, parts, to.contact_id, aim, out)
+        for ship, q in o.scouts_away:
+            _start_search(state, tf, ship, q)
+        for ship, r in o.landed:
+            more = any(x.label == r.label for c in tf.carriers for x in deck.deck_of(c).returning)
+            if r.kind != "patrol" and not more:
+                _emit(state, out, "strike_recovered" if r.kind == "strike" else "search_returned",
+                      f"{r.label}: landed on {ship}.", tf.side)
+        for ship, r in o.lost_patience:
+            _divert(state, tf.side, tf.pos, r.aircraft, f"{r.label} of {ship}", r.kind, out, not_to=tf, ship=ship)
+        for ship, why in o.waiting:
+            p = next((deck.deck_of(c).strike for c in tf.carriers if c.name == ship), None)
+            if p is not None and p.told != why:
+                p.told = why
+                _emit(state, out, "strike_ready" if why == "ready" else "strike_waiting",
+                      f"{ship}: strike {p.id} is armed. {WHY[why]}", tf.side, refs={"tf": tf.id, "ship": ship})
 
 
 def _move(state: GameState, hours: float, out: list[Event]) -> None:
@@ -337,13 +576,25 @@ def _report(state: GameState, m: SearchMission, tf: TaskForce, rng: random.Rando
     src = state.unit(m.source_id)
     _emit(state, out, "sighting",
           f"Search {m.id} ({src.name if src else '?'}) reports {desc} at {fmt_pos(pos)}, "
-          f"course {course:03.0f}, speed {speed:.0f}. Contact {c.id}.", m.side, refs={"contact": c.id})
+          f"course {course:03.0f}, speed {speed:.0f}. Contact {c.id}.{_good_look(state, m, tf, desc)}", m.side,
+          refs={"contact": c.id})
     # Snoopers were often seen. Draw from a separate stream so the finder's luck does not change.
     if _rng(state, f"snoop:{m.id}:{tf.id}").random() < SNOOPER_SPOTTED_P:
         came_from = bearing_deg(tf.pos, m.origin)
         _emit(state, out, "snooper",
               f"{tf.name} sighted an enemy scout plane, probably from the {COMPASS[round(came_from / 45) % 8]}. "
               f"Assume we have been reported.", tf.side, refs={"bearing": f"{came_from:.0f}", "tf": tf.id})
+
+
+def _full_deck(tf: TaskForce) -> bool:
+    return any(deck.on_deck(c) >= SEEN_ON_DECK for c in tf.carriers if c.deck)
+
+
+def _good_look(state: GameState, m: SearchMission, tf: TaskForce, desc: str) -> str:
+    """What scouts say about the decks. Says nothing unless they reported carriers."""
+    if "carrier" not in desc or state.front_over(tf.pos) or _rng(state, f"look:{m.id}:{tf.id}").random() >= GOOD_LOOK_P:
+        return ""
+    return " Planes on deck." if _full_deck(tf) else " Decks clear."
 
 
 def _set_contact(state: GameState, side: Side, tf: TaskForce, pos: Pos, course: float, speed: float, err: float,
@@ -393,7 +644,7 @@ def _search(state: GameState, rng: random.Random, out: list[Event]) -> None:
                         _report(state, m, tf, rng, out)
         if elapsed_h >= 2 * m.radius_nm / at.speed_kn:
             state.searches.remove(m)
-            _land(state, m.side, m.source_id, m.origin, {m.aircraft: m.count}, f"Search {m.id}", "search_returned", out)
+            _land(state, m.side, m.source_id, m.origin, {m.aircraft: m.count}, f"Search {m.id}", "search", out, home=m.ship)
 
 
 def _cap_over(state: GameState, covering: list[TaskForce]) -> dict[str, int]:
@@ -453,24 +704,27 @@ def _turn_home(state: GameState, m: StrikeMission) -> None:
     m.return_at = _ceil_tick(state, state.time + timedelta(hours=distance_nm(m.aim, home) / speed))
 
 
-def _apply_result(state: GameState, e: Engagement, r: EngagementResult, out: list[Event]) -> None:
+def _apply_result(state: GameState, e: Engagement, r: EngagementResult, out: list[Event], tell: Side | None = None) -> None:
     m = next(s for s in state.strikes if s.id == e.strike_id)
     for k, n in r.attacker_losses.items():
-        m.aircraft[k] = max(0, m.aircraft.get(k, 0) - n)
+        n = min(n, m.aircraft.get(k, 0))
+        m.aircraft[k] = m.aircraft.get(k, 0) - n
+        for _ in range(n if m.parts else 0):  # one at a time, from the carrier with the most of that type
+            take_planes(max(m.parts.values(), key=lambda p: p.get(k, 0)), {k: 1})
     for k, n in r.cap_losses.items():
         for tf_id in e.covering_tfs:
             tf = state.tf(tf_id)
             if tf is None or n <= 0:
                 continue
-            take = min(n, _cap_by_type(state, tf).get(k, 0))
-            if not take:  # a group whose carriers have sunk has no aircraft of any type
-                continue
-            tf.air[k] -= take
-            tf.cap -= take
-            n -= take
+            for c in tf.carriers:
+                for p in c.deck.patrols if c.deck else []:
+                    take = min(n, p.aircraft.get(k, 0))
+                    take_planes(p.aircraft, {k: take})
+                    n -= take
     target = state.tf(e.target_tf)
     assert target is not None
-    hit, sunk = _damage_tf(state, target, r.hits, _rng(state, f"hits:{e.id}"), out)
+    full = _full_deck(target)
+    hit, sunk = _damage_tf(state, target, r.hits, _rng(state, f"hits:{e.id}"), out, battle=e.id, tell=tell)
 
     defender = target.side
     lost_att = sum(r.attacker_losses.values())
@@ -482,13 +736,13 @@ def _apply_result(state: GameState, e: Engagement, r: EngagementResult, out: lis
     _emit(state, out, "attack",
           f"Strike {m.id} attacked an enemy group at {fmt_pos(e.pos)}: "
           f"{len(hit) + len(sunk)} ship{'' if len(hit) + len(sunk) == 1 else 's'} seen hit{', a ship seen sinking' if sunk else ''}. "
-          f"{lost_att} of ours lost.", m.side)
+          f"{lost_att} of ours lost.{' Planes seen on deck.' if full else ''}", m.side)
     for name in sunk:
         _emit(state, out, "ship_sunk", f"{name} has sunk.", defender)
     _turn_home(state, m)
 
 
-def _hit(ship: Ship, report: HitReport, at: datetime, rng: random.Random) -> None:
+def _hit(ship: Ship, report: HitReport | Hit, at: datetime, rng: random.Random) -> None:
     """Add damage. Each new point is repairable at sea with chance REPAIRABLE_P. A sunk ship has nothing to repair."""
     d = min(report.points, ship.ratings.capacity - ship.damage)
     if d <= 0:
@@ -505,9 +759,68 @@ def _hit(ship: Ship, report: HitReport, at: datetime, rng: random.Random) -> Non
     ship.repairable += hit.repairable
 
 
+def _burn(state: GameState, tf: TaskForce, ship: Ship, points: dict[str, int], battle: str, out: list[Event],
+          *, tell: Side | None = None) -> None:
+    """Planes caught aboard burn: more damage to the ship, and planes destroyed."""
+    rng = _rng(state, f"fire:{battle}:{ship.name}")
+    room = ship.ratings.capacity
+    on_deck, armed = deck.caught(ship)
+    fire = 0
+    fires = []
+    for cause, planes, where in (("bomb", on_deck, "aircraft burned on deck"), ("torpedo", armed, "armed aircraft burned below")):
+        before = ship.damage
+        extra = deck.fire_points(points.get(cause, 0), planes, deck.limit(ship))
+        if extra and before < room:
+            _hit(ship, Hit(cause="fire", points=extra), state.time, rng)
+            fire += ship.damage - before
+            fires.append(f"{ship.name}: {where}. {_points(ship.damage - before)} of damage.")
+    for text in fires:
+        _emit(state, out, "attack", text, *dict.fromkeys([tf.side, *([tell] if tell else [])]))
+    if ship.sunk:
+        return  # the rest go down with her
+    torpedo = points.get("torpedo", 0)
+    lost = _destroy(ship, PLANES_PER_POINT * (sum(points.values()) - torpedo + fire), ("deck", "armed", "below"), rng)
+    lost += _destroy(ship, PLANES_PER_POINT * torpedo, ("armed", "below", "deck"), rng)
+    if lost:
+        _emit(state, out, "aircraft_lost", f"{lost} aircraft destroyed aboard {ship.name}.", tf.side)
+
+
+def _points(n: int) -> str:
+    return f"{n} more point{'' if n == 1 else 's'}"
+
+
+def _destroy(ship: Ship, n: int, order: tuple[str, ...], rng: random.Random) -> int:
+    """Destroy up to `n` planes, one place aboard after another. Returns how many."""
+    d = deck.deck_of(ship)
+    lost = 0
+    for place in order:
+        while lost < n:
+            p = d.strike
+            below = add_planes(p.aircraft) if p else {}
+            take_planes(below, p.up if p else {})
+            pools = {"deck": [*([p.up] if p else []), *(x.aircraft for x in d.landed)], "armed": [below], "below": [d.below]}[place]
+            there = [(pool, k) for pool in pools for k in sorted(pool) for _ in range(pool[k])]
+            if not there:
+                break
+            pool, k = rng.choice(there)
+            take_planes(pool, {k: 1})
+            if p and (pool is p.up or pool is below):
+                take_planes(p.aircraft, {k: 1})
+            lost += 1
+    d.landed = [x for x in d.landed if x.aircraft]
+    if d.strike and not d.strike.aircraft:
+        d.strike = None
+    elif d.strike and not d.strike.up and not d.strike.launching:
+        d.strike.ready_at = None
+    return lost
+
+
 def _damage_tf(state: GameState, tf: TaskForce, hits: list[HitReport], rng: random.Random,
-               out: list[Event]) -> tuple[list[str], list[str]]:
-    """Apply hits by ship name. Returns (hit, sunk) names. Aircraft go down with the last carrier."""
+               out: list[Event], *, battle: str | None = None, tell: Side | None = None) -> tuple[list[str], list[str]]:
+    """Apply hits by ship name. Returns (hit, sunk) names. Aircraft go down with their carrier.
+
+    `battle` is the id of an air battle: only there do planes aboard burn. `tell` also hears of the fires.
+    """
     hit: list[str] = []
     sunk: list[str] = []
     for ship in tf.ships:
@@ -516,13 +829,19 @@ def _damage_tf(state: GameState, tf: TaskForce, hits: list[HitReport], rng: rand
             continue
         for h in mine:
             _hit(ship, h, state.time, rng)
+        if battle and ship.deck:
+            points: dict[str, int] = {}
+            for h in mine:
+                points[h.cause] = points.get(h.cause, 0) + h.points
+            _burn(state, tf, ship, points, battle, out, tell=tell)
         (sunk if ship.sunk else hit).append(ship.name)
-    carrier_lost = any(s.name in sunk and s.type in ("CV", "CVL") for s in tf.ships)
-    if carrier_lost and tf.air and not any(s.type in ("CV", "CVL") and not s.sunk for s in tf.ships):
-        n = sum(tf.air.values())
-        tf.air, tf.cap = {}, 0
-        if n:
-            _emit(state, out, "aircraft_lost", f"{n} aircraft lost with the carriers of {tf.name}.", tf.side)
+    for c in (s for s in tf.ships if s.name in sunk and s.deck):
+        assert c.deck is not None
+        lost, up = sum(c.deck.aboard.values()), c.deck.in_air
+        c.deck = Deck()
+        if lost:
+            _emit(state, out, "aircraft_lost", f"{lost} aircraft lost with {c.name}.", tf.side)
+        _land(state, tf.side, tf.id, tf.pos, up, f"Aircraft of {c.name}", "strike", out)
     return hit, sunk
 
 
@@ -533,7 +852,8 @@ def _strikes(state: GameState, resolver: Resolver, rng: random.Random, out: list
         elif m.phase == "inbound" and m.return_at is not None and state.time >= m.return_at:
             state.strikes.remove(m)
             src = state.unit(m.source_id)
-            _land(state, m.side, m.source_id, src.pos if src else m.aim, m.aircraft, f"Strike {m.id}", "strike_recovered", out)
+            for home, planes in m.parts.items() or [(None, m.aircraft)]:
+                _land(state, m.side, m.source_id, src.pos if src else m.aim, planes, f"Strike {m.id}", "strike", out, home=home)
 
 
 def _closest(o0: Pos, o1: Pos, t0: Pos, t1: Pos) -> float:
@@ -710,6 +1030,8 @@ def step(
     """Apply orders, then run up to `minutes` of game time. Never mutates the input state."""
     if state.pending:
         raise EngineError("tabletop engagement pending; call resolve_pending first")
+    from flattop.forecast import deck_warnings  # the forecast runs this module's own code
+
     s = state.model_copy(deep=True)
     out: list[Event] = []
     for side in sorted(orders or {}):
@@ -729,6 +1051,9 @@ def step(
         start = {t.id: t.pos for t in s.task_forces}
         _move(s, hours, out)
         fought = _surface(s, start, surface, out)
+        _decks(s, out)
+        for tf, ship, text in deck_warnings(s):
+            _emit(s, out, "deck_warning", text, tf.side, refs={"tf": tf.id, "ship": ship.name})
         _search(s, rng, out)
         _strikes(s, resolver, rng, out)
         _damage_control(s, hours, fought, out)
@@ -779,8 +1104,12 @@ def _check_surface_result(a: SurfaceAction, r: SurfaceResult) -> None:
         raise EngineError("tabletop result rejected: " + "; ".join(problems))
 
 
-def resolve_pending(state: GameState, engagement_id: str, result: EngagementResult | SurfaceResult) -> StepResult:
-    """Feed a tabletop result back in. After an air attack the strike turns for home."""
+def resolve_pending(state: GameState, engagement_id: str, result: EngagementResult | SurfaceResult,
+                    *, tell: Side | None = None) -> StepResult:
+    """Feed a tabletop result back in. After an air attack the strike turns for home.
+
+    `tell` is the player who fought the battle alone: that side also learns of the fires it caused.
+    """
     s = state.model_copy(deep=True)
     e = next((e for e in s.pending if e.id == engagement_id), None)
     if e is None:
@@ -797,6 +1126,6 @@ def resolve_pending(state: GameState, engagement_id: str, result: EngagementResu
             raise EngineError(f"{engagement_id}: air engagement; send an air result")
         _check_result(e, result)
         s.pending.remove(e)
-        _apply_result(s, e, result, out)
+        _apply_result(s, e, result, out, tell)
     _refresh_pending(s)
     return StepResult(state=s, events=out, interrupted=bool(s.pending))

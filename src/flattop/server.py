@@ -15,9 +15,9 @@ from flattop.model import Cause, Doctrine, EngagementResult, GameState, Pending,
 from flattop.orders import Orders
 from flattop.report import BattleReport
 from flattop.scenario import list_scenarios
-from flattop.sheet import engagement_sheet, points_per_hit, surface_sheet
+from flattop.sheet import Caught, engagement_sheet, planes_caught, points_per_hit, surface_sheet
 from flattop.ships import Outline, outlines
-from flattop.store import Advance, GameConfig, Role, SeatStatus, Store, StoreError
+from flattop.store import Advance, GameConfig, Mode, Preview, Role, SeatStatus, Store, StoreError
 from flattop.view import SideView, WeatherView, view, weather_now
 
 
@@ -57,7 +57,16 @@ class PendingSheet(BaseModel):
     engagement: Pending  # `kind` is "air" or "surface"
     sheet_md: str
     points_per_hit: dict[Cause, int]
+    caught: list[Caught] = []  # air battles: planes aboard the carriers under attack
     doctrine: dict[Side, Doctrine] | None = None  # surface actions: torpedo factors for the table
+
+
+def _without_enemy_decks(e: Pending, viewer: Side) -> Pending:
+    """A solo player fights both sides of a battle, but may not see what is below on the enemy's carriers."""
+    e = e.model_copy(deep=True)
+    for s in e.ships[viewer.enemy] if isinstance(e, SurfaceAction) else e.ships if e.attacker_side is viewer else []:
+        s.deck = None
+    return e
 
 
 def create_app(db_path: str | None = None) -> FastAPI:
@@ -97,6 +106,10 @@ def create_app(db_path: str | None = None) -> FastAPI:
         store.submit(token, body.orders, body.advance)
         return seat_view(token)
 
+    @app.post("/api/seats/{token}/preview")
+    def preview(token: str, orders: Orders) -> Preview:
+        return store.preview(token, orders)
+
     @app.post("/api/seats/{token}/advance")
     def force_advance(token: str, body: AdvanceRequest) -> SeatView:
         store.force_advance(token, body.advance)
@@ -107,11 +120,13 @@ def create_app(db_path: str | None = None) -> FastAPI:
         role, cfg, state, _ = store.seat(token)
         if not store.can_resolve(cfg, role):
             raise HTTPException(403, "only the umpire (or a solo player) sees engagement sheets")
+        viewer = cfg.solo_side if cfg.mode is Mode.SOLO else None
         return [
-            PendingSheet(engagement=e, sheet_md=surface_sheet(e, state.doctrine),
+            PendingSheet(engagement=e if viewer is None else _without_enemy_decks(e, viewer), sheet_md=surface_sheet(e, state.doctrine),
                          points_per_hit=points_per_hit(e, state.aircraft_types), doctrine=state.doctrine)
             if isinstance(e, SurfaceAction)
-            else PendingSheet(engagement=e, sheet_md=engagement_sheet(e, state.aircraft_types),
+            else PendingSheet(engagement=e if viewer is None else _without_enemy_decks(e, viewer), caught=planes_caught(e, viewer),
+                              sheet_md=engagement_sheet(e, state.aircraft_types, viewer=viewer),
                               points_per_hit=points_per_hit(e, state.aircraft_types))
             for e in state.pending
         ]

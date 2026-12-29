@@ -1,15 +1,18 @@
 import sqlite3
+from datetime import datetime
 
 import pytest
+from test_deck import report
 from test_engine import AUTO, JP, US, staged
 
+from flattop.balance import play
 from flattop.bot import bot_orders
 from flattop.engine import DEFAULT_INTERRUPTS, apply_orders, step
 from flattop.geo import destination, distance_nm
-from flattop.model import GameState
+from flattop.model import GameState, Returning, Side
 from flattop.orders import Orders
 from flattop.scenario import load_scenario
-from flattop.store import GameConfig, Store
+from flattop.store import GameConfig, Store, _keep_valid
 from flattop.view import view
 
 
@@ -30,7 +33,7 @@ def test_bot_finds_and_strikes():
     assert "sighting" in kinds and "strike_launched" in kinds
     assert kinds.index("sighting") < kinds.index("strike_launched")
     assert any(e.kind == "attack" and US in e.visible_to for e in events), "US carriers should come under attack"
-    assert s.tf("KB").cap > 0
+    assert any(c.deck.want_patrol for c in s.tf("KB").carriers)
 
 
 def test_bot_is_blind_to_enemy_truth():
@@ -127,7 +130,7 @@ def test_snooper_warns_the_found_side_and_steers_bot_searches():
     from flattop.orders import SearchOrder
 
     s = staged(load_scenario("eastern_solomons"))
-    us = {US: Orders(searches=[SearchOrder(source_id="TF16", aircraft="SBD", count=8, bearing_from=320, bearing_to=40)])}
+    us = {US: Orders(searches=[SearchOrder(source_id="TF16", ship="Enterprise", aircraft="SBD", count=8, bearing_from=320, bearing_to=40)])}
     snoops = []
     for seed in range(1, 6):  # the spot roll is random; across a few seeds it must happen
         s2 = s.model_copy(update={"seed": seed}, deep=True)
@@ -301,3 +304,136 @@ def test_surface_bot_is_blind_to_enemy_truth():
     moved = s.model_copy(deep=True)
     moved.tf("TF11").pos = destination(moved.tf("TF11").pos, 90, 80)  # unseen
     assert bot_orders(view(s, JP)) == bot_orders(view(moved, JP))
+
+
+# --- flight decks ---------------------------------------------------------------------------------
+
+
+def turn(s: GameState, side: Side = JP) -> tuple[GameState, Orders]:
+    """Give the bot's orders without passing time. Every one must be legal."""
+    o = bot_orders(view(s, side))
+    s = s.model_copy(deep=True)
+    apply_orders(s, side, o, [])
+    return s, o
+
+
+def preps(s: GameState, tf: str = "KB") -> list:
+    return [c.deck.strike for c in s.tf(tf).carriers if c.deck.strike]
+
+
+def before_dawn() -> GameState:
+    s = load_scenario("eastern_solomons")
+    s.time, s.weather, s.searches = datetime(1942, 8, 24, 4, 0), [], []
+    for tf in s.task_forces:
+        tf.waypoint, tf.speed_kn = None, 0
+    s.tf("KB").pos = destination(s.tf("TF16").pos, 0, 150)
+    return s
+
+
+def test_bot_arms_one_deckload_before_dawn_and_waits_below():
+    s, _ = turn(before_dawn())
+    (p,) = preps(s)
+    assert p.when == "below" and p.contact_id is None and 24 <= sum(p.aircraft.values()) <= 36
+    assert p.aircraft["A6M"] >= 4 and p.aircraft["D3A"] > 0 and p.aircraft["B5N"] > 0
+    s, o = turn(s)
+    assert len(preps(s)) == 1 and not o.strikes, "one is enough"
+
+
+def test_bot_launches_the_armed_strike_on_a_fresh_carrier_report():
+    s, _ = turn(before_dawn())
+    armed = preps(s)[0]
+    s.time = datetime(1942, 8, 24, 7, 0)
+    cid = report(s, "TF16", side=JP, id_="J-C9")
+    s, _ = turn(s)
+    now = {p.id: p for p in preps(s)}
+    assert now[armed.id].when == "launch" and now[armed.id].contact_id == cid
+    assert len(now) == 2 and all(p.contact_id == cid for p in now.values()), "the other carrier arms for the same target"
+    r = step(s, minutes=60, resolver=AUTO)
+    assert next(e.refs["strike"] for e in r.events if e.kind == "strike_launched" and e.visible_to == [JP]) == armed.id
+
+
+def test_bot_leaves_the_armed_strike_below_when_the_target_is_too_far():
+    s, _ = turn(before_dawn())
+    s.time = datetime(1942, 8, 24, 7, 0)
+    report(s, "TF16", side=JP, id_="J-C9")
+    s.contacts[-1].reported_pos = destination(s.tf("KB").pos, 180, 400)
+    s, _ = turn(s)
+    assert [p.when for p in preps(s)] == ["below"]
+
+
+def test_bot_takes_a_strike_below_when_its_report_is_too_old():
+    s, _ = turn(before_dawn())
+    s.time = datetime(1942, 8, 24, 7, 0)
+    report(s, "TF16", side=JP, id_="J-C9")
+    s, _ = turn(s)
+    s.time = datetime(1942, 8, 24, 11, 0)
+    s, _ = turn(s)
+    assert {p.when for p in preps(s)} == {"below"}
+
+
+def test_bot_searches_with_floatplanes_first():
+    s = before_dawn()
+    s.time = datetime(1942, 8, 24, 7, 0)
+    _, o = turn(s)
+    assert [(x.aircraft, x.ship) for x in o.searches if x.source_id == "KB"] == [("E13A", None)]
+    s.tf("KB").air = {}
+    s, o = turn(s)
+    kb = [x for x in o.searches if x.source_id == "KB"]
+    assert len(kb) == 1 and kb[0].aircraft in ("B5N", "D3A") and kb[0].ship in ("Shokaku", "Zuikaku")
+    _, o = turn(s)
+    assert not [x for x in o.searches if x.source_id == "KB"], "scouts that wait for the deck count as a search"
+
+
+def test_bot_sends_the_last_scout_when_a_base_has_only_one():
+    s = before_dawn()
+    s.time, s.contacts = datetime(1942, 8, 24, 7, 0), []
+    base = next(b for b in s.airbases if "SBD" in b.air)
+    base.air = {"SBD": 1}
+    _, o = turn(s, US)
+    assert [x.count for x in o.searches if x.source_id == base.id] == [1]
+
+
+def test_bot_uses_landings_first_until_it_knows_of_a_carrier():
+    s = before_dawn()
+    s.time = datetime(1942, 8, 24, 7, 0)
+    s, _ = turn(s)
+    assert all(c.deck.landings_first for c in s.tf("KB").carriers)
+    _, o = turn(s)
+    assert not o.decks, "it does not repeat itself"
+    report(s, "TF16", side=JP, id_="J-C9")
+    s, _ = turn(s)
+    assert not any(c.deck.landings_first for c in s.tf("KB").carriers)
+
+
+def test_bot_lets_planes_land_when_it_is_warned():
+    s = before_dawn()
+    s.time = datetime(1942, 8, 24, 7, 0)
+    report(s, "TF16", side=JP, id_="J-C9")
+    s, _ = turn(s)
+    s.tf("KB").carriers[0].deck.warned = ["J-K0"]
+    s, _ = turn(s)
+    assert [c.deck.landings_first for c in s.tf("KB").carriers] == [True, False]
+    s.tf("KB").carriers[0].deck.warned = []
+    s.tf("KB").carriers[0].deck.returning = [Returning(aircraft={"D3A": 9}, label="Strike J-K0", kind="strike")]
+    s, _ = turn(s)
+    assert s.tf("KB").carriers[0].deck.landings_first, "until they are down"
+    s.tf("KB").carriers[0].deck.returning = []
+    s, _ = turn(s)
+    assert not s.tf("KB").carriers[0].deck.landings_first
+
+
+@pytest.mark.parametrize("seed", range(6))
+def test_bot_orders_are_always_legal(seed):
+    s = load_scenario("eastern_solomons")
+    s.seed = seed
+    while s.time < s.end:
+        orders = {side: bot_orders(view(s, side, with_forecast=False)) for side in Side}
+        for side, o in orders.items():
+            assert _keep_valid(s, side, o) == o
+        s = step(s, orders, minutes=30, resolver=AUTO).state
+
+
+def test_balance_counts_one_game():
+    c = play(1000)
+    assert c["strikes ordered"] >= c["strikes that attacked"] >= 0 and c["attacks on carrier groups"] >= c["caught a strike"]
+    assert play(1000) == c

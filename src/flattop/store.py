@@ -30,7 +30,8 @@ from flattop.engine import (
     step,
     two_player_interrupts,
 )
-from flattop.model import EngagementResult, GameState, Side, SurfaceResult
+from flattop.forecast import DeckForecast, forecast
+from flattop.model import Deck, EngagementResult, GameState, Side, SurfaceResult
 from flattop.orders import OrderError, Orders
 from flattop.report import BattleReport, battle_report
 from flattop.resolve import (
@@ -130,6 +131,11 @@ class StoreError(Exception):
 
 def _now() -> str:
     return datetime.now(UTC).isoformat(timespec="seconds")
+
+
+class Preview(BaseModel):
+    forecast: dict[str, DeckForecast]
+    decks: dict[str, Deck]  # as the draft orders leave them, before any time passes
 
 
 class Store:
@@ -292,6 +298,19 @@ class Store:
                 self._run(c, game_id, cfg, phase, state, role)
         return self.seat(token)[3]
 
+    def preview(self, token: str, orders: Orders) -> Preview:
+        """What a draft would do on this player's own decks. Records nothing and changes nothing."""
+        with self._conn() as c:
+            _, role, _, _, state = self._load(c, token)
+        if role == "umpire":
+            raise StoreError(403, "the umpire does not submit orders")
+        try:
+            apply_orders(state, Side(role), orders, [])  # `state` is this call's own copy
+        except ValueError as e:  # OrderError
+            raise StoreError(422, str(e)) from None
+        return Preview(forecast=forecast(state, Side(role)),
+                       decks={s.name: s.deck for t in state.task_forces if t.side == role for s in t.carriers if s.deck})
+
     def force_advance(self, token: str, advance: Advance) -> SeatStatus:
         """Umpire runs the clock now; sides that have not submitted give no new orders."""
         with self._tx() as c:
@@ -308,7 +327,7 @@ class Store:
             if not self.can_resolve(cfg, role):
                 raise StoreError(403, "only the umpire (or a solo player) enters tabletop results")
             try:
-                res = resolve_pending(state, engagement_id, result)
+                res = resolve_pending(state, engagement_id, result, tell=cfg.solo_side if cfg.mode is Mode.SOLO else None)
             except EngineError as e:
                 raise StoreError(422, str(e)) from None
             self._save(c, game_id, phase, res)
@@ -330,7 +349,8 @@ class Store:
         rows = c.execute(
             "SELECT role, orders_json, advance FROM submissions WHERE game_id = ? AND phase = ?", (game_id, phase)
         ).fetchall()
-        orders = {Side(r["role"]): Orders.model_validate_json(r["orders_json"]) for r in rows}
+        # Orders stored before an upgrade can have an old shape. Those the engine would refuse are dropped.
+        orders = {(s := Side(r["role"])): _keep_valid(state, s, Orders.model_validate_json(r["orders_json"])) for r in rows}
         wanted = [forced] if forced else [r["advance"] for r in rows]
         minutes = cfg.phase_minutes if "phase" in wanted else RUN_MAX_MINUTES  # the more cautious side wins
         solo = cfg.mode is Mode.SOLO
@@ -338,7 +358,7 @@ class Store:
         while True:
             if solo:
                 enemy = cfg.solo_side.enemy
-                orders[enemy] = _keep_valid(state, enemy, bot_orders(view(state, enemy)))
+                orders[enemy] = _keep_valid(state, enemy, bot_orders(view(state, enemy, with_forecast=False)))
                 self._log(c, game_id, enemy.value, "bot", {"phase": phase, "at": state.time.isoformat(),
                                                            "orders": orders[enemy].model_dump(mode="json")})
             res = step(state, orders, minutes=remaining, resolver=self.resolver(cfg), stop_on=self.interrupts(cfg),
@@ -366,10 +386,10 @@ class Store:
 
 
 def _keep_valid(state: GameState, side: Side, orders: Orders) -> Orders:
-    """Drop any bot order the engine would reject, rather than stall the game on it."""
+    """Drop any order the engine would reject, rather than stall the game on it."""
     scratch = state.model_copy(deep=True)
     kept = Orders()
-    for field in ("moves", "cap", "searches", "strikes"):
+    for field in ("moves", "cap", "decks", "searches", "strikes"):
         for o in getattr(orders, field):
             try:
                 apply_orders(scratch, side, Orders(**{field: [o]}), [])

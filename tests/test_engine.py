@@ -4,7 +4,7 @@ import pytest
 
 from flattop.engine import DEFAULT_INTERRUPTS, EngineError, advance, resolve_pending, step, two_player_interrupts
 from flattop.geo import Pos, destination, distance_nm
-from flattop.model import EngagementResult, GameState, Side, StrikeMission
+from flattop.model import EngagementResult, GameState, Patrol, Side, StrikeMission, take_planes
 from flattop.orders import CapOrder, OrderError, Orders, SearchOrder, StrikeOrder
 from flattop.resolve import AutoResolver, TabletopResolver
 from flattop.scenario import load_scenario
@@ -26,7 +26,7 @@ def to_dawn(s: GameState) -> GameState:
     return r.state
 
 
-def staged(s: GameState, dist_nm: float = 150) -> GameState:
+def staged(s: GameState, dist_nm: float = 130) -> GameState:
     """Kido Butai stopped `dist_nm` due north of TF 16 at dawn."""
     s = to_dawn(s).model_copy(deep=True)
     s.weather = []  # clear skies: weather has its own tests
@@ -38,9 +38,9 @@ def staged(s: GameState, dist_nm: float = 150) -> GameState:
 
 
 def search_north(s: GameState) -> GameState:
-    o = {US: Orders(searches=[SearchOrder(source_id="TF16", aircraft="SBD", count=8, bearing_from=320, bearing_to=40)])}
+    o = {US: Orders(searches=[SearchOrder(source_id="TF16", ship="Enterprise", aircraft="SBD", count=8, bearing_from=320, bearing_to=40)])}
     r = advance(s, o, resolver=AUTO, stop_on=frozenset(), max_minutes=150)
-    assert any(c.target_id == "KB" for c in r.state.contacts), "search should find Kido Butai at 150 nm"
+    assert any(c.target_id == "KB" for c in r.state.contacts), "search should find Kido Butai at 130 nm"
     return r.state
 
 
@@ -56,7 +56,7 @@ def test_geo_roundtrip():
 
 
 def test_step_is_deterministic(s0):
-    o = {US: Orders(cap=[CapOrder(unit_id="TF16", fighters=12)])}
+    o = {US: Orders(cap=[CapOrder(unit_id="TF16", ship="Enterprise", fighters=12)])}
     a = step(s0, o, minutes=24 * 60, resolver=AUTO)
     b = step(s0, o, minutes=24 * 60, resolver=AUTO)
     assert a.state.model_dump_json() == b.state.model_dump_json()
@@ -82,12 +82,12 @@ def test_advance_stops_at_dawn(s0):
 
 def test_orders_validated(s0):
     with pytest.raises(OrderError, match="daylight"):
-        step(s0, {US: Orders(searches=[SearchOrder(source_id="TF16", aircraft="SBD", count=4, bearing_from=0, bearing_to=90)])},
+        step(s0, {US: Orders(searches=[SearchOrder(source_id="TF16", ship="Enterprise", aircraft="SBD", count=4, bearing_from=0, bearing_to=90)])},
              minutes=10, resolver=AUTO)
     with pytest.raises(OrderError, match="no such allied unit"):
         step(s0, {US: Orders(cap=[CapOrder(unit_id="KB", fighters=4)])}, minutes=10, resolver=AUTO)
     with pytest.raises(OrderError, match="CAP requested"):
-        step(s0, {US: Orders(cap=[CapOrder(unit_id="TF16", fighters=99)])}, minutes=10, resolver=AUTO)
+        step(s0, {US: Orders(cap=[CapOrder(unit_id="TF16", ship="Enterprise", fighters=99)])}, minutes=10, resolver=AUTO)
 
 
 def test_player_view_hides_truth(s0):
@@ -117,36 +117,39 @@ def test_contact_uncertainty_grows(s0):
 def test_full_strike_cycle_auto(s0):
     s = search_north(staged(s0))
     cid = kb_contact(s)
-    ready_before = sum(s.tf("TF16").air.values())
+    ready_before = sum(s.tf("TF16").aboard.values())
     o = {
-        US: Orders(strikes=[StrikeOrder(source_id="TF16", contact_id=cid, aircraft={"F4F": 8, "SBD": 16, "TBF": 10})]),
-        JP: Orders(cap=[CapOrder(unit_id="KB", fighters=20)]),
+        US: Orders(strikes=[StrikeOrder(source_id="TF16", contact_id=cid, parts={"Enterprise": {"F4F": 8, "SBD": 16, "TBF": 10}})]),
+        JP: Orders(cap=[CapOrder(unit_id="KB", ship="Shokaku", fighters=20)]),
     }
     r = advance(s, o, resolver=AUTO, stop_on=frozenset({"strike_recovered"}), max_minutes=8 * 60)
     kinds = [e.kind for e in r.events]
     assert "strike_launched" in kinds and "attack" in kinds and "strike_recovered" in kinds
     assert not r.state.strikes
     kb = r.state.tf("KB")
-    lost = sum(r.state.tf("TF16").air.values()) < ready_before
+    lost = sum(r.state.tf("TF16").aboard.values()) < ready_before
     damaged = any(sh.damage for sh in kb.ships)
     assert lost or damaged
 
 
-def test_strike_out_of_range_rejected(s0):
+def test_strike_out_of_range(s0):
     s = search_north(staged(s0))
     cid = kb_contact(s)
-    s.tf("KB").pos = destination(s.tf("TF16").pos, 0, 150)  # truth irrelevant; contact drives the check
-    far = s.model_copy(deep=True)
-    next(c for c in far.contacts if c.id == cid).reported_pos = destination(far.tf("TF16").pos, 0, 400)
+    far = destination(s.tf("TF16").pos, 0, 400)
     with pytest.raises(OrderError, match="strike radius"):
-        step(far, {US: Orders(strikes=[StrikeOrder(source_id="TF16", contact_id=cid, aircraft={"SBD": 10})])},
+        step(s, {US: Orders(strikes=[StrikeOrder(source_id="TF16", aim=far, parts={"Enterprise": {"SBD": 10}})])},
              minutes=10, resolver=AUTO)
+    next(c for c in s.contacts if c.id == cid).reported_pos = far
+    r = step(s, {US: Orders(strikes=[StrikeOrder(source_id="TF16", contact_id=cid, parts={"Enterprise": {"SBD": 10}})])},
+             minutes=120, resolver=AUTO)
+    kinds = [e.kind for e in r.events]
+    assert "strike_waiting" in kinds and "strike_launched" not in kinds, "a group may close on a contact, so it arms and waits"
 
 
 def test_tabletop_pauses_and_resumes(s0):
     s = search_north(staged(s0))
     cid = kb_contact(s)
-    o = {US: Orders(strikes=[StrikeOrder(source_id="TF16", contact_id=cid, aircraft={"SBD": 12, "TBF": 6})])}
+    o = {US: Orders(strikes=[StrikeOrder(source_id="TF16", contact_id=cid, parts={"Enterprise": {"SBD": 12, "TBF": 6}})])}
     r = advance(s, o, resolver=TabletopResolver(), stop_on=frozenset(), max_minutes=8 * 60)
     assert r.interrupted and len(r.state.pending) == 1
     e = r.state.pending[0]
@@ -160,7 +163,7 @@ def test_tabletop_pauses_and_resumes(s0):
     r3 = advance(r2.state, resolver=TabletopResolver(), stop_on=frozenset({"strike_recovered"}), max_minutes=6 * 60)
     assert any(e.kind == "strike_recovered" for e in r3.events)
     assert not r3.state.searches  # search SBDs are home too
-    assert r3.state.tf("TF16").air["SBD"] == s0.tf("TF16").air["SBD"] - 3
+    assert r3.state.tf("TF16").aboard["SBD"] == s0.tf("TF16").aboard["SBD"] - 3
 
 
 def test_default_interrupts_cover_player_decisions():
@@ -169,7 +172,7 @@ def test_default_interrupts_cover_player_decisions():
 
 def test_two_player_private_events_do_not_stop_clock(s0):
     s = staged(s0)
-    o = {US: Orders(searches=[SearchOrder(source_id="TF16", aircraft="SBD", count=8, bearing_from=320, bearing_to=40)])}
+    o = {US: Orders(searches=[SearchOrder(source_id="TF16", ship="Enterprise", aircraft="SBD", count=8, bearing_from=320, bearing_to=40)])}
     solo = advance(s, o, resolver=AUTO, max_minutes=150)
     assert solo.interrupted and solo.events[-1].kind == "sighting"
     duo = advance(s, o, resolver=AUTO, max_minutes=150, stop_on=two_player_interrupts())
@@ -179,7 +182,7 @@ def test_two_player_private_events_do_not_stop_clock(s0):
 
 def test_tabletop_result_validated(s0):
     s = search_north(staged(s0))
-    o = {US: Orders(strikes=[StrikeOrder(source_id="TF16", contact_id=kb_contact(s), aircraft={"SBD": 12})])}
+    o = {US: Orders(strikes=[StrikeOrder(source_id="TF16", contact_id=kb_contact(s), parts={"Enterprise": {"SBD": 12}})])}
     r = advance(s, o, resolver=TabletopResolver(), stop_on=frozenset(), max_minutes=8 * 60)
     eid = r.state.pending[0].id
     for bad in (
@@ -198,13 +201,14 @@ def test_cap_losses_skip_a_covering_group_with_no_aircraft_left(s0):
     saratoga = next(sh for sh in tf11.ships if sh.name == "Saratoga")
     saratoga.damage = 99
     assert saratoga.sunk
-    tf11.air, tf11.cap, tf16.cap = {}, 0, 12  # as the engine leaves a group whose last carrier has sunk
+    big_e = tf16.carriers[0]
+    take_planes(big_e.deck.below, {"F4F": 12})
+    big_e.deck.want_patrol = 12
+    big_e.deck.patrols = [Patrol(aircraft={"F4F": 12}, up_since=s.time)]
     s.strikes.append(StrikeMission(id="J-K1", side=JP, source_id="KB", contact_id="J-C1", aircraft={"D3A": 10},
                                    aim=tf16.pos, launched_at=s.time, arrive_at=s.time))
     s = step(s, minutes=10, resolver=TabletopResolver()).state
     e = s.pending[0]
     e.target_tf, e.covering_tfs = "TF16", ["TF11", "TF16"]
-    before = tf16.air["F4F"]
     s = resolve_pending(s, e.id, EngagementResult(cap_losses={"F4F": 5})).state
-    assert s.tf("TF16").air["F4F"] == before - 5 and s.tf("TF16").cap == 7
-    assert s.tf("TF11").air == {}
+    assert s.tf("TF16").carriers[0].deck.patrols[0].aircraft == {"F4F": 7}

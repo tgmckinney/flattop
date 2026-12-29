@@ -71,6 +71,7 @@ table { width: 100%; border-collapse: collapse; }
 th { text-align: left; font-weight: 600; }
 td, th { padding: 5px 12px 5px 0; vertical-align: top; }
 .lower tr { border-top: 1px solid var(--rule); }
+.lower .alert { color: var(--signal); }
 .big { font: 700 32px/1.15 var(--display); color: var(--signal); }
 
 @media (max-width: 760px) {

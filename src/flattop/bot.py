@@ -4,6 +4,11 @@ Doctrine, kept deliberately simple:
 - Carriers hold a third of their fighters on CAP.
 - With no fresh carrier contact, each unit keeps one search aloft, aimed at its best guess of the enemy.
 - With a fresh contact in range, launch every bomber that can reach it, escorted by half the free fighters.
+- Flight decks: at night, each carrier group arms one deckload on one carrier and keeps it below. By day a fresh
+  contact in reach brings it up and out, and the free carriers arm for the same target. A strike whose report goes
+  stale goes back below. Decks take landings first while no enemy carrier is known, and strikes first after that,
+  except on a carrier with a warning that planes are due to a closed deck.
+- Floatplanes search first. Carrier planes search only from a group that has none.
 - Carrier groups close on a known enemy carrier until it is inside strike range (by day, and overnight to
   open the next morning at about strike range), and retire away from the enemy once half their decks are out.
 - Weather: a threatened carrier group with nothing to close on slips under nearby cloud and keeps pace
@@ -27,14 +32,16 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 
 from flattop.contacts import intercept
+from flattop.deck import limit
 from flattop.geo import Pos, bearing_deg, destination, distance_nm
-from flattop.model import Airbase, AircraftType, EventKind, TaskForce
-from flattop.orders import CapOrder, MoveOrder, Orders, SearchOrder, StrikeOrder
+from flattop.model import Airbase, AircraftType, EventKind, Planes, Ship, TaskForce, add_planes, share_planes
+from flattop.orders import CapOrder, DeckOrder, MoveOrder, Orders, SearchOrder, StrikeOrder
 from flattop.view import ContactView, SideView, WeatherView
 
 # Events that make the bot re-plan mid-run. They never stop the player's clock (see `Store.interrupts`).
 WAKE_ON: frozenset[EventKind] = frozenset(
-    {"sighting", "snooper", "strike_recovered", "search_returned", "strike_missed", "surface_contact", "surface_action"}
+    {"sighting", "snooper", "strike_recovered", "search_returned", "strike_missed", "surface_contact", "surface_action",
+     "strike_waiting", "deck_warning", "dusk", "dawn"}
 )
 SNOOPER_MEMORY_MINUTES = 180
 FRESH_MINUTES = 180  # older contacts are too vague to strike
@@ -128,25 +135,62 @@ def _search_axis(u: Unit, v: SideView, radius_nm: float = 0) -> float:
     return (v.time.hour * 90) % 360
 
 
+def _planes(u: Unit) -> Planes:
+    return u.aboard if isinstance(u, TaskForce) else u.air
+
+
 def _search(u: Unit, v: SideView, types: dict[str, AircraftType]) -> SearchOrder | None:
-    dedicated = [k for k, n in u.air.items() if n > 0 and types[k].role == "search"]
-    scouts = [k for k, n in u.air.items() if n > 0 and types[k].role in BOMBER_ROLES and types[k].search_radius_nm > 0]
+    ship = None
+    planes = _planes(u)
+    dedicated = [k for k, n in planes.items() if n > 0 and types[k].role == "search"]
+    scouts = [k for k, n in planes.items() if n > 0 and types[k].role in BOMBER_ROLES and types[k].search_radius_nm > 0]
     if dedicated:
         k = max(dedicated, key=lambda k: types[k].search_radius_nm)
-        count = u.air[k]
+        count = planes[k]
     elif scouts:
-        k = max(scouts, key=lambda k: u.air[k])
-        count = max(2, round(u.air[k] * SEARCH_SHARE))
+        k = max(scouts, key=lambda k: planes[k])
+        count = min(planes[k], max(2, round(planes[k] * SEARCH_SHARE)))
+        if isinstance(u, TaskForce):
+            home = max((c for c in u.carriers if c.deck and not c.deck_out), key=lambda c: c.deck.below.get(k, 0), default=None)
+            if home is None or not home.deck.below.get(k):
+                return None
+            ship, count = home.name, min(count, home.deck.below[k])
     else:
         return None
     width = min(359, count * SEARCH_DEG_PER_PLANE)  # 359, not 360: equal bearings mean all-round
     axis = _search_axis(u, v, types[k].search_radius_nm)
-    return SearchOrder(source_id=u.id, aircraft=k, count=count,
+    return SearchOrder(source_id=u.id, ship=ship, aircraft=k, count=count,
                        bearing_from=round(axis - width / 2) % 360, bearing_to=round(axis + width / 2) % 360)
 
 
+def _ready(u: Unit) -> Planes:
+    """Planes that a strike can take: only from decks that work."""
+    if isinstance(u, TaskForce):
+        return add_planes(*(c.deck.below for c in _free_decks(u)))
+    return u.air
+
+
+def _free_decks(tf: TaskForce) -> list[Ship]:
+    """Carriers that work and have no strike in preparation."""
+    return [c for c in tf.carriers if c.deck and not c.deck_out and c.deck.strike is None]
+
+
+def _parts(tf: TaskForce, aircraft: Planes) -> dict[str, Planes]:
+    """Share a strike among the carriers by what each one has."""
+    decks = _free_decks(tf)
+    out: dict[str, Planes] = {}
+    for k, n in aircraft.items():
+        for c, x in zip(decks, share_planes(n, [c.deck.below.get(k, 0) for c in decks]), strict=True):
+            if x:
+                out.setdefault(c.name, {})[k] = x
+    for c in decks:
+        if c.name in out:
+            out[c.name] = _mix(out[c.name], limit(c))
+    return out
+
+
 def _strike(u: Unit, c: ContactView, free_fighters: dict[str, int], types: dict[str, AircraftType]) -> StrikeOrder | None:
-    bombers = {k: n for k, n in u.air.items() if n > 0 and types[k].role in BOMBER_ROLES and types[k].strike_radius_nm > 0}
+    bombers = {k: n for k, n in _ready(u).items() if n > 0 and types[k].role in BOMBER_ROLES and types[k].strike_radius_nm > 0}
     for _ in range(3):  # dropping slow or short-legged types changes the intercept; settle it
         if not bombers:
             return None
@@ -163,7 +207,10 @@ def _strike(u: Unit, c: ContactView, free_fighters: dict[str, int], types: dict[
         return None
     escort = {k: int(n * ESCORT_SHARE) for k, n in free_fighters.items()
               if d <= types[k].strike_radius_nm * RANGE_MARGIN and types[k].speed_kn >= speed}
-    return StrikeOrder(source_id=u.id, contact_id=c.id, aircraft={**bombers, **{k: n for k, n in escort.items() if n}})
+    aircraft = {**bombers, **{k: n for k, n in escort.items() if n}}
+    if isinstance(u, TaskForce):
+        return StrikeOrder(source_id=u.id, contact_id=c.id, parts=_parts(u, aircraft))
+    return StrikeOrder(source_id=u.id, contact_id=c.id, aircraft=aircraft)
 
 
 def _carriers(tf: TaskForce) -> tuple[int, int]:
@@ -253,7 +300,7 @@ def _move(tf: TaskForce, v: SideView, types: dict[str, AircraftType]) -> MoveOrd
         return _retire(tf, v)
     if m := _avoid_at_night(tf, v):
         return m
-    reach = max((types[k].strike_radius_nm for k, n in tf.air.items()
+    reach = max((types[k].strike_radius_nm for k, n in tf.aboard.items()
                  if n > 0 and types[k].role in BOMBER_ROLES), default=0)
     memory = FRESH_MINUTES if v.is_day else NIGHT_MEMORY_MINUTES
     carriers = [c for c in v.contacts if "carrier" in c.description and c.age_minutes <= memory]
@@ -269,41 +316,121 @@ def _move(tf: TaskForce, v: SideView, types: dict[str, AircraftType]) -> MoveOrd
     return MoveOrder(tf_id=tf.id, waypoint=goal, speed_kn=DASH_KN)
 
 
+def _mix(planes: Planes, n: int) -> Planes:
+    """At most `n` planes, in the same proportions."""
+    keys = sorted(planes)
+    if sum(planes.values()) <= n:
+        return add_planes(planes)
+    return add_planes(dict(zip(keys, share_planes(n, [planes[k] for k in keys]), strict=True)))
+
+
+def _night_deckload(tf: TaskForce, types: dict[str, AircraftType]) -> StrikeOrder | None:
+    """Arm one deckload on one carrier in the dark, so that it can leave soon after the first report."""
+    if any(c.deck and c.deck.strike for c in tf.carriers):
+        return None
+    best: tuple[int, str, Planes] | None = None
+    for c in _free_decks(tf):
+        bombers = {k: n for k, n in c.deck.below.items() if types[k].role in BOMBER_ROLES and types[k].strike_radius_nm > 0}
+        fighters = {k: int(n * ESCORT_SHARE) for k, n in c.deck.below.items() if types[k].role == "fighter"}
+        n = sum(bombers.values())
+        if n >= MIN_STRIKE and (best is None or n > best[0]):
+            best = (n, c.name, _mix({**bombers, **fighters}, limit(c)))
+    return StrikeOrder(source_id=tf.id, parts={best[1]: best[2]}, when="below") if best else None
+
+
+def _in_reach(u: Unit, c: ContactView, planes: Planes, types: dict[str, AircraftType]) -> bool:
+    speed = min(types[k].speed_kn for k in planes)
+    aim = intercept(u.pos, c.estimated_pos, c.reported_course, c.reported_speed_kn, speed)
+    return distance_nm(u.pos, aim) <= min(types[k].strike_radius_nm for k in planes) * RANGE_MARGIN
+
+
+def _armed_strikes(tf: TaskForce, v: SideView, targets: list[ContactView]) -> list[DeckOrder]:
+    """Send armed strikes at the best target in reach. Take one below when its report is stale."""
+    out = []
+    seen = set()
+    fresh = {c.id for c in _fresh(v)}
+    for ship in tf.carriers:
+        p = ship.deck.strike if ship.deck else None
+        if p is None or p.launching or p.standing_down or p.id in seen:
+            continue
+        seen.add(p.id)
+        planes = add_planes(*(c.deck.strike.aircraft for c in tf.carriers if c.deck and c.deck.strike and c.deck.strike.id == p.id))
+        if p.when == "launch" and p.contact_id in fresh and v.is_day:
+            continue  # on its way; the crew aims at the newest report
+        target = next((c for c in targets if _in_reach(tf, c, planes, v.aircraft_types)), None) if v.is_day else None
+        if target is not None:
+            out.append(DeckOrder(tf_id=tf.id, ship=ship.name, action="retarget", contact_id=target.id, when="launch"))
+        elif p.when != "below":
+            out.append(DeckOrder(tf_id=tf.id, ship=ship.name, action="retarget", when="below"))
+    return out
+
+
+def _patrols(tf: TaskForce, types: dict[str, AircraftType]) -> list[CapOrder]:
+    """Each carrier keeps CAP_SHARE of her fighters up, whatever they do now."""
+    out = []
+    for c in tf.carriers:
+        if c.deck is None or c.deck_out:
+            continue
+        def fighters(planes: Planes) -> int:
+            return sum(n for k, n in planes.items() if types[k].role == "fighter")
+        ready = fighters(add_planes(c.deck.below, *(p.aircraft for p in c.deck.patrols), *(x.aircraft for x in c.deck.landed)))
+        want = min(ready, round(fighters(add_planes(c.deck.aboard, c.deck.in_air)) * CAP_SHARE))
+        if want != c.deck.want_patrol:
+            out.append(CapOrder(unit_id=tf.id, ship=c.name, fighters=want))
+    return out
+
+
+def _free_fighters(u: Unit, types: dict[str, AircraftType]) -> Planes:
+    """Fighters that an escort can take, after the patrol has its share."""
+    held = u.cap if isinstance(u, Airbase) else 0
+    for c in _free_decks(u) if isinstance(u, TaskForce) else []:
+        up = sum(n for p in c.deck.patrols for n in p.aircraft.values())
+        held += max(0, c.deck.want_patrol - up)
+    free = {k: n for k, n in _ready(u).items() if types[k].role == "fighter" and n > 0}
+    for k in sorted(free):
+        take = min(held, free[k])
+        free[k] -= take
+        held -= take
+    return free
+
+
 def bot_orders(v: SideView) -> Orders:
     o = Orders()
     types = v.aircraft_types
-    searching = {m.source_id for m in v.searches}
+    searching = {m.source_id for m in v.searches} | {t.id for t in v.task_forces for c in t.carriers if c.deck and c.deck.scouts}
     # A report we have already struck is spent: strike again only after a newer sighting.
     last_struck: dict[str, datetime] = {}
     for e in v.log:
         if e.kind == "strike_launched" and (cid := e.refs.get("contact")):
             last_struck[cid] = e.time
-    targets = sorted((c for c in v.contacts if c.age_minutes <= FRESH_MINUTES
+    arming = {p.contact_id for tf in v.task_forces for c in tf.carriers if c.deck and (p := c.deck.strike) and p.when != "below"}
+    targets = sorted((c for c in v.contacts if c.age_minutes <= FRESH_MINUTES and c.id not in arming
                       and (c.id not in last_struck or c.reported_at > last_struck[c.id])
                       and not (c.age_minutes > CLOUD_STRIKE_MAX_AGE and _cloud_over(c.estimated_pos, v))),
                      key=_score, reverse=True)
     carrier_known = any("carrier" in c.description for c in targets)  # a spent report sends the scouts out again
+    landings_first = not any("carrier" in c.description for c in _fresh(v))
     for tf in v.task_forces:
         if (m := _move(tf, v, types)) is not None:
             o.moves.append(m)
     for u in [*v.task_forces, *v.airbases]:
         if not u.can_operate_aircraft:
             continue
-        fighters = {k: n for k, n in u.air.items() if types[k].role == "fighter" and n > 0}
-        cap = u.cap
-        if isinstance(u, TaskForce) and fighters:
-            want = round(sum(fighters.values()) * CAP_SHARE)
-            if want != u.cap:
-                o.cap.append(CapOrder(unit_id=u.id, fighters=want))
-                cap = want
-        if not v.is_day:
-            continue
-        free = dict(fighters)  # engine holds CAP from fighter types in key order
-        for k in sorted(free):
-            take = min(cap, free[k])
-            free[k] -= take
-            cap -= take
         struck = False
+        if isinstance(u, TaskForce):
+            o.cap += _patrols(u, types)
+            for c in u.carriers:
+                land = landings_first or bool(c.deck and (c.deck.warned or c.deck.returning))
+                if c.deck and c.deck.landings_first is not land:
+                    o.decks.append(DeckOrder(tf_id=u.id, ship=c.name, action="landings_first" if land else "strike_first"))
+            sent = _armed_strikes(u, v, targets)
+            struck = any(d.contact_id for d in sent)
+            o.decks += sent
+        if not v.is_day:
+            if isinstance(u, TaskForce) and (k := _night_deckload(u, types)):
+                o.strikes.append(k)
+            continue
+        free = _free_fighters(u, types)
         for c in targets:
             if (k := _strike(u, c, free, types)) is not None:
                 o.strikes.append(k)

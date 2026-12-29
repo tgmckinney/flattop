@@ -113,7 +113,7 @@ def test_all_carriers_sunk(s0):
 
 def test_aircraft_lost_counts_missions_in_the_air(s0):
     tf16 = s0.tf("TF16")
-    tf16.air["SBD"] -= 8
+    tf16.carriers[0].deck.below["SBD"] -= 8
     s0.strikes.append(StrikeMission(id="A-K1", side=US, source_id="TF16", contact_id="A-C1", aircraft={"SBD": 5},
                                     aim=tf16.pos, launched_at=s0.time, arrive_at=s0.end))
     r = report(s0)
