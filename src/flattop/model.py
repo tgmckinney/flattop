@@ -126,7 +126,7 @@ class Returning(BaseModel):
 
     aircraft: Planes
     label: str  # "Strike A-K1"
-    kind: EventKind
+    kind: Literal["strike", "search", "patrol"]
     circled: int = 0  # minutes in the air with the deck closed
 
 
@@ -147,6 +147,17 @@ class StrikePrep(BaseModel):
     stand_down_at: datetime | None = None  # planes are unarmed at this time; set when all are below
 
 
+class ScoutPrep(BaseModel):
+    """Scouts that wait for the deck."""
+
+    aircraft: str
+    count: int
+    up: int = 0  # in the air already
+    bearing_from: float
+    bearing_to: float
+    radius_nm: float
+
+
 class Block(BaseModel):
     """One bar on the deck schedule."""
 
@@ -164,17 +175,20 @@ class Deck(BaseModel):
     patrols: list[Patrol] = Field(default_factory=list)
     want_patrol: int = 0
     returning: list[Returning] = Field(default_factory=list)
+    scouts: list[ScoutPrep] = Field(default_factory=list)
     landings_first: bool = False
     recent: list[Block] = Field(default_factory=list)  # the last 30 minutes of work
 
     @property
     def aboard(self) -> Planes:
-        return add_planes(self.below, self.strike.aircraft if self.strike else {}, *(x.aircraft for x in self.landed))
+        return add_planes(self.below, self.strike.aircraft if self.strike else {}, *(x.aircraft for x in self.landed),
+                          *({q.aircraft: q.count - q.up} for q in self.scouts))
 
     @property
     def in_air(self) -> Planes:
-        """Patrols and planes that wait to land. Strikes and scouts have missions of their own."""
-        return add_planes(*(p.aircraft for p in self.patrols), *(r.aircraft for r in self.returning))
+        """Patrols, scouts that form up, and planes that wait to land. Strikes and searches have their own missions."""
+        return add_planes(*(p.aircraft for p in self.patrols), *(r.aircraft for r in self.returning),
+                          *({q.aircraft: q.up} for q in self.scouts))
 
 
 def add_planes(*groups: Planes) -> Planes:
