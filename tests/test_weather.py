@@ -116,3 +116,23 @@ def test_store_random_weather_game(tmp_path):
     create = store.actions(seats["umpire"])[0]
     assert create["kind"] == "create" and generate_weather(load_scenario("eastern_solomons"),
                                                            create["payload_json"]["weather_seed"]) == truth.weather
+
+
+def test_seeded_weather_does_not_change():
+    """A logged seed must give the same fronts in every later version."""
+    fronts = generate_weather(load_scenario("eastern_solomons"), 7)
+    assert [(f.pos.lat, f.pos.lon, f.radius_nm, f.name) for f in fronts[:4]] == [
+        (-6.27, 162.49, 51, "Squalls 1 (north-east)"), (-6.96, 157.75, 114, "Front 2 (north-west)"),
+        (-16.36, 157.27, 104, "Front 3 (south)"), (-16.4, 151.74, 69, "Squalls 4 (south-west)")]
+
+
+def test_weather_across_the_date_line():
+    s = load_scenario("eastern_solomons")
+    s.airbases = []
+    for i, tf in enumerate(s.task_forces):
+        tf.pos = Pos(lat=28, lon=178 if i % 2 else -178)
+    area = play_area(s)
+    assert (area.west, area.east) == (177, -177)
+    for f in generate_weather(s, 7) + generate_weather(s, 8):
+        assert 177 <= abs(f.pos.lon) <= 180
+        assert ("east" in f.name) <= (f.pos.lon < 0) and ("west" in f.name) <= (f.pos.lon > 0)

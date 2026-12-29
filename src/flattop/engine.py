@@ -571,11 +571,14 @@ def _move(state: GameState, hours: float, out: list[Event]) -> None:
             continue
         run = tf.speed_kn * hours
         left = distance_nm(tf.pos, tf.waypoint)
+        was_inside = state.area is not None and state.area.contains(tf.pos)
         if run >= left:
             tf.pos, tf.waypoint, tf.speed_kn = tf.waypoint, None, 0
             _emit(state, out, "waypoint", f"{tf.name} reached its waypoint at {fmt_pos(tf.pos)}.", tf.side)
         else:
             tf.pos = destination(tf.pos, bearing_deg(tf.pos, tf.waypoint), run)
+        if was_inside and not state.area.contains(tf.pos):
+            _emit(state, out, "left_area", f"{tf.name} left the game area at {fmt_pos(tf.pos)}.", tf.side, refs={"tf": tf.id})
 
 
 def _report(state: GameState, m: SearchMission, tf: TaskForce, rng: random.Random, out: list[Event]) -> None:

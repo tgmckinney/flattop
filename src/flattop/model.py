@@ -8,7 +8,7 @@ from typing import Annotated, Any, Literal, Self
 
 from pydantic import BaseModel, Discriminator, Field, Tag, computed_field, model_validator
 
-from flattop.geo import Pos, destination, distance_nm
+from flattop.geo import Area, Pos, destination, distance_nm
 from flattop.repair import days_out
 
 
@@ -41,6 +41,7 @@ EventKind = Literal[
     "dawn",
     "dusk",
     "waypoint",
+    "left_area",  # your group crossed the edge of the game area, outward (private)
     "sighting",
     "snooper",  # your group spotted the enemy scout that found it
     "search_returned",
@@ -532,6 +533,7 @@ class GameState(BaseModel):
     pending: list[Pending] = Field(default_factory=list)
     log: list[Event] = Field(default_factory=list)
     weather: list[Front] = Field(default_factory=list)
+    area: Area | None = None  # where the scenario takes place; None in older games
     doctrine: dict[Side, Doctrine] = Field(default_factory=default_doctrine)
     # Umpire-only memory of surface contact, keyed "<observer tf>|<target tf>" and "<tf>|<tf>" (sorted pair).
     surface_seen: dict[str, datetime] = Field(default_factory=dict)
