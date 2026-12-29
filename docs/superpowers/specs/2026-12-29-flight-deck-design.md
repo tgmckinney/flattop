@@ -1,6 +1,6 @@
 # Flight deck operations
 
-Status: draft for review, 2026-12-29.
+Status: for the user's approval, 2026-12-29. Checked once by a fresh reviewer. Mockup A, B and C combined: approved.
 
 Items marked **(call)** are the author's decisions, open to correction. Everything else was agreed in conversation or is a fact about the code.
 
@@ -34,7 +34,7 @@ The models are the Avalon Hill games *Midway* (1964) and *Flat Top*. The player 
 
 - Clicks that carry no decision.
 - A forecast on screen that the engine does not follow.
-- Anything that tells a player the enemy's deck state, except a scouting or strike report.
+- Anything that tells a player the enemy's deck state, except a scouting report, a strike report, or a battle the player resolves.
 - A saved game that no longer opens.
 
 ## Approaches
@@ -86,7 +86,7 @@ Arming takes 30 minutes for any number of planes. The result for a CV:
 | 24 | 70 min | 20 min | 40 min |
 | 36 | 90 min | 30 min | 60 min |
 
-A returned strike of 36 needs about 2½ hours to land, refuel and leave again.
+These times are for an undamaged carrier. A returned strike of 36 needs about 2½ hours to land, refuel and leave again.
 
 Scouts and patrol fighters need no arming. They go from below to the air in one move **(call)**.
 
@@ -100,30 +100,55 @@ A strike order names the planes from each carrier, a target, and what to do when
 
 The target is a contact, a point on the map, or none yet. A strike with no target waits. A point lets the player launch on a guess to clear the deck.
 
-One carrier prepares one strike at a time **(call)**. Several carriers of one task force can form one strike. It leaves when its last plane is up, as one mission.
+One carrier prepares one strike at a time **(call)**.
 
-- Range and aim are worked out when launching starts, from the newest report, with the launch time included. If the target is out of reach, the strike waits and the player is told.
-- Strikes launch by day only. Arming and bringing up can be done at night, so a strike can be ready at dawn.
-- Before launch the player can change the target, launch only the planes now on deck (the rest go back to Armed below **(call)**), clear the deck, or stand down.
-- **Clear the deck** takes planes down at the normal rate. They stay armed.
-- **Stand down** disarms planes below in 30 minutes. Planes on deck go down first.
+**Coming up.** A strike starts to come up when it is armed and there is room on deck for all of it. In addition:
+
+- "Launch when ready" needs a target in reach and a launch that can start in daylight. Until then it waits below, armed, and the player is told why. It comes up by itself when a newer report puts the target in reach.
+- "Wait on deck" comes up by day or by night, but not when sunset would come before it is up.
+- "Wait below" comes up only when the player changes the order.
+
+**Launching.**
+
+- Range and aim are worked out when launching starts, from the newest report, with the launch time included.
+- If the target has moved out of reach, a "launch when ready" strike goes below again. A "wait on deck" strike stays up.
+- A launch must start by day. A launch that has started always finishes, also across sunset, unless the deck closes.
+- At sunset the crew takes down any strike on deck. The player can order it up again in the night, so that it is ready at dawn.
+- If the deck closes during a launch, the planes in the air go on as the strike. The rest stand down.
+
+**Before launch the player can** change the target, launch only the planes now on deck (the rest stay armed below **(call)**), clear the deck, or stand down. **Clear the deck** takes planes down at the normal rate. They stay armed. **Stand down** disarms planes below in 30 minutes. Planes on deck go down first.
+
+**Several carriers** of one task force can form one strike **(call)**. Each prepares her own part. They start to launch together when every part is on deck. If one part is more than 30 minutes behind the first, the others go without it, and it stays armed below. The strike leaves as one mission when its last plane is up.
 
 ### 5. One deck
 
-While any strike plane is on deck, nothing else can land or launch. Landed planes that are refueling do not block landings or a strike coming up, but they count against the deck limit.
+While any strike plane is on deck, or coming up, nothing else can land or launch. Landed planes that are refueling do not stop landings, but they use deck space. After 30 minutes they go below at no cost to the rate.
 
-Within a tick, the crew uses its rate in this order: launch a strike that has started, land planes, launch patrol, launch scouts, bring up a strike.
+**Standing order**, set for each carrier and changeable at any time. It decides who gets the crew first:
 
-**Standing order**, set for each carrier and changeable at any time:
+| | Order of work in each 10 minutes |
+|---|---|
+| **Strike first** (default) | Finish a launch, bring up an armed strike, land, launch patrol, launch scouts |
+| **Landings first** | Finish a launch, land, launch patrol, launch scouts, bring up an armed strike |
 
-- **Strike first** (default): the strike comes up when it is armed. Returning planes wait.
-- **Landings first**: the strike stays below if planes are due before it could be away. If a strike is already waiting on deck when planes come home, the crew takes it down, lands them, and brings it up again. A launch that has started always finishes.
+- **Strike first:** once a strike is armed, landings stop until it is away. If landed planes fill the deck, the strike waits for them to go below.
+- **Landings first:** a strike comes up only if no planes are due before it could be up and away. That time is simple arithmetic: planes to bring up and launch, divided by the rate. If a strike waits on deck, the crew takes it down early enough to have the deck clear when the planes arrive, and brings it up again after they land.
 
-Planes that cannot land circle for up to 30 minutes. They then go to the nearest friendly deck or field in reach that is open and has room, as today. If there is none, they ditch. The player gets a warning 30 minutes before planes are due if the forecast shows the deck closed at that time.
+"Planes due" means returning strikes and scouts. Patrol changes do not count, or a waiting strike would go up and down every two hours.
+
+**Planes that find the deck closed:**
+
+1. They land at once on another carrier of the same task force, if her deck is open and has room. They use her rate and her deck space, and stay in her air group.
+2. Otherwise they circle for up to 30 minutes. The time runs only while the deck is closed. Once the crew starts to land them, all of them get down.
+3. After that they go to the nearest other open carrier or field in reach. A carrier's own limits apply. If there is none, they ditch.
+
+The player gets a warning 30 minutes before planes are due if the forecast shows the deck closed at that time.
 
 ### 6. Fighter patrol
 
-The player sets how many fighters each carrier keeps up by day. The crew launches them, and changes them every two hours: the relief launches, then the old patrol lands. Patrol fighters obey the same deck, circling and ditching rules. They land at dusk. Only fighters in the air defend the group.
+The player sets how many fighters each carrier keeps up by day. The crew changes them every two hours: the relief launches, then the old patrol lands. If the deck is closed, the old patrol stays up for up to one more hour. This covers a normal strike, which closes the deck for at most 60 minutes on an undamaged carrier. A strike that waits on deck for longer can cost the player the patrol: after the hour, the fighters go to another deck or ditch. The warning in section 5 covers them too.
+
+A strike that is on deck at dawn also keeps the first patrol down until it leaves. Patrols land at dusk. Only fighters in the air defend the group.
 
 ### 7. Danger
 
@@ -146,13 +171,15 @@ Each damage point, extra points included, also destroys 3 planes aboard. Bombs a
 
 A damaged CV whose deck is still open works at 8 planes in 10 minutes in place of 12 **(call)**. When her deck closes, her strike stands down and nothing lands or launches until damage control opens it.
 
-For a tabletop battle the player enters the hits as rolled. The game adds the fire damage. The battle sheet, the ship's card and the entry form state the planes caught and the multiplier, so the table can show the result.
+For a tabletop battle the player enters the hits as rolled. The game adds the fire damage. The battle sheet, the ship's card and the entry form state the planes caught and the multiplier.
+
+**In a solo tabletop battle against enemy carriers**, the sheet shows only planes on deck, because the attackers can see them. It does not show planes armed below. The result then reports any fire damage from torpedoes **(call)**.
 
 ### 8. What the enemy learns
 
 - **Scouts:** each daylight sighting of a carrier group in clear air has a 1 in 3 chance of a good look **(call)**. The report then says "planes on deck" if any carrier has 12 or more on deck or landed, or "decks clear". Otherwise it says nothing about decks.
 - **Strikes:** a strike that attacks reports planes on deck if it saw 12 or more.
-- Nothing else shows deck state. The other side's screen and pauses do not change.
+- Nothing else shows deck state, apart from the battle sheet in section 7. The other side's screen and pauses do not change.
 
 ## The screen
 
@@ -171,8 +198,9 @@ Colors in A name the plane type, with a key and different sizes. Text and an out
 ## Engine and data
 
 - A new module, `flattop.deck`, owns states, rates, the tick, and the forecast. `engine.py` calls it.
-- **The forecast runs the same tick code** on a copy, with no enemy and no dice. The schedule, the warnings and "landings first" all use it.
+- **The forecast runs the same tick code** on a copy, with no enemy and no dice. The schedule and the warnings use it. The tick never calls the forecast.
 - The server sends the forecast with a player's own view.
+- **The schedule includes the player's draft orders.** A preview call applies the draft to a copy and returns that player's forecast, or the reason an order is refused. It changes nothing and uses only that player's own forces.
 - Game results stay the same for the same seed and orders.
 - New event kinds: strike ready and waiting, strike out of reach, deck conflict warning, planes ditched. They stop the clock in solo games. In two-player games they appear only in that player's log, because a stop would tell the opponent something.
 - `StrikeMission` records which carrier each plane came from. Losses come off the carrier with the most of that type in the strike.
@@ -191,6 +219,8 @@ It plays from its own view, under the same rules:
 - sends floatplanes to search first, and carrier planes only if it has none.
 
 ## Balance
+
+Test these first, because they are where the rules can fail: a patrol change during a strike, "landings first" with a strike waiting on deck, a full deck of landed planes, a damaged carrier landing 36 planes, sunset with a strike on deck, and dawn with a strike on deck.
 
 The present numbers come from 24 computer-against-computer games at each delay, before any of these rules existed. After the build, run the same test again:
 
