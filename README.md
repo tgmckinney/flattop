@@ -100,7 +100,7 @@ Each carrier has her own air group (`Ship.deck`). `TaskForce.air` holds only flo
 | Planes brought up, taken down, launched or landed in 10 minutes | 12 (8 if damaged) | 8 |
 | Most planes on deck, and in one strike | 36 | 24 |
 
-- A strike arms below for 30 minutes, comes up, then launches. Carriers of one group that send one strike start their launch together. A part that is more than 30 minutes late stays behind.
+- A strike arms below for 30 minutes, comes up, then launches. Carriers of one group that send one strike start their launch together. A part that is more than 30 minutes late stays behind. Range and aim are fixed when the launch starts.
 - While a strike is on deck, nothing lands, and no patrol or scouts leave. Planes that land take on fuel on deck for 30 minutes.
 - Planes that come home to a closed deck use another open carrier of the group. If there is none, they circle for 30 minutes, then divert or ditch.
 - Each carrier has a standing order: `strike_first` or `landings_first`.

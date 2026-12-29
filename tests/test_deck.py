@@ -1023,3 +1023,37 @@ def test_scouts_in_the_air_leave_when_the_deck_closes(noon, why):
 def test_an_order_cannot_hold_a_negative_number_of_planes(bad):
     with pytest.raises(ValueError, match="greater than or equal to 0"):
         StrikeOrder(**bad)
+
+
+def test_a_new_report_during_the_launch_does_not_send_the_strike_past_its_reach(morning):
+    s = launching(morning)
+    c = next(c for c in s.contacts if c.id == "A-C9")
+    first = s.tf("KB").pos
+    c.reported_pos, c.reported_at = destination(s.tf("TF16").pos, 0, 260), s.time
+    r = step(s, minutes=10, resolver=AUTO)
+    assert distance_nm(r.state.strikes[0].aim, first) < 1 and r.state.strikes[0].contact_id == "A-C9"
+
+
+def test_the_aim_at_the_start_of_a_launch_allows_for_the_launch_time(morning):
+    report(morning, "KB", speed=20)
+    s = step(morning, {US: strike({"Enterprise": planes(36)}, contact_id="A-C9")}, minutes=90, resolver=AUTO).state
+    m = s.strikes[0]
+    best, _, _ = engine._aim(s, US, s.tf("TF16").pos, m.aircraft, "A-C9", None)
+    assert distance_nm(m.aim, best) < 2 and distance_nm(m.aim, s.tf("KB").pos) > 30
+
+
+@pytest.mark.parametrize("waiting,left", [(8, [2]), (4, [])])
+def test_damage_destroys_scouts_that_wait_aboard(morning, waiting, left):
+    e = park(morning, "Enterprise", up={"F4F": 12})  # a strike on deck keeps the scouts below
+    deck.queue_scouts(morning, e, "SBD", waiting, 0, 90, 200)
+    e.deck.below = {}
+    e, _ = hit(morning, "Enterprise", ("torpedo", 2))
+    assert [q.count for q in e.deck.scouts] == left
+
+
+def test_damage_spares_scouts_in_the_air(morning):
+    e = ship(morning, "Enterprise")
+    deck.queue_scouts(morning, e, "SBD", 8, 0, 90, 200)
+    e.deck.below, e.deck.scouts[0].up = {}, 5
+    assert engine._destroy(e, 9, ("below",), random.Random(1)) == 3
+    assert (e.deck.scouts[0].count, e.deck.scouts[0].up) == (5, 5)

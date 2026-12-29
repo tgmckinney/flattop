@@ -41,6 +41,7 @@ from flattop.model import (
     StrikePrep,
     SurfaceAction,
     SurfaceResult,
+    Target,
     TaskForce,
     add_planes,
     take_planes,
@@ -525,17 +526,28 @@ def _daylight_events(state: GameState, prev: datetime, out: list[Event]) -> None
             _emit(state, out, kind, text, Side.ALLIED, Side.JAPAN)
 
 
+def _launch_aim(state: GameState, tf: TaskForce, strike_id: str, to: Target) -> Pos:
+    """Where a strike that is taking off will fly, with the rest of its launch time included."""
+    left = [(c, p.up) for c in tf.carriers if (p := deck.deck_of(c).strike) and p.id == strike_id and p.launching]
+    planes = add_planes(*tf.forming[strike_id].values(), *(up for _, up in left))
+    delay = timedelta(minutes=max((deck.move_minutes(c, sum(up.values())) for c, up in left), default=0))
+    return _aim(state, tf.side, tf.pos, planes, to.contact_id, None, delay)[0]
+
+
 def _decks(state: GameState, out: list[Event]) -> None:
     """One tick of crew work on every carrier."""
     for tf in state.task_forces:
         if not tf.carriers and not tf.forming:
             continue
         o = deck.work(state, tf, due=due_home(state, tf), can_launch=lambda t, p: strike_block(state, t, p))
+        for strike_id, to in tf.forming_to.items():
+            if to.aim is None:  # the launch has just started: later reports do not reach the pilots
+                to.aim = _launch_aim(state, tf, strike_id, to)
         for strike_id in o.departed:
             parts, to = tf.forming.pop(strike_id), tf.forming_to.pop(strike_id)
             aircraft = add_planes(*parts.values())
-            aim, _, _ = _aim(state, tf.side, tf.pos, aircraft, to.contact_id, to.aim)
-            _depart(state, tf, strike_id, aircraft, parts, to.contact_id, aim, out)
+            assert to.aim is not None
+            _depart(state, tf, strike_id, aircraft, parts, to.contact_id, to.aim, out)
         for ship, q in o.scouts_away:
             _start_search(state, tf, ship, q)
         for ship, r in o.landed:
@@ -798,7 +810,9 @@ def _destroy(ship: Ship, n: int, order: tuple[str, ...], rng: random.Random) -> 
             p = d.strike
             below = add_planes(p.aircraft) if p else {}
             take_planes(below, p.up if p else {})
-            pools = {"deck": [*([p.up] if p else []), *(x.aircraft for x in d.landed)], "armed": [below], "below": [d.below]}[place]
+            scouts = [{q.aircraft: q.count - q.up} for q in d.scouts]
+            pools = {"deck": [*([p.up] if p else []), *(x.aircraft for x in d.landed)], "armed": [below],
+                     "below": [d.below, *scouts]}[place]
             there = [(pool, k) for pool in pools for k in sorted(pool) for _ in range(pool[k])]
             if not there:
                 break
@@ -806,7 +820,10 @@ def _destroy(ship: Ship, n: int, order: tuple[str, ...], rng: random.Random) -> 
             take_planes(pool, {k: 1})
             if p and (pool is p.up or pool is below):
                 take_planes(p.aircraft, {k: 1})
+            for q, waiting in zip(d.scouts, scouts, strict=True):
+                q.count -= pool is waiting
             lost += 1
+    d.scouts = [q for q in d.scouts if q.count]
     d.landed = [x for x in d.landed if x.aircraft]
     if d.strike and not d.strike.aircraft:
         d.strike = None

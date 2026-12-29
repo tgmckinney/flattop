@@ -492,6 +492,7 @@ function draw() {
   if (at) {
     if (S.selected !== at.tf.id) { S.selected = at.tf.id; S.form = { search: null, strike: null }; }
     S.deckShip = at.ship.name;
+    stopPicking();
     Decks.request(S.draft);
     showDeckView(at);
     return drawMap();
@@ -591,7 +592,8 @@ function strikeForm(u, decks) {
   const add = (parts, air) => {
     const target = { contact_id: c?.id ?? null, aim: f.target === "point" ? f.aim : null };
     S.draft.strikes.push(base ? { source_id: u.id, contact_id: c.id, aircraft: air } : { source_id: u.id, ...target, parts, when: f.when });
-    S.form.strike = null;
+    const rest = Object.entries(f.parts).filter(([name, p]) => sum(p) && !decks.some((d) => d.name === name)); // typed for a sister on the map
+    S.form.strike = rest.length ? { ...f, parts: Object.fromEntries(rest) } : null;
     render();
   };
   // The part that depends on the numbers. Typing redraws only this, so that the next click or Tab is not lost.
@@ -640,7 +642,7 @@ function ordersPanel() {
   const mineIn = st.submitted.includes(st.role);
   return h("section", {}, h("h2", {}, "Orders this phase"),
     items.length ? h("ul", { class: "list small" }, items.map((it) => { const [, t, del] = it; return h("li", {}, h("span", {}, t, it === refused && h("span", { class: "refused" }, Decks.error)), h("button", { class: "x", title: "Remove", onclick: () => { del(); render(); } }, "✕")); }))
-      : h("div", { class: "muted small" }, "No new orders. Select a force on the map or in the list."),
+      : h("div", { class: "muted small" }, `No new orders.${deckRoute() ? "" : " Select a force on the map or in the list."}`),
     mineIn ? h("div", { class: "small", style: "color:var(--accent)" }, "Orders sent. Waiting for the other side; you can still revise them.") : "",
     h("div", { class: "row", style: "margin-top:8px" },
       h("button", { class: "primary", disabled: blocked, onclick: () => submit("phase") }, `Next phase (${phaseMinutes()} min)`),

@@ -52,10 +52,10 @@
 .schedule h3 { display: flex; }
 .plan { overflow-x: auto; padding: 2px 0 6px; }
 .plan:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-.plan-grid { min-width: 900px; display: grid; grid-template-columns: 96px 1fr; row-gap: 6px; padding-right: 22px; }
+.plan-grid { min-width: 1060px; display: grid; grid-template-columns: 96px 1fr; row-gap: 6px; padding-right: 22px; }
 .plan-grid > b { font-weight: 600; align-self: center; }
 .lane { position: relative; list-style: none; margin: 0; padding: 0; background: #182f42; border-radius: 3px; }
-.bar { position: absolute; height: 28px; padding: 0 5px; line-height: 28px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-right: 2px solid var(--sea); }
+.bar { position: absolute; height: 28px; padding: 0 3px; line-height: 28px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-right: 2px solid var(--sea); }
 .bar.work { background: #2c526e; } .bar.move { background: #3f6883; } .bar.go { background: var(--accent); color: #14212b; font-weight: 600; }
 .bar.stop { background: #9c3a24; color: #fff; font-weight: 600; } .bar.air { border: 1px dashed var(--dim); line-height: 26px; }
 .ticks { position: relative; height: 20px; color: var(--dim); font-size: 12px; }
