@@ -29,7 +29,7 @@ function px(p) {
   return map.project([mid + wrapLon(p.lon - mid), p.lat]);
 }
 const inArea = (p, a = S.d.area) => !a || (p.lat >= a.south && p.lat <= a.north && (((p.lon - a.west) % 360) + 360) % 360 <= areaWidth(a));
-const areaWidth = (a) => (((a.east - a.west) % 360) + 360) % 360;
+const areaWidth = (a) => (((a.east - a.west) % 360) + 360) % 360 || 360;
 /** West, south, east, north for the map. East can pass 180. */
 const areaBox = (a) => [a.west, a.south, a.west + areaWidth(a), a.north];
 // Where a strike will meet a moving contact; mirrors the aim in engine._apply_strike.
@@ -208,6 +208,7 @@ function initMap() {
     style: { version: 8, sources: {}, layers: [{ id: "sea", type: "background", paint: { "background-color": seaTheme().sea } }] },
     ...(area ? { bounds: areaBox(area), fitBoundsOptions: { padding: 12 } } : { center: [161, -9], zoom: 5.2 }), attributionControl: false,
   });
+  if (area) Places.opening = map.getZoom();
   map.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: [RELIEF_CREDIT, PLACES_CREDIT] }), "bottom-right");
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-left");
   map.addControl(new maplibregl.ScaleControl({ unit: "nautical" }), "bottom-left");
@@ -261,11 +262,11 @@ function initMap() {
 // Names of real places, quieter than any unit. They are HTML, so no glyph server is needed, and they sit under
 // the markers in the map's own container, so a click or a drag on a name still reaches the map.
 const PLACES_KEY = "flattop.places";
-const RANK_ZOOM = { 1: 0, 2: 5.5, 3: 6.8 }; // the zoom at which each rank appears
+const RANK_ZOOM = { 1: 0, 2: 5.5, 3: 6.8 }; // the zoom at which each rank appears; on a large screen, not before the opening view is closer
 const PLACE_KINDS = ["airfield", "anchorage", "port", "town", "island"]; // the first that fits gives the mark
 const Places = {
   on: (() => { try { return localStorage.getItem(PLACES_KEY) !== "off"; } catch { return true; } })(),
-  all: [], layer: null, els: new Map(), // place id -> { el, w, hgt }
+  opening: 0, all: [], layer: null, els: new Map(), // place id -> { el, w, hgt }
 };
 
 function setPlaces(on) {
@@ -327,16 +328,17 @@ function drawPlaces() {
     return [[p.x - 10, p.y - 10, p.x + 10, p.y + 10], ...(t ? [[p.x + t.x, p.y + t.y, p.x + t.x + t.w, p.y + t.y + t.h]] : [])];
   });
   taken.push(buttons);
+  const onMap = (b) => b[0] >= 0 && b[1] >= 0 && b[2] <= width && b[3] <= height;
   const free = (boxes) => boxes.every((a) => taken.every((b) => a[2] < b[0] || a[0] > b[2] || a[3] < b[1] || a[1] > b[3]));
   const shown = new Set();
   for (const p of Places.all) {
-    if (zoom < RANK_ZOOM[p.rank] || bases.has(p.name) || !inArea(p.pos)) continue;
+    if (zoom < Math.max(RANK_ZOOM[p.rank], p.rank > 1 ? Places.opening + 0.6 * (p.rank - 1) : 0) || bases.has(p.name) || !inArea(p.pos)) continue;
     const { x, y } = px(p.pos);
-    if (x < -80 || y < -20 || x > width + 80 || y > height + 20) continue;
+    if (x < 0 || y < 0 || x > width || y > height) continue;
     const { el, water, w, hgt } = placeEl(p), half = hgt / 2, mark = [x - 4, y - 4, x + 4, y + 4];
     const spots = water ? [[-w / 2, -half]] : [[7, -half], [-7 - w, -half], [-w / 2, 5], [-w / 2, -5 - hgt]]; // right, left, below, above
     const box = ([dx, dy]) => [x + dx, y + dy, x + dx + w, y + dy + hgt];
-    const spot = spots.find((s) => free(water ? [box(s)] : [mark, box(s)]));
+    const spot = spots.find((s) => onMap(box(s)) && free(water ? [box(s)] : [mark, box(s)]));
     if (!spot) continue;
     taken.push(box(spot), ...(water ? [] : [mark]));
     shown.add(p.id);

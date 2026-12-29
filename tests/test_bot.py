@@ -266,6 +266,8 @@ def test_no_shelter_outside_the_area():
     s = _contact(s, JP, "TF16", "1 carrier, 9 warships")
     s.weather = [_front(s, Pos(lat=0.6, lon=160))]
     assert _move_of(s, JP, "KB") is None
+    s.weather = [_front(s, Pos(lat=0.2, lon=160))]  # over the group, but its middle is outside
+    assert _move_of(s, JP, "KB") is None
     s.weather = [_front(s, Pos(lat=-0.6, lon=160.5))]
     assert _move_of(s, JP, "KB") is not None
 

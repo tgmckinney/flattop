@@ -124,9 +124,11 @@ def _shelter(tf: TaskForce, v: SideView, ok=lambda p: True) -> MoveOrder | None:
             if _front_at(w, v, 1) is None:
                 continue  # clearing within the hour: look for another
             goal = _front_at(w, v, KEEP_PACE_HOURS) or w.centre
+            if area and not area.contains(goal):
+                return None
             if not w.drift_kn:
                 return MoveOrder(tf_id=tf.id, waypoint=None, speed_kn=0)
-            if not ok(goal) or (area and not area.contains(goal)):
+            if not ok(goal):
                 return None
             return MoveOrder(tf_id=tf.id, waypoint=goal, speed_kn=min(32, round(distance_nm(tf.pos, goal) / KEEP_PACE_HOURS, 1)))
         goal = w.centre

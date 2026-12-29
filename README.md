@@ -62,7 +62,7 @@ A scenario has an optional `area`: `west`, `east`, `south` and `north` in degree
 
 `data/places.json` has one list for all scenarios. Each base in a scenario needs an entry with the same name.
 
-- `rank`: 1 shows at every zoom, 2 from zoom 5.5, 3 from zoom 6.8. Reports use only ranks 1 and 2.
+- `rank`: 1 shows at every zoom, 2 from about zoom 5.5, 3 from about zoom 6.8 (later on a large screen). Reports use only ranks 1 and 2.
 - `kinds`: what the place was during the war as a whole, not on one date.
 - `wide`: a large island. Reports do not measure from the middle of it.
 - `source`: where the position was checked. Most positions come from [GeoNames](https://www.geonames.org/) (CC BY 4.0).

@@ -91,6 +91,31 @@ def test_names_hide_nothing(open_page, game, zoom):
         assert page.evaluate(OVERLAPS) == []
 
 
+def test_names_stay_on_a_narrow_map(open_page, game):
+    page = ready(open_page(game(), width=375, height=800))
+    boxes = """() => { const m = map.getContainer().getBoundingClientRect(); return [...document.querySelectorAll(".place.shown span")]
+      .map((e) => [e.textContent, e.getBoundingClientRect()]).filter(([, r]) => r.x < m.x || r.right > m.right || r.y < m.y || r.bottom > m.bottom).map(([n]) => n); }"""
+    assert names(page) and page.evaluate(boxes) == []
+    look(page, 147.6, -8.2, 6)
+    assert names(page) and page.evaluate(boxes) == []
+
+
+def test_a_large_screen_opens_with_major_places_only(open_page, game):
+    page = ready(open_page(game(), width=2560, height=1440))
+    assert page.locator(".place.shown.r1").count() >= 10
+    expect(page.locator(".place.shown.r2")).to_have_count(0)
+    page.evaluate("map.jumpTo({ center: [158, -8], zoom: map.getZoom() + 1 })")
+    assert page.locator(".place.shown.r2").count() >= 5
+
+
+def test_an_area_can_be_the_whole_world_round(open_page, game):
+    s = morning()
+    s.area = Area(south=-60, north=60, west=-180, east=180)
+    page = ready(open_page(game(s)))
+    look(page, 156, -6, 5)
+    assert "Rabaul" in names(page)
+
+
 def test_the_button_is_remembered(open_page, game):
     page = ready(open_page(game()))
     button = page.get_by_role("button", name="Places")
