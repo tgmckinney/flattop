@@ -7,6 +7,8 @@ WW2 Pacific carrier campaign aid. The engine runs in phases, with simultaneous o
 | Module | Role |
 |---|---|
 | `model.py` | `GameState`: umpire truth (task forces, bases, contacts, missions, log) |
+| `landing.py` | Transports that unload at their force's `objective`: 1 hour to anchor, then 1 load an hour, up to 8 |
+| `score.py` | Points and the winner, for a game with `keep_score` |
 | `places.py` | The places of the Pacific war (`data/places.json`), and words for a position: "60 nm north-east of Tulagi" |
 | `orders.py` | Per-phase orders: move, CAP, flight deck, search, strike |
 | `engine.py` | `step()` (fixed phase), `advance()` (run until something happens), `resolve_pending()` (tabletop result in) |

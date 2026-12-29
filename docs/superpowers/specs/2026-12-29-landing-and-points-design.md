@@ -92,8 +92,8 @@ The side with more points at the end wins. If neither has 50, or both have the s
 
 ## The bot
 
-- **Landing force:** it stays to unload by night. By day it still turns away from carriers that can reach it, unless it has 3 hours or less to go **(call)**. It comes back when the threat is gone. When all is ashore, it goes to its nearest own base.
-- **Covering carriers:** with no enemy carrier known, a carrier group goes to a point 120 nm from the objective, on the side it comes from, while a landing of its side is within 24 hours or in progress **(call)**. All its present rules about threats, cloud and night come first.
+- **Landing force:** it stays to unload by night. By day it still turns away from carriers that can reach it, unless it has 1 hour or less to go **(call)** (tuned from 3). It comes back when the threat is gone. When all is ashore, it goes to its nearest own base.
+- **Covering carriers:** with no enemy carrier known, a carrier group goes to a point 200 nm from the objective (tuned from 120), on the side it comes from, while a landing of its side is within 24 hours or in progress **(call)**. All its present rules about threats, cloud and night come first.
 - **Against a landing:** with no enemy carrier known, a carrier group closes on reported transports as it does on carriers. Strikes already accept transports as targets.
 
 ## Facts measured

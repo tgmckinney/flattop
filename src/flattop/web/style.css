@@ -66,6 +66,10 @@ pre { white-space: pre-wrap; font-size: 12px; background: #0c1d2c; padding: 8px;
 .gl.lat { left: 6px; transform: translateY(-50%); }
 .maplibregl-canvas.picking { cursor: crosshair; }
 
+/* A landing: one box for each load ashore. */
+.boat { display: grid; grid-template-columns: minmax(0, 8em) auto 1fr; gap: 8px; align-items: center; margin: 3px 0; }
+.loads { display: inline-flex; gap: 2px; } .loads i { width: 9px; height: 9px; border: 1px solid var(--dim); border-radius: 1px; } .loads i.on { background: var(--accent); border-color: var(--accent); }
+
 /* Place names: quiet, under every marker. A click on one goes through to the map. */
 .places { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .place { position: absolute; left: 0; top: 0; visibility: hidden; color: #c3cfd6; font-size: 10.5px; line-height: 13px; white-space: nowrap; text-shadow: 0 0 2px #04101a, 0 0 3px #04101a, 0 0 3px #04101a; }

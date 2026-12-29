@@ -25,6 +25,9 @@ Doctrine, kept deliberately simple:
   - By day, a surface group inside enemy carrier air reach (the longest dive or torpedo bomber radius)
     hides under nearby cloud, else steams directly out of reach. Otherwise it keeps its orders.
   - A crippled surface group (more than half its ships hit or sunk) retires as a crippled carrier group does.
+- Landings: transports stay at their objective to unload. Carriers that can reach them by day drive them off, unless
+  STAY_HOURS or less remain. When all is ashore they go home. With no enemy carrier known, carrier groups cover a
+  landing of their own side, and close on enemy transports as they do on carriers.
 - No group leaves the game area. A retreat that would leave it turns along the edge, and a group with the enemy
   close in a corner stops there. A group that goes after ships outside waits at the edge; aircraft do not.
 """
@@ -36,6 +39,7 @@ from datetime import datetime, timedelta
 from flattop.contacts import intercept
 from flattop.deck import limit
 from flattop.geo import Area, Pos, bearing_deg, destination, distance_nm
+from flattop.landing import hours_left, to_land, unloading
 from flattop.model import Airbase, AircraftType, EventKind, Planes, Ship, TaskForce, add_planes, share_planes
 from flattop.orders import CapOrder, DeckOrder, MoveOrder, Orders, SearchOrder, StrikeOrder
 from flattop.view import ContactView, SideView, WeatherView
@@ -43,7 +47,7 @@ from flattop.view import ContactView, SideView, WeatherView
 # Events that make the bot re-plan mid-run. They never stop the player's clock (see `Store.interrupts`).
 WAKE_ON: frozenset[EventKind] = frozenset(
     {"sighting", "snooper", "strike_recovered", "search_returned", "strike_missed", "surface_contact", "surface_action",
-     "strike_waiting", "deck_warning", "dusk", "dawn"}
+     "strike_waiting", "deck_warning", "dusk", "dawn", "unload_done"}
 )
 SNOOPER_MEMORY_MINUTES = 180
 FRESH_MINUTES = 180  # older contacts are too vague to strike
@@ -67,6 +71,10 @@ TRANSPORT_KN = 10  # a group held to the speed of its transports
 NIGHT_AVOID_NM = 2 * SURFACE_KN  # carriers keep at least two hours' steaming from enemy ships after dark
 NIGHT_AVOID_RUN_NM = 100
 OUT_OF_REACH_MARGIN_NM = 30
+STAY_HOURS = 1  # a landing with no more than this to go is finished under threat
+COVER_NM = 200  # how far from a landing its carriers wait
+COVER_BAND_NM = 20
+COVER_HOURS = 24  # how long before the landing they take their place
 EDGE_DEG = 0.1  # a course along the edge curves a little, so stay this far inside
 WARSHIPS = ("BB", "CA", "CL", "DD")
 
@@ -292,7 +300,7 @@ def _surface_move(tf: TaskForce, v: SideView, types: dict[str, AircraftType]) ->
         reach = max((t.strike_radius_nm for t in types.values() if t.role in ("dive", "torpedo")), default=0)
         threats = [c for c in _fresh(v) if "carrier" in c.description
                    and distance_nm(tf.pos, c.estimated_pos) <= reach + OUT_OF_REACH_MARGIN_NM]
-        if threats:
+        if threats and not (transports and unloading(tf, v.time) and hours_left(tf, v.time) <= STAY_HOURS):
             c = min(threats, key=lambda c: distance_nm(tf.pos, c.estimated_pos))
             if m := _shelter(tf, v):
                 return m
@@ -301,7 +309,14 @@ def _surface_move(tf: TaskForce, v: SideView, types: dict[str, AircraftType]) ->
         if not transports:
             return None
     if transports:
-        if tf.objective is None or distance_nm(tf.pos, tf.objective) < 1:
+        if tf.objective is None:
+            return None
+        if not to_land(tf):
+            home = min((b.pos for b in v.airbases), key=lambda p: distance_nm(tf.pos, p), default=None)
+            if home is None or distance_nm(tf.pos, home) < 1:
+                return None
+            return MoveOrder(tf_id=tf.id, waypoint=home, speed_kn=speed)
+        if distance_nm(tf.pos, tf.objective) < 1:
             return None
         return MoveOrder(tf_id=tf.id, waypoint=tf.objective, speed_kn=speed)
     run = SURFACE_KN * _hours_to_dawn(v)
@@ -314,6 +329,18 @@ def _surface_move(tf: TaskForce, v: SideView, types: dict[str, AircraftType]) ->
         return None
     _, aim = max(reachable, key=lambda ca: (_score(ca[0]), -distance_nm(tf.pos, ca[1])))
     return MoveOrder(tf_id=tf.id, waypoint=aim, speed_kn=SURFACE_KN)
+
+
+def _cover(tf: TaskForce, v: SideView) -> MoveOrder | None:
+    """Wait near a landing of our own side, on the side that the group comes from."""
+    goals = [t.objective for t in v.task_forces if t.objective and to_land(t)
+             and distance_nm(t.pos, t.objective) <= COVER_HOURS * TRANSPORT_KN]
+    if not goals:
+        return None
+    goal = min(goals, key=lambda p: distance_nm(tf.pos, p))
+    if abs(distance_nm(tf.pos, goal) - COVER_NM) <= COVER_BAND_NM:
+        return MoveOrder(tf_id=tf.id, waypoint=None, speed_kn=0) if tf.waypoint and tf.speed_kn else None
+    return MoveOrder(tf_id=tf.id, waypoint=destination(goal, bearing_deg(goal, tf.pos), COVER_NM), speed_kn=HIDE_KN)
 
 
 def _move(tf: TaskForce, v: SideView, types: dict[str, AircraftType]) -> MoveOrder | None:
@@ -329,9 +356,12 @@ def _move(tf: TaskForce, v: SideView, types: dict[str, AircraftType]) -> MoveOrd
     memory = FRESH_MINUTES if v.is_day else NIGHT_MEMORY_MINUTES
     carriers = [c for c in v.contacts if "carrier" in c.description and c.age_minutes <= memory]
     threatened = bool(carriers or _recent_snoopers(v))
-    if not reach or not carriers:
-        return _shelter(tf, v) if threatened else None
-    c = min(carriers, key=lambda c: distance_nm(tf.pos, c.estimated_pos))
+    if threatened and not (reach and carriers) and (m := _shelter(tf, v)):
+        return m
+    landings = [c for c in v.contacts if "transport" in c.description and c.age_minutes <= memory]
+    if not reach or not (carriers or landings):
+        return _cover(tf, v)
+    c = min(carriers or landings, key=lambda c: distance_nm(tf.pos, c.estimated_pos))
     d = distance_nm(tf.pos, c.estimated_pos)
     if d <= reach * RANGE_MARGIN:  # in range: hide if cloud is near enough to keep the target in range
         return _shelter(tf, v, ok=lambda p: distance_nm(p, c.estimated_pos) <= reach * RANGE_MARGIN)
