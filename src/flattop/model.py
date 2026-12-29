@@ -37,6 +37,28 @@ class AircraftType(BaseModel):
     air_combat: float = 1.0
 
 
+EventKind = Literal[
+    "dawn",
+    "dusk",
+    "waypoint",
+    "sighting",
+    "snooper",  # your group spotted the enemy scout that found it
+    "search_returned",
+    "strike_launched",
+    "strike_missed",
+    "attack",
+    "engagement_pending",
+    "strike_recovered",
+    "aircraft_lost",
+    "ship_sunk",
+    "surface_contact",  # your group found enemy ships by radar or lookouts (private)
+    "surface_action",  # a gun and torpedo action; both sides get their own report
+    "repaired",  # damage control fixed a hit
+]
+
+Planes = dict[str, int]  # aircraft by type key; no zero entries
+
+
 class ShipRatings(BaseModel):
     """What a ship can do. Each ship keeps her own copy, so a later edit to the library changes new games only."""
 
@@ -87,6 +109,105 @@ class HitReport(BaseModel):
     points: int = Field(ge=1)
 
 
+class Landed(BaseModel):
+    """Planes on the flight deck that take on fuel after landing."""
+
+    aircraft: Planes
+    ready_at: datetime
+
+
+class Patrol(BaseModel):
+    aircraft: Planes
+    up_since: datetime
+
+
+class Returning(BaseModel):
+    """Planes over the ship that wait to land."""
+
+    aircraft: Planes
+    label: str  # "Strike A-K1"
+    kind: EventKind
+    circled: int = 0  # minutes in the air with the deck closed
+
+
+class StrikePrep(BaseModel):
+    """One carrier's part of a strike that has not left yet."""
+
+    id: str  # shared by every carrier in the strike; becomes the mission id
+    aircraft: Planes  # still aboard for this strike, on deck or below
+    up: Planes = Field(default_factory=dict)  # the part of `aircraft` that is on deck
+    contact_id: str | None = None
+    aim: Pos | None = None  # a point on the map, in place of a contact
+    when: Literal["launch", "deck", "below"] = "launch"
+    armed_at: datetime
+    ready_at: datetime | None = None  # when every plane of this part was on deck
+    launching: bool = False
+    clearing: bool = False  # on the way down
+    standing_down: bool = False
+    stand_down_at: datetime | None = None  # planes are unarmed at this time; set when all are below
+
+
+class Block(BaseModel):
+    """One bar on the deck schedule."""
+
+    lane: Literal["strike", "scouts", "patrol", "deck"]
+    kind: Literal["arm", "up", "ready", "launch", "down", "flying", "circle", "land", "refuel", "strike", "open"]
+    start: datetime
+    end: datetime
+    planes: int = 0
+
+
+class Deck(BaseModel):
+    below: Planes = Field(default_factory=dict)  # in the hangar, fueled, not armed
+    strike: StrikePrep | None = None
+    landed: list[Landed] = Field(default_factory=list)
+    patrols: list[Patrol] = Field(default_factory=list)
+    want_patrol: int = 0
+    returning: list[Returning] = Field(default_factory=list)
+    landings_first: bool = False
+    recent: list[Block] = Field(default_factory=list)  # the last 30 minutes of work
+
+    @property
+    def aboard(self) -> Planes:
+        return add_planes(self.below, self.strike.aircraft if self.strike else {}, *(x.aircraft for x in self.landed))
+
+    @property
+    def in_air(self) -> Planes:
+        """Patrols and planes that wait to land. Strikes and scouts have missions of their own."""
+        return add_planes(*(p.aircraft for p in self.patrols), *(r.aircraft for r in self.returning))
+
+
+def add_planes(*groups: Planes) -> Planes:
+    out: Planes = {}
+    for g in groups:
+        for k, n in g.items():
+            if n:
+                out[k] = out.get(k, 0) + n
+    return out
+
+
+def take_planes(pool: Planes, take: Planes) -> None:
+    """Remove `take` from `pool` in place, and drop types that run out."""
+    for k, n in take.items():
+        left = pool.get(k, 0) - n
+        assert left >= 0, f"{k}: {n} wanted, {pool.get(k, 0)} there"
+        if left:
+            pool[k] = left
+        else:
+            pool.pop(k, None)
+
+
+def share_planes(n: int, weights: list[int]) -> list[int]:
+    """Split `n` by weight: largest remainder first, ties to the first."""
+    total = sum(weights) or len(weights)
+    weights = weights if sum(weights) else [1] * len(weights)
+    out = [n * w // total for w in weights]
+    order = sorted(range(len(weights)), key=lambda i: (-(n * weights[i] % total), i))
+    for i in order[: n - sum(out)]:
+        out[i] += 1
+    return out
+
+
 class Ship(BaseModel):
     name: str
     type: ShipType
@@ -98,6 +219,7 @@ class Ship(BaseModel):
     aa: int | None = Field(default=None, ge=1, le=10)  # scenario override of the class AA rating
     ratings: ShipRatings
     hits: list[Hit] = Field(default_factory=list)  # oldest first
+    deck: Deck | None = None  # carriers only
 
     @model_validator(mode="before")
     @classmethod
@@ -145,12 +267,21 @@ class TaskForce(BaseModel):
     waypoint: Pos | None = None
     objective: Pos | None = None  # scenario mission (e.g. a landing); the bot steers here, players may ignore it
     ships: list[Ship]
-    air: dict[str, int] = Field(default_factory=dict)  # ready aircraft by type key
-    cap: int = 0  # fighters held for combat air patrol
+    air: Planes = Field(default_factory=dict)  # floatplanes that ride on cruisers; carrier aircraft are on `Ship.deck`
+    cap: int = 0  # only in games saved before carriers had decks
+    forming: dict[str, dict[str, Planes]] = Field(default_factory=dict)  # strike id -> ship -> planes up, forming
 
     @property
     def afloat(self) -> list[Ship]:
         return [s for s in self.ships if not s.sunk]
+
+    @property
+    def carriers(self) -> list[Ship]:
+        return [s for s in self.ships if s.type in ("CV", "CVL") and not s.sunk]
+
+    @property
+    def aboard(self) -> Planes:
+        return add_planes(self.air, *(s.deck.aboard for s in self.carriers if s.deck))
 
     @property
     def can_operate_aircraft(self) -> bool:
@@ -201,6 +332,7 @@ class SearchMission(BaseModel):
     bearing_to: float
     radius_nm: float
     launched_at: datetime
+    ship: str | None = None  # home carrier; None for floatplanes and bases
     checked: list[str] = Field(default_factory=list)
 
 
@@ -208,8 +340,9 @@ class StrikeMission(BaseModel):
     id: str
     side: Side
     source_id: str
-    contact_id: str
-    aircraft: dict[str, int]
+    contact_id: str | None = None  # None: sent to a point on the map
+    aircraft: Planes
+    parts: dict[str, Planes] = Field(default_factory=dict)  # the same planes by home carrier; empty for a base
     aim: Pos
     launched_at: datetime
     arrive_at: datetime
@@ -296,26 +429,6 @@ class EngagementResult(BaseModel):
         return self
 
 
-EventKind = Literal[
-    "dawn",
-    "dusk",
-    "waypoint",
-    "sighting",
-    "snooper",  # your group spotted the enemy scout that found it
-    "search_returned",
-    "strike_launched",
-    "strike_missed",
-    "attack",
-    "engagement_pending",
-    "strike_recovered",
-    "aircraft_lost",
-    "ship_sunk",
-    "surface_contact",  # your group found enemy ships by radar or lookouts (private)
-    "surface_action",  # a gun and torpedo action; both sides get their own report
-    "repaired",  # damage control fixed a hit
-]
-
-
 class Event(BaseModel):
     time: datetime
     kind: EventKind
@@ -397,6 +510,47 @@ class GameState(BaseModel):
     start_air: dict[Side, dict[str, int]] = Field(default_factory=dict)  # aircraft at the start; empty in older games
     # Per-side counters: a shared counter would let a player infer enemy activity from gaps in their own ids.
     next_id: dict[str, int] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _planes_to_carriers(self) -> Self:
+        """Games saved before carriers had decks keep one pool of aircraft for each task force."""
+        for tf in self.task_forces:
+            carriers = tf.carriers
+            if carriers and all(c.deck is None for c in carriers):
+                weights = [c.ratings.hangar for c in carriers]
+                decks = [Deck() for _ in carriers]
+                for k in [k for k in sorted(tf.air) if self.needs_deck(k)]:
+                    for d, n in zip(decks, share_planes(tf.air.pop(k), weights), strict=True):
+                        if n:
+                            d.below[k] = n
+                up: list[Planes] = [{} for _ in carriers]
+                fighters = [k for k in sorted(add_planes(*(d.below for d in decks))) if self.aircraft_types[k].role == "fighter"]
+                for _ in range(tf.cap):
+                    k = next(k for k in fighters if any(d.below.get(k) for d in decks))
+                    i = max(range(len(decks)), key=lambda i: (decks[i].below.get(k, 0), -i))
+                    take_planes(decks[i].below, {k: 1})
+                    up[i] = add_planes(up[i], {k: 1})
+                tf.cap = 0
+                for c, d, p in zip(carriers, decks, up, strict=True):
+                    if p:
+                        d.patrols, d.want_patrol = [Patrol(aircraft=p, up_since=self.time)], sum(p.values())
+                    c.deck = d
+                for m in self.strikes:
+                    if m.source_id == tf.id and not m.parts:
+                        for k, n in m.aircraft.items():
+                            for c, x in zip(carriers, share_planes(n, weights), strict=True):
+                                if x:
+                                    m.parts.setdefault(c.name, {})[k] = x
+                for q in self.searches:
+                    if q.source_id == tf.id and q.ship is None and self.needs_deck(q.aircraft):
+                        q.ship = carriers[0].name
+        for s in (s for t in self.task_forces for s in t.ships if s.deck is None and s.type in ("CV", "CVL")):
+            s.deck = Deck()
+        return self
+
+    def needs_deck(self, key: str) -> bool:
+        """Search types are floatplanes or flying boats, so they use no flight deck."""
+        return self.aircraft_types[key].role != "search"
 
     def new_id(self, prefix: str, side: Side | None = None) -> str:
         """`side=None` is for umpire-only objects (engagements)."""

@@ -47,7 +47,7 @@ def test_cloud_cuts_search_chance():
 def test_search_cannot_see_into_solid_cloud():
     s = staged(load_scenario("eastern_solomons"))
     s.weather = [front_over(s, "KB", search_factor=0.0)]
-    o = {US: Orders(searches=[SearchOrder(source_id="TF16", aircraft="SBD", count=8, bearing_from=320, bearing_to=40)])}
+    o = {US: Orders(searches=[SearchOrder(source_id="TF16", ship="Enterprise", aircraft="SBD", count=8, bearing_from=320, bearing_to=40)])}
     r = advance(s, o, resolver=AUTO, stop_on=frozenset(), max_minutes=150)
     assert not any(c.target_id == "KB" for c in r.state.contacts), "Kido Butai is under solid cloud"
 
@@ -58,7 +58,7 @@ def _strike_on_offset_report(s: GameState) -> list:
     s.contacts.append(Contact(id="A-C9", side=US, target_id="KB", reported_at=s.time,
                               reported_pos=destination(kb.pos, 90, 20), reported_course=0, reported_speed_kn=0,
                               error_nm=20, description="2 carriers"))
-    o = {US: Orders(strikes=[StrikeOrder(source_id="TF16", contact_id="A-C9", aircraft={"SBD": 12})])}
+    o = {US: Orders(strikes=[StrikeOrder(source_id="TF16", contact_id="A-C9", parts={"Enterprise": {"SBD": 12}})])}
     return advance(s, o, resolver=AUTO, stop_on=frozenset({"attack", "strike_missed"}), max_minutes=180).events
 
 

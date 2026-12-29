@@ -15,7 +15,7 @@ from flattop.resolve import AutoResolver
 from flattop.scenario import load_scenario
 from flattop.server import create_app
 
-SEARCH = Orders(searches=[SearchOrder(source_id="TF16", aircraft="SBD", count=8, bearing_from=320, bearing_to=40)])
+SEARCH = Orders(searches=[SearchOrder(source_id="TF16", ship="Enterprise", aircraft="SBD", count=8, bearing_from=320, bearing_to=40)])
 
 
 @pytest.fixture
@@ -64,7 +64,7 @@ def pending_air_battle(api: TestClient, db: str) -> tuple[str, GameState]:
     put_state(db, seats["umpire"], s)
     submit(api, seats["japan"])
     cid = kb_contact_id(submit(api, seats["allied"], SEARCH), s)
-    submit(api, seats["allied"], Orders(strikes=[StrikeOrder(source_id="TF16", contact_id=cid, aircraft={"SBD": 20, "TBF": 10})]), advance="run")
+    submit(api, seats["allied"], Orders(strikes=[StrikeOrder(source_id="TF16", contact_id=cid, parts={"Enterprise": {"SBD": 20, "TBF": 10}})]), advance="run")
     body = submit(api, seats["japan"], advance="run")
     assert body["status"]["awaiting_umpire"]
     return seats["umpire"], GameState.model_validate(api.get(f"/api/seats/{seats['umpire']}").json()["state"])
@@ -91,7 +91,7 @@ def test_players_get_views_umpire_gets_truth(api):
 def test_two_player_phase_flow(api):
     seats = new_game(api, mode="two_player", phase_minutes=60)
     t0 = api.get(f"/api/seats/{seats['allied']}").json()["view"]["time"]
-    bad = Orders(strikes=[StrikeOrder(source_id="TF16", contact_id="A-C1", aircraft={"SBD": 1})])
+    bad = Orders(strikes=[StrikeOrder(source_id="TF16", contact_id="A-C1", parts={"Enterprise": {"SBD": 1}})])
     submit(api, seats["allied"], bad, ok=422)
     body = submit(api, seats["allied"], advance="run")
     assert body["status"]["submitted"] == ["allied"] and body["view"]["time"] == t0  # waits for Japan
@@ -107,7 +107,7 @@ def test_umpire_tabletop_flow(api, db):
     submit(api, seats["japan"])
     body = submit(api, seats["allied"], SEARCH)
     cid = kb_contact_id(body, s)
-    strike = Orders(strikes=[StrikeOrder(source_id="TF16", contact_id=cid, aircraft={"SBD": 20, "TBF": 10, "F4F": 8})])
+    strike = Orders(strikes=[StrikeOrder(source_id="TF16", contact_id=cid, parts={"Enterprise": {"SBD": 20, "TBF": 10, "F4F": 8}})])
     submit(api, seats["allied"], strike, advance="run")
     body = submit(api, seats["japan"], advance="run")
     assert body["status"]["awaiting_umpire"]
@@ -188,7 +188,7 @@ def test_player_responses_never_leak_enemy_truth(api, db):
 
     body = both(SEARCH, "phase")
     cid = kb_contact_id(body, s)
-    both(Orders(strikes=[StrikeOrder(source_id="TF16", contact_id=cid, aircraft={"SBD": 20, "TBF": 10, "F4F": 8})]),
+    both(Orders(strikes=[StrikeOrder(source_id="TF16", contact_id=cid, parts={"Enterprise": {"SBD": 20, "TBF": 10, "F4F": 8}})]),
          "run")
     body = both(Orders(), "run")
     assert any(e["kind"] == "attack" for e in body["view"]["log"]), "strike should have attacked"
@@ -289,7 +289,7 @@ def test_report_for_an_old_game(api, db):
     seats = new_game(api, mode="solo")
     s = load_scenario("eastern_solomons")
     s.time = s.end
-    s.tf("TF16").air["F4F"] -= 4
+    s.tf("TF16").carriers[0].deck.below["F4F"] -= 4
     with sqlite3.connect(db) as c:
         c.execute("UPDATE games SET state_json = ?", (json.dumps(as_old_save(s)),))
     r = api.get(f"/api/seats/{seats['allied']}/report")

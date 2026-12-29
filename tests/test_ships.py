@@ -16,11 +16,13 @@ from flattop.model import (
     GameState,
     Hit,
     HitReport,
+    Patrol,
     Ship,
     Side,
     StrikeMission,
     SurfaceAction,
     SurfaceResult,
+    take_planes,
 )
 from flattop.resolve import FLAK_PER_POINT, AutoResolver, AutoSurfaceResolver, TabletopResolver, TabletopSurfaceResolver
 from flattop.scenario import load_scenario
@@ -242,7 +244,9 @@ def two_strikes_on_kido_butai(s0: GameState) -> GameState:
     s = s0
     s.time, s.weather = NOON, []
     kb = s.tf("KB")
-    kb.cap = 12
+    zuikaku = kb.carriers[1].deck
+    take_planes(zuikaku.below, {"A6M": 12})
+    zuikaku.patrols = [Patrol(aircraft={"A6M": 12}, up_since=NOON)]
     for i in (1, 2):
         s.strikes.append(StrikeMission(id=f"A-K{i}", side=US, source_id="TF16", contact_id="A-C1", aircraft={"SBD": 10, "TBF": 5},
                                        aim=kb.pos, launched_at=NOON, arrive_at=NOON))

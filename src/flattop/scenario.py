@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections import Counter
 from importlib.resources import files
 
-from flattop.model import GameState, Side
+from flattop.model import GameState, Side, TaskForce
 from flattop.ships import rate_ships
 
 
@@ -23,6 +23,13 @@ def aircraft_of(state: GameState, side: Side) -> dict[str, int]:
     for u in [*state.task_forces, *state.airbases]:
         if u.side is side:
             total.update(u.air)
+            if isinstance(u, TaskForce):
+                for d in (s.deck for s in u.ships if s.deck):
+                    total.update(d.aboard)
+                    total.update(d.in_air)
+                for parts in u.forming.values():
+                    for p in parts.values():
+                        total.update(p)
     for s in state.searches:
         if s.side is side:
             total[s.aircraft] += s.count

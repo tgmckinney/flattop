@@ -28,7 +28,7 @@ from datetime import datetime, timedelta
 
 from flattop.contacts import intercept
 from flattop.geo import Pos, bearing_deg, destination, distance_nm
-from flattop.model import Airbase, AircraftType, EventKind, TaskForce
+from flattop.model import Airbase, AircraftType, EventKind, Planes, TaskForce, add_planes, share_planes
 from flattop.orders import CapOrder, MoveOrder, Orders, SearchOrder, StrikeOrder
 from flattop.view import ContactView, SideView, WeatherView
 
@@ -128,25 +128,54 @@ def _search_axis(u: Unit, v: SideView, radius_nm: float = 0) -> float:
     return (v.time.hour * 90) % 360
 
 
+def _planes(u: Unit) -> Planes:
+    return u.aboard if isinstance(u, TaskForce) else u.air
+
+
 def _search(u: Unit, v: SideView, types: dict[str, AircraftType]) -> SearchOrder | None:
-    dedicated = [k for k, n in u.air.items() if n > 0 and types[k].role == "search"]
-    scouts = [k for k, n in u.air.items() if n > 0 and types[k].role in BOMBER_ROLES and types[k].search_radius_nm > 0]
+    ship = None
+    planes = _planes(u)
+    dedicated = [k for k, n in planes.items() if n > 0 and types[k].role == "search"]
+    scouts = [k for k, n in planes.items() if n > 0 and types[k].role in BOMBER_ROLES and types[k].search_radius_nm > 0]
     if dedicated:
         k = max(dedicated, key=lambda k: types[k].search_radius_nm)
-        count = u.air[k]
+        count = planes[k]
     elif scouts:
-        k = max(scouts, key=lambda k: u.air[k])
-        count = max(2, round(u.air[k] * SEARCH_SHARE))
+        k = max(scouts, key=lambda k: planes[k])
+        count = max(2, round(planes[k] * SEARCH_SHARE))
+        if isinstance(u, TaskForce):
+            home = max((c for c in u.carriers if c.deck and not c.deck_out), key=lambda c: c.deck.below.get(k, 0), default=None)
+            if home is None or not home.deck.below.get(k):
+                return None
+            ship, count = home.name, min(count, home.deck.below[k])
     else:
         return None
     width = min(359, count * SEARCH_DEG_PER_PLANE)  # 359, not 360: equal bearings mean all-round
     axis = _search_axis(u, v, types[k].search_radius_nm)
-    return SearchOrder(source_id=u.id, aircraft=k, count=count,
+    return SearchOrder(source_id=u.id, ship=ship, aircraft=k, count=count,
                        bearing_from=round(axis - width / 2) % 360, bearing_to=round(axis + width / 2) % 360)
 
 
+def _ready(u: Unit) -> Planes:
+    """Planes that a strike can take: only from decks that work."""
+    if isinstance(u, TaskForce):
+        return add_planes(*(c.deck.below for c in u.carriers if c.deck and not c.deck_out))
+    return u.air
+
+
+def _parts(tf: TaskForce, aircraft: Planes) -> dict[str, Planes]:
+    """Share a strike among the carriers by what each one has."""
+    decks = [c for c in tf.carriers if c.deck and not c.deck_out]
+    out: dict[str, Planes] = {}
+    for k, n in aircraft.items():
+        for c, x in zip(decks, share_planes(n, [c.deck.below.get(k, 0) for c in decks]), strict=True):
+            if x:
+                out.setdefault(c.name, {})[k] = x
+    return out
+
+
 def _strike(u: Unit, c: ContactView, free_fighters: dict[str, int], types: dict[str, AircraftType]) -> StrikeOrder | None:
-    bombers = {k: n for k, n in u.air.items() if n > 0 and types[k].role in BOMBER_ROLES and types[k].strike_radius_nm > 0}
+    bombers = {k: n for k, n in _ready(u).items() if n > 0 and types[k].role in BOMBER_ROLES and types[k].strike_radius_nm > 0}
     for _ in range(3):  # dropping slow or short-legged types changes the intercept; settle it
         if not bombers:
             return None
@@ -163,7 +192,10 @@ def _strike(u: Unit, c: ContactView, free_fighters: dict[str, int], types: dict[
         return None
     escort = {k: int(n * ESCORT_SHARE) for k, n in free_fighters.items()
               if d <= types[k].strike_radius_nm * RANGE_MARGIN and types[k].speed_kn >= speed}
-    return StrikeOrder(source_id=u.id, contact_id=c.id, aircraft={**bombers, **{k: n for k, n in escort.items() if n}})
+    aircraft = {**bombers, **{k: n for k, n in escort.items() if n}}
+    if isinstance(u, TaskForce):
+        return StrikeOrder(source_id=u.id, contact_id=c.id, parts=_parts(u, aircraft))
+    return StrikeOrder(source_id=u.id, contact_id=c.id, aircraft=aircraft)
 
 
 def _carriers(tf: TaskForce) -> tuple[int, int]:
@@ -253,7 +285,7 @@ def _move(tf: TaskForce, v: SideView, types: dict[str, AircraftType]) -> MoveOrd
         return _retire(tf, v)
     if m := _avoid_at_night(tf, v):
         return m
-    reach = max((types[k].strike_radius_nm for k, n in tf.air.items()
+    reach = max((types[k].strike_radius_nm for k, n in tf.aboard.items()
                  if n > 0 and types[k].role in BOMBER_ROLES), default=0)
     memory = FRESH_MINUTES if v.is_day else NIGHT_MEMORY_MINUTES
     carriers = [c for c in v.contacts if "carrier" in c.description and c.age_minutes <= memory]
@@ -289,16 +321,21 @@ def bot_orders(v: SideView) -> Orders:
     for u in [*v.task_forces, *v.airbases]:
         if not u.can_operate_aircraft:
             continue
-        fighters = {k: n for k, n in u.air.items() if types[k].role == "fighter" and n > 0}
-        cap = u.cap
-        if isinstance(u, TaskForce) and fighters:
-            want = round(sum(fighters.values()) * CAP_SHARE)
-            if want != u.cap:
-                o.cap.append(CapOrder(unit_id=u.id, fighters=want))
-                cap = want
+        cap = 0 if isinstance(u, TaskForce) else u.cap
+        free = {k: n for k, n in _ready(u).items() if types[k].role == "fighter" and n > 0}
+        for c in u.carriers if isinstance(u, TaskForce) else []:
+            if c.deck is None or c.deck_out:
+                continue
+            up = sum(n for p in c.deck.patrols for n in p.aircraft.values())
+            want = round((up + sum(n for k, n in c.deck.below.items() if types[k].role == "fighter")) * CAP_SHARE)
+            if want != c.deck.want_patrol or want > up:
+                o.cap.append(CapOrder(unit_id=u.id, ship=c.name, fighters=want))
+                for k in sorted(free):
+                    take = min(want - up, free[k])
+                    free[k] -= max(0, take)
+                    up += max(0, take)
         if not v.is_day:
             continue
-        free = dict(fighters)  # engine holds CAP from fighter types in key order
         for k in sorted(free):
             take = min(cap, free[k])
             free[k] -= take

@@ -30,7 +30,7 @@ def test_bot_finds_and_strikes():
     assert "sighting" in kinds and "strike_launched" in kinds
     assert kinds.index("sighting") < kinds.index("strike_launched")
     assert any(e.kind == "attack" and US in e.visible_to for e in events), "US carriers should come under attack"
-    assert s.tf("KB").cap > 0
+    assert any(c.deck.want_patrol for c in s.tf("KB").carriers)
 
 
 def test_bot_is_blind_to_enemy_truth():
@@ -127,7 +127,7 @@ def test_snooper_warns_the_found_side_and_steers_bot_searches():
     from flattop.orders import SearchOrder
 
     s = staged(load_scenario("eastern_solomons"))
-    us = {US: Orders(searches=[SearchOrder(source_id="TF16", aircraft="SBD", count=8, bearing_from=320, bearing_to=40)])}
+    us = {US: Orders(searches=[SearchOrder(source_id="TF16", ship="Enterprise", aircraft="SBD", count=8, bearing_from=320, bearing_to=40)])}
     snoops = []
     for seed in range(1, 6):  # the spot roll is random; across a few seeds it must happen
         s2 = s.model_copy(update={"seed": seed}, deep=True)

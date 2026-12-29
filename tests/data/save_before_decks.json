@@ -1,0 +1,1615 @@
+{
+ "scenario": "Eastern Solomons, 23-25 August 1942 (approximate order of battle and positions)",
+ "seed": 1942,
+ "time": "1942-08-23T09:40:00",
+ "end": "1942-08-25T23:50:00",
+ "tick": 34,
+ "tick_minutes": 10,
+ "daylight": {
+  "sunrise": "06:10:00",
+  "sunset": "18:20:00"
+ },
+ "aircraft_types": {
+  "F4F": {
+   "key": "F4F",
+   "name": "F4F Wildcat",
+   "role": "fighter",
+   "speed_kn": 160.0,
+   "strike_radius_nm": 175.0,
+   "search_radius_nm": 0.0,
+   "hit_prob": 0.0,
+   "damage": 0,
+   "air_combat": 1.0
+  },
+  "SBD": {
+   "key": "SBD",
+   "name": "SBD Dauntless",
+   "role": "dive",
+   "speed_kn": 150.0,
+   "strike_radius_nm": 200.0,
+   "search_radius_nm": 250.0,
+   "hit_prob": 0.22,
+   "damage": 1,
+   "air_combat": 1.0
+  },
+  "TBF": {
+   "key": "TBF",
+   "name": "TBF Avenger",
+   "role": "torpedo",
+   "speed_kn": 145.0,
+   "strike_radius_nm": 200.0,
+   "search_radius_nm": 250.0,
+   "hit_prob": 0.12,
+   "damage": 2,
+   "air_combat": 1.0
+  },
+  "SOC": {
+   "key": "SOC",
+   "name": "SOC Seagull",
+   "role": "search",
+   "speed_kn": 110.0,
+   "strike_radius_nm": 0.0,
+   "search_radius_nm": 150.0,
+   "hit_prob": 0.0,
+   "damage": 0,
+   "air_combat": 1.0
+  },
+  "PBY": {
+   "key": "PBY",
+   "name": "PBY Catalina",
+   "role": "search",
+   "speed_kn": 110.0,
+   "strike_radius_nm": 0.0,
+   "search_radius_nm": 600.0,
+   "hit_prob": 0.0,
+   "damage": 0,
+   "air_combat": 1.0
+  },
+  "B17": {
+   "key": "B17",
+   "name": "B-17 Flying Fortress",
+   "role": "level",
+   "speed_kn": 170.0,
+   "strike_radius_nm": 800.0,
+   "search_radius_nm": 800.0,
+   "hit_prob": 0.03,
+   "damage": 1,
+   "air_combat": 1.0
+  },
+  "A6M": {
+   "key": "A6M",
+   "name": "A6M Zero",
+   "role": "fighter",
+   "speed_kn": 180.0,
+   "strike_radius_nm": 250.0,
+   "search_radius_nm": 0.0,
+   "hit_prob": 0.0,
+   "damage": 0,
+   "air_combat": 1.25
+  },
+  "D3A": {
+   "key": "D3A",
+   "name": "D3A Val",
+   "role": "dive",
+   "speed_kn": 160.0,
+   "strike_radius_nm": 250.0,
+   "search_radius_nm": 250.0,
+   "hit_prob": 0.22,
+   "damage": 1,
+   "air_combat": 1.0
+  },
+  "B5N": {
+   "key": "B5N",
+   "name": "B5N Kate",
+   "role": "torpedo",
+   "speed_kn": 160.0,
+   "strike_radius_nm": 250.0,
+   "search_radius_nm": 300.0,
+   "hit_prob": 0.15,
+   "damage": 2,
+   "air_combat": 1.0
+  },
+  "E13A": {
+   "key": "E13A",
+   "name": "E13A Jake",
+   "role": "search",
+   "speed_kn": 120.0,
+   "strike_radius_nm": 0.0,
+   "search_radius_nm": 300.0,
+   "hit_prob": 0.0,
+   "damage": 0,
+   "air_combat": 1.0
+  },
+  "H6K": {
+   "key": "H6K",
+   "name": "H6K Mavis",
+   "role": "search",
+   "speed_kn": 120.0,
+   "strike_radius_nm": 0.0,
+   "search_radius_nm": 600.0,
+   "hit_prob": 0.0,
+   "damage": 0,
+   "air_combat": 1.0
+  },
+  "G4M": {
+   "key": "G4M",
+   "name": "G4M Betty",
+   "role": "level",
+   "speed_kn": 170.0,
+   "strike_radius_nm": 600.0,
+   "search_radius_nm": 0.0,
+   "hit_prob": 0.04,
+   "damage": 1,
+   "air_combat": 1.0
+  }
+ },
+ "task_forces": [
+  {
+   "id": "TF11",
+   "side": "allied",
+   "name": "TF 11 (Saratoga)",
+   "pos": {
+    "lat": -9.922683964054702,
+    "lon": 162.6841443225269
+   },
+   "speed_kn": 0.0,
+   "waypoint": null,
+   "objective": null,
+   "ships": [
+    {
+     "name": "Saratoga",
+     "type": "CV",
+     "damage": 0,
+     "repairable": 0,
+     "radar_nm": 10.0,
+     "cls": "lexington",
+     "hull_no": "CV-3",
+     "aa": null,
+     "ratings": {
+      "aa": 6,
+      "capacity": 6,
+      "deck_out_at": 2,
+      "hangar": 90,
+      "guns": 1,
+      "torpedoes": 0,
+      "speed_kn": 33.0
+     },
+     "hits": [],
+     "days_out": 0,
+     "back_on": null
+    },
+    {
+     "name": "Minneapolis",
+     "type": "CA",
+     "damage": 0,
+     "repairable": 0,
+     "radar_nm": 10.0,
+     "cls": "new_orleans",
+     "hull_no": "CA-36",
+     "aa": null,
+     "ratings": {
+      "aa": 5,
+      "capacity": 4,
+      "deck_out_at": null,
+      "hangar": 0,
+      "guns": 3,
+      "torpedoes": 1,
+      "speed_kn": 32.7
+     },
+     "hits": [],
+     "days_out": 0,
+     "back_on": null
+    },
+    {
+     "name": "New Orleans",
+     "type": "CA",
+     "damage": 0,
+     "repairable": 0,
+     "radar_nm": 10.0,
+     "cls": "new_orleans",
+     "hull_no": "CA-32",
+     "aa": null,
+     "ratings": {
+      "aa": 5,
+      "capacity": 4,
+      "deck_out_at": null,
+      "hangar": 0,
+      "guns": 3,
+      "torpedoes": 1,
+      "speed_kn": 32.7
+     },
+     "hits": [],
+     "days_out": 0,
+     "back_on": null
+    },
+    {
+     "name": "Phelps",
+     "type": "DD",
+     "damage": 0,
+     "repairable": 0,
+     "radar_nm": 0.0,
+     "cls": "porter",
+     "hull_no": "DD-360",
+     "aa": null,
+     "ratings": {
+      "aa": 2,
+      "capacity": 2,
+      "deck_out_at": null,
+      "hangar": 0,
+      "guns": 1,
+      "torpedoes": 2,
+      "speed_kn": 37.0
+     },
+     "hits": [],
+     "days_out": 0,
+     "back_on": null
+    },
+    {
+     "name": "Farragut",
+     "type": "DD",
+     "damage": 0,
+     "repairable": 0,
+     "radar_nm": 0.0,
+     "cls": "farragut",
+     "hull_no": "DD-348",
+     "aa": null,
+     "ratings": {
+      "aa": 3,
+      "capacity": 2,
+      "deck_out_at": null,
+      "hangar": 0,
+      "guns": 1,
+      "torpedoes": 2,
+      "speed_kn": 37.0
+     },
+     "hits": [],
+     "days_out": 0,
+     "back_on": null
+    },
+    {
+     "name": "Worden",
+     "type": "DD",
+     "damage": 0,
+     "repairable": 0,
+     "radar_nm": 0.0,
+     "cls": "farragut",
+     "hull_no": "DD-352",
+     "aa": null,
+     "ratings": {
+      "aa": 3,
+      "capacity": 2,
+      "deck_out_at": null,
+      "hangar": 0,
+      "guns": 1,
+      "torpedoes": 2,
+      "speed_kn": 37.0
+     },
+     "hits": [],
+     "days_out": 0,
+     "back_on": null
+    },
+    {
+     "name": "Macdonough",
+     "type": "DD",
+     "damage": 0,
+     "repairable": 0,
+     "radar_nm": 0.0,
+     "cls": "farragut",
+     "hull_no": "DD-351",
+     "aa": null,
+     "ratings": {
+      "aa": 3,
+      "capacity": 2,
+      "deck_out_at": null,
+      "hangar": 0,
+      "guns": 1,
+      "torpedoes": 2,
+      "speed_kn": 37.0
+     },
+     "hits": [],
+     "days_out": 0,
+     "back_on": null
+    },
+    {
+     "name": "Dale",
+     "type": "DD",
+     "damage": 0,
+     "repairable": 0,
+     "radar_nm": 0.0,
+     "cls": "farragut",
+     "hull_no": "DD-353",
+     "aa": null,
+     "ratings": {
+      "aa": 3,
+      "capacity": 2,
+      "deck_out_at": null,
+      "hangar": 0,
+      "guns": 1,
+      "torpedoes": 2,
+      "speed_kn": 37.0
+     },
+     "hits": [],
+     "days_out": 0,
+     "back_on": null
+    }
+   ],
+   "air": {
+    "F4F": 28,
+    "SBD": 26,
+    "TBF": 13,
+    "SOC": 4
+   },
+   "cap": 0
+  },
+  {
+   "id": "TF16",
+   "side": "allied",
+   "name": "TF 16 (Enterprise)",
+   "pos": {
+    "lat": -9.822711055716386,
+    "lon": 162.88416230925043
+   },
+   "speed_kn": 0.0,
+   "waypoint": null,
+   "objective": null,
+   "ships": [
+    {
+     "name": "Enterprise",
+     "type": "CV",
+     "damage": 0,
+     "repairable": 0,
+     "radar_nm": 10.0,
+     "cls": "yorktown",
+     "hull_no": "CV-6",
+     "aa": null,
+     "ratings": {
+      "aa": 6,
+      "capacity": 6,
+      "deck_out_at": 2,
+      "hangar": 90,
+      "guns": 1,
+      "torpedoes": 0,
+      "speed_kn": 32.5
+     },
+     "hits": [],
+     "days_out": 0,
+     "back_on": null
+    },
+    {
+     "name": "North Carolina",
+     "type": "BB",
+     "damage": 0,
+     "repairable": 0,
+     "radar_nm": 10.0,
+     "cls": "north_carolina",
+     "hull_no": "BB-55",
+     "aa": null,
+     "ratings": {
+      "aa": 10,
+      "capacity": 9,
+      "deck_out_at": null,
+      "hangar": 0,
+      "guns": 6,
+      "torpedoes": 0,
+      "speed_kn": 27.0
+     },
+     "hits": [],
+     "days_out": 0,
+     "back_on": null
+    },
+    {
+     "name": "Portland",
+     "type": "CA",
+     "damage": 0,
+     "repairable": 0,
+     "radar_nm": 0.0,
+     "cls": "portland",
+     "hull_no": "CA-33",
+     "aa": null,
+     "ratings": {
+      "aa": 5,
+      "capacity": 4,
+      "deck_out_at": null,
+      "hangar": 0,
+      "guns": 3,
+      "torpedoes": 1,
+      "speed_kn": 32.0
+     },
+     "hits": [],
+     "days_out": 0,
+     "back_on": null
+    },
+    {
+     "name": "Atlanta",
+     "type": "CL",
+     "damage": 0,
+     "repairable": 0,
+     "radar_nm": 10.0,
+     "cls": "atlanta",
+     "hull_no": "CL-51",
+     "aa": null,
+     "ratings": {
+      "aa": 9,
+      "capacity": 3,
+      "deck_out_at": null,
+      "hangar": 0,
+      "guns": 2,
+      "torpedoes": 1,
+      "speed_kn": 32.5
+     },
+     "hits": [],
+     "days_out": 0,
+     "back_on": null
+    },
+    {
+     "name": "Balch",
+     "type": "DD",
+     "damage": 0,
+     "repairable": 0,
+     "radar_nm": 0.0,
+     "cls": "porter",
+     "hull_no": "DD-363",
+     "aa": null,
+     "ratings": {
+      "aa": 2,
+      "capacity": 2,
+      "deck_out_at": null,
+      "hangar": 0,
+      "guns": 1,
+      "torpedoes": 2,
+      "speed_kn": 37.0
+     },
+     "hits": [],
+     "days_out": 0,
+     "back_on": null
+    },
+    {
+     "name": "Benham",
+     "type": "DD",
+     "damage": 0,
+     "repairable": 0,
+     "radar_nm": 0.0,
+     "cls": "benham",
+     "hull_no": "DD-397",
+     "aa": null,
+     "ratings": {
+      "aa": 3,
+      "capacity": 2,
+      "deck_out_at": null,
+      "hangar": 0,
+      "guns": 1,
+      "torpedoes": 2,
+      "speed_kn": 38.0
+     },
+     "hits": [],
+     "days_out": 0,
+     "back_on": null
+    },
+    {
+     "name": "Maury",
+     "type": "DD",
+     "damage": 0,
+     "repairable": 0,
+     "radar_nm": 0.0,
+     "cls": "gridley",
+     "hull_no": "DD-401",
+     "aa": null,
+     "ratings": {
+      "aa": 2,
+      "capacity": 2,
+      "deck_out_at": null,
+      "hangar": 0,
+      "guns": 1,
+      "torpedoes": 2,
+      "speed_kn": 38.5
+     },
+     "hits": [],
+     "days_out": 0,
+     "back_on": null
+    },
+    {
+     "name": "Ellet",
+     "type": "DD",
+     "damage": 0,
+     "repairable": 0,
+     "radar_nm": 0.0,
+     "cls": "benham",
+     "hull_no": "DD-398",
+     "aa": null,
+     "ratings": {
+      "aa": 3,
+      "capacity": 2,
+      "deck_out_at": null,
+      "hangar": 0,
+      "guns": 1,
+      "torpedoes": 2,
+      "speed_kn": 38.0
+     },
+     "hits": [],
+     "days_out": 0,
+     "back_on": null
+    },
+    {
+     "name": "Grayson",
+     "type": "DD",
+     "damage": 0,
+     "repairable": 0,
+     "radar_nm": 0.0,
+     "cls": "gleaves",
+     "hull_no": "DD-435",
+     "aa": null,
+     "ratings": {
+      "aa": 4,
+      "capacity": 2,
+      "deck_out_at": null,
+      "hangar": 0,
+      "guns": 1,
+      "torpedoes": 2,
+      "speed_kn": 37.4
+     },
+     "hits": [],
+     "days_out": 0,
+     "back_on": null
+    },
+    {
+     "name": "Monssen",
+     "type": "DD",
+     "damage": 0,
+     "repairable": 0,
+     "radar_nm": 0.0,
+     "cls": "gleaves",
+     "hull_no": "DD-436",
+     "aa": null,
+     "ratings": {
+      "aa": 4,
+      "capacity": 2,
+      "deck_out_at": null,
+      "hangar": 0,
+      "guns": 1,
+      "torpedoes": 2,
+      "speed_kn": 37.4
+     },
+     "hits": [],
+     "days_out": 0,
+     "back_on": null
+    }
+   ],
+   "air": {
+    "F4F": 21,
+    "SBD": 16,
+    "TBF": 5,
+    "SOC": 5
+   },
+   "cap": 10
+  },
+  {
+   "id": "KB",
+   "side": "japan",
+   "name": "Kido Butai (Shokaku, Zuikaku)",
+   "pos": {
+    "lat": -7.324395783486836,
+    "lon": 162.88416230925043
+   },
+   "speed_kn": 0.0,
+   "waypoint": null,
+   "objective": null,
+   "ships": [
+    {
+     "name": "Shokaku",
+     "type": "CV",
+     "damage": 0,
+     "repairable": 0,
+     "radar_nm": 0.0,
+     "cls": "shokaku",
+     "hull_no": null,
+     "aa": null,
+     "ratings": {
+      "aa": 5,
+      "capacity": 6,
+      "deck_out_at": 2,
+      "hangar": 90,
+      "guns": 1,
+      "torpedoes": 0,
+      "speed_kn": 34.5
+     },
+     "hits": [],
+     "days_out": 0,
+     "back_on": null
+    },
+    {
+     "name": "Zuikaku",
+     "type": "CV",
+     "damage": 0,
+     "repairable": 0,
+     "radar_nm": 0.0,
+     "cls": "shokaku",
+     "hull_no": null,
+     "aa": null,
+     "ratings": {
+      "aa": 5,
+      "capacity": 6,
+      "deck_out_at": 2,
+      "hangar": 90,
+      "guns": 1,
+      "torpedoes": 0,
+      "speed_kn": 34.5
+     },
+     "hits": [],
+     "days_out": 0,
+     "back_on": null
+    },
+    {
+     "name": "Kumano",
+     "type": "CA",
+     "damage": 0,
+     "repairable": 0,
+     "radar_nm": 0.0,
+     "cls": "mogami",
+     "hull_no": null,
+     "aa": null,
+     "ratings": {
+      "aa": 5,
+      "capacity": 4,
+      "deck_out_at": null,
+      "hangar": 0,
+      "guns": 3,
+      "torpedoes": 1,
+      "speed_kn": 35.0
+     },
+     "hits": [],
+     "days_out": 0,
+     "back_on": null
+    },
+    {
+     "name": "Suzuya",
+     "type": "CA",
+     "damage": 0,
+     "repairable": 0,
+     "radar_nm": 0.0,
+     "cls": "mogami",
+     "hull_no": null,
+     "aa": null,
+     "ratings": {
+      "aa": 5,
+      "capacity": 4,
+      "deck_out_at": null,
+      "hangar": 0,
+      "guns": 3,
+      "torpedoes": 1,
+      "speed_kn": 35.0
+     },
+     "hits": [],
+     "days_out": 0,
+     "back_on": null
+    },
+    {
+     "name": "Akigumo",
+     "type": "DD",
+     "damage": 0,
+     "repairable": 0,
+     "radar_nm": 0.0,
+     "cls": "kagero",
+     "hull_no": null,
+     "aa": null,
+     "ratings": {
+      "aa": 2,
+      "capacity": 2,
+      "deck_out_at": null,
+      "hangar": 0,
+      "guns": 1,
+      "torpedoes": 2,
+      "speed_kn": 35.0
+     },
+     "hits": [],
+     "days_out": 0,
+     "back_on": null
+    },
+    {
+     "name": "Yugumo",
+     "type": "DD",
+     "damage": 0,
+     "repairable": 0,
+     "radar_nm": 0.0,
+     "cls": "yugumo",
+     "hull_no": null,
+     "aa": null,
+     "ratings": {
+      "aa": 2,
+      "capacity": 2,
+      "deck_out_at": null,
+      "hangar": 0,
+      "guns": 1,
+      "torpedoes": 2,
+      "speed_kn": 35.0
+     },
+     "hits": [],
+     "days_out": 0,
+     "back_on": null
+    },
+    {
+     "name": "Makigumo",
+     "type": "DD",
+     "damage": 0,
+     "repairable": 0,
+     "radar_nm": 0.0,
+     "cls": "yugumo",
+     "hull_no": null,
+     "aa": null,
+     "ratings": {
+      "aa": 2,
+      "capacity": 2,
+      "deck_out_at": null,
+      "hangar": 0,
+      "guns": 1,
+      "torpedoes": 2,
+      "speed_kn": 35.0
+     },
+     "hits": [],
+     "days_out": 0,
+     "back_on": null
+    },
+    {
+     "name": "Kazagumo",
+     "type": "DD",
+     "damage": 0,
+     "repairable": 0,
+     "radar_nm": 0.0,
+     "cls": "yugumo",
+     "hull_no": null,
+     "aa": null,
+     "ratings": {
+      "aa": 2,
+      "capacity": 2,
+      "deck_out_at": null,
+      "hangar": 0,
+      "guns": 1,
+      "torpedoes": 2,
+      "speed_kn": 35.0
+     },
+     "hits": [],
+     "days_out": 0,
+     "back_on": null
+    },
+    {
+     "name": "Hatsukaze",
+     "type": "DD",
+     "damage": 0,
+     "repairable": 0,
+     "radar_nm": 0.0,
+     "cls": "kagero",
+     "hull_no": null,
+     "aa": null,
+     "ratings": {
+      "aa": 2,
+      "capacity": 2,
+      "deck_out_at": null,
+      "hangar": 0,
+      "guns": 1,
+      "torpedoes": 2,
+      "speed_kn": 35.0
+     },
+     "hits": [],
+     "days_out": 0,
+     "back_on": null
+    },
+    {
+     "name": "Akizuki",
+     "type": "DD",
+     "damage": 0,
+     "repairable": 0,
+     "radar_nm": 0.0,
+     "cls": "akizuki",
+     "hull_no": null,
+     "aa": null,
+     "ratings": {
+      "aa": 5,
+      "capacity": 2,
+      "deck_out_at": null,
+      "hangar": 0,
+      "guns": 1,
+      "torpedoes": 2,
+      "speed_kn": 33.0
+     },
+     "hits": [],
+     "days_out": 0,
+     "back_on": null
+    }
+   ],
+   "air": {
+    "A6M": 51,
+    "D3A": 39,
+    "B5N": 27,
+    "E13A": 4
+   },
+   "cap": 17
+  },
+  {
+   "id": "RYU",
+   "side": "japan",
+   "name": "Detached group (Ryujo)",
+   "pos": {
+    "lat": -6.0663477867428135,
+    "lon": 161.48705220063584
+   },
+   "speed_kn": 0.0,
+   "waypoint": null,
+   "objective": null,
+   "ships": [
+    {
+     "name": "Ryujo",
+     "type": "CVL",
+     "damage": 0,
+     "repairable": 0,
+     "radar_nm": 0.0,
+     "cls": "ryujo",
+     "hull_no": null,
+     "aa": null,
+     "ratings": {
+      "aa": 3,
+      "capacity": 3,
+      "deck_out_at": 1,
+      "hangar": 37,
+      "guns": 1,
+      "torpedoes": 0,
+      "speed_kn": 29.0
+     },
+     "hits": [],
+     "days_out": 0,
+     "back_on": null
+    },
+    {
+     "name": "Tone",
+     "type": "CA",
+     "damage": 0,
+     "repairable": 0,
+     "radar_nm": 0.0,
+     "cls": "tone",
+     "hull_no": null,
+     "aa": null,
+     "ratings": {
+      "aa": 5,
+      "capacity": 4,
+      "deck_out_at": null,
+      "hangar": 0,
+      "guns": 3,
+      "torpedoes": 1,
+      "speed_kn": 35.0
+     },
+     "hits": [],
+     "days_out": 0,
+     "back_on": null
+    },
+    {
+     "name": "Amatsukaze",
+     "type": "DD",
+     "damage": 0,
+     "repairable": 0,
+     "radar_nm": 0.0,
+     "cls": "kagero",
+     "hull_no": null,
+     "aa": null,
+     "ratings": {
+      "aa": 2,
+      "capacity": 2,
+      "deck_out_at": null,
+      "hangar": 0,
+      "guns": 1,
+      "torpedoes": 2,
+      "speed_kn": 35.0
+     },
+     "hits": [],
+     "days_out": 0,
+     "back_on": null
+    },
+    {
+     "name": "Tokitsukaze",
+     "type": "DD",
+     "damage": 0,
+     "repairable": 0,
+     "radar_nm": 0.0,
+     "cls": "kagero",
+     "hull_no": null,
+     "aa": null,
+     "ratings": {
+      "aa": 2,
+      "capacity": 2,
+      "deck_out_at": null,
+      "hangar": 0,
+      "guns": 1,
+      "torpedoes": 2,
+      "speed_kn": 35.0
+     },
+     "hits": [],
+     "days_out": 0,
+     "back_on": null
+    }
+   ],
+   "air": {
+    "A6M": 24,
+    "B5N": 9,
+    "E13A": 3
+   },
+   "cap": 0
+  },
+  {
+   "id": "TAN",
+   "side": "japan",
+   "name": "Reinforcement group (Jintsu)",
+   "pos": {
+    "lat": -6.787133290077811,
+    "lon": 158.65280622669593
+   },
+   "speed_kn": 0.0,
+   "waypoint": null,
+   "objective": {
+    "lat": -9.3,
+    "lon": 160.0
+   },
+   "ships": [
+    {
+     "name": "Jintsu",
+     "type": "CL",
+     "damage": 0,
+     "repairable": 0,
+     "radar_nm": 0.0,
+     "cls": "sendai",
+     "hull_no": null,
+     "aa": null,
+     "ratings": {
+      "aa": 3,
+      "capacity": 3,
+      "deck_out_at": null,
+      "hangar": 0,
+      "guns": 2,
+      "torpedoes": 1,
+      "speed_kn": 35.0
+     },
+     "hits": [],
+     "days_out": 0,
+     "back_on": null
+    },
+    {
+     "name": "Kagero",
+     "type": "DD",
+     "damage": 0,
+     "repairable": 0,
+     "radar_nm": 0.0,
+     "cls": "kagero",
+     "hull_no": null,
+     "aa": null,
+     "ratings": {
+      "aa": 2,
+      "capacity": 2,
+      "deck_out_at": null,
+      "hangar": 0,
+      "guns": 1,
+      "torpedoes": 2,
+      "speed_kn": 35.0
+     },
+     "hits": [],
+     "days_out": 0,
+     "back_on": null
+    },
+    {
+     "name": "Kawakaze",
+     "type": "DD",
+     "damage": 0,
+     "repairable": 0,
+     "radar_nm": 0.0,
+     "cls": "shiratsuyu",
+     "hull_no": null,
+     "aa": null,
+     "ratings": {
+      "aa": 2,
+      "capacity": 2,
+      "deck_out_at": null,
+      "hangar": 0,
+      "guns": 1,
+      "torpedoes": 2,
+      "speed_kn": 34.0
+     },
+     "hits": [],
+     "days_out": 0,
+     "back_on": null
+    },
+    {
+     "name": "Suzukaze",
+     "type": "DD",
+     "damage": 0,
+     "repairable": 0,
+     "radar_nm": 0.0,
+     "cls": "shiratsuyu",
+     "hull_no": null,
+     "aa": null,
+     "ratings": {
+      "aa": 2,
+      "capacity": 2,
+      "deck_out_at": null,
+      "hangar": 0,
+      "guns": 1,
+      "torpedoes": 2,
+      "speed_kn": 34.0
+     },
+     "hits": [],
+     "days_out": 0,
+     "back_on": null
+    },
+    {
+     "name": "Kinryu Maru",
+     "type": "AP",
+     "damage": 0,
+     "repairable": 0,
+     "radar_nm": 0.0,
+     "cls": "maru",
+     "hull_no": null,
+     "aa": null,
+     "ratings": {
+      "aa": 1,
+      "capacity": 2,
+      "deck_out_at": null,
+      "hangar": 0,
+      "guns": 0,
+      "torpedoes": 0,
+      "speed_kn": 15.0
+     },
+     "hits": [],
+     "days_out": 0,
+     "back_on": null
+    },
+    {
+     "name": "Boston Maru",
+     "type": "AP",
+     "damage": 0,
+     "repairable": 0,
+     "radar_nm": 0.0,
+     "cls": "maru",
+     "hull_no": null,
+     "aa": null,
+     "ratings": {
+      "aa": 1,
+      "capacity": 2,
+      "deck_out_at": null,
+      "hangar": 0,
+      "guns": 0,
+      "torpedoes": 0,
+      "speed_kn": 15.0
+     },
+     "hits": [],
+     "days_out": 0,
+     "back_on": null
+    },
+    {
+     "name": "Daifuku Maru",
+     "type": "AP",
+     "damage": 0,
+     "repairable": 0,
+     "radar_nm": 0.0,
+     "cls": "maru",
+     "hull_no": null,
+     "aa": null,
+     "ratings": {
+      "aa": 1,
+      "capacity": 2,
+      "deck_out_at": null,
+      "hangar": 0,
+      "guns": 0,
+      "torpedoes": 0,
+      "speed_kn": 15.0
+     },
+     "hits": [],
+     "days_out": 0,
+     "back_on": null
+    }
+   ],
+   "air": {},
+   "cap": 0
+  }
+ ],
+ "airbases": [
+  {
+   "id": "HEN",
+   "side": "allied",
+   "name": "Henderson Field",
+   "pos": {
+    "lat": -9.43,
+    "lon": 160.05
+   },
+   "operational": true,
+   "hangar": null,
+   "air": {
+    "F4F": 14,
+    "SBD": 12
+   },
+   "cap": 0
+  },
+  {
+   "id": "NDE",
+   "side": "allied",
+   "name": "Ndeni",
+   "pos": {
+    "lat": -10.7,
+    "lon": 165.8
+   },
+   "operational": true,
+   "hangar": null,
+   "air": {
+    "PBY": 9
+   },
+   "cap": 0
+  },
+  {
+   "id": "ESP",
+   "side": "allied",
+   "name": "Espiritu Santo",
+   "pos": {
+    "lat": -15.5,
+    "lon": 167.2
+   },
+   "operational": true,
+   "hangar": null,
+   "air": {
+    "PBY": 6,
+    "B17": 10
+   },
+   "cap": 0
+  },
+  {
+   "id": "RAB",
+   "side": "japan",
+   "name": "Rabaul",
+   "pos": {
+    "lat": -4.2,
+    "lon": 152.2
+   },
+   "operational": true,
+   "hangar": null,
+   "air": {
+    "A6M": 15,
+    "G4M": 24
+   },
+   "cap": 0
+  },
+  {
+   "id": "SHO",
+   "side": "japan",
+   "name": "Shortland",
+   "pos": {
+    "lat": -7.05,
+    "lon": 155.85
+   },
+   "operational": true,
+   "hangar": null,
+   "air": {
+    "H6K": 6
+   },
+   "cap": 0
+  }
+ ],
+ "contacts": [
+  {
+   "id": "A-C2",
+   "side": "allied",
+   "target_id": "KB",
+   "reported_at": "1942-08-23T07:20:00",
+   "reported_pos": {
+    "lat": -7.731854951665592,
+    "lon": 163.2858172718129
+   },
+   "reported_course": 330.8362757917538,
+   "reported_speed_kn": 2.0,
+   "error_nm": 34.20619958467759,
+   "description": "2 carriers, 9 warships"
+  },
+  {
+   "id": "A-C3",
+   "side": "allied",
+   "target_id": "RYU",
+   "reported_at": "1942-08-23T07:50:00",
+   "reported_pos": {
+    "lat": -6.161443736976268,
+    "lon": 161.55001183347872
+   },
+   "reported_course": 341.08443870338414,
+   "reported_speed_kn": 1.0,
+   "error_nm": 6.835703371577528,
+   "description": "1 carrier, 1 warship"
+  }
+ ],
+ "searches": [
+  {
+   "id": "A-S4",
+   "side": "allied",
+   "source_id": "TF11",
+   "aircraft": "SBD",
+   "count": 6,
+   "origin": {
+    "lat": -9.922683964054702,
+    "lon": 162.6841443225269
+   },
+   "bearing_from": 300.0,
+   "bearing_to": 0.0,
+   "radius_nm": 250.0,
+   "launched_at": "1942-08-23T08:40:00",
+   "checked": []
+  }
+ ],
+ "strikes": [
+  {
+   "id": "A-K5",
+   "side": "allied",
+   "source_id": "TF16",
+   "contact_id": "A-C2",
+   "aircraft": {
+    "SBD": 20,
+    "TBF": 10,
+    "F4F": 8
+   },
+   "aim": {
+    "lat": -7.666743650411011,
+    "lon": 163.2491550237405
+   },
+   "launched_at": "1942-08-23T08:40:00",
+   "arrive_at": "1942-08-23T09:40:00",
+   "return_at": null,
+   "phase": "inbound"
+  },
+  {
+   "id": "J-K9",
+   "side": "japan",
+   "source_id": "KB",
+   "contact_id": "J-C1",
+   "aircraft": {
+    "D3A": 15,
+    "B5N": 9
+   },
+   "aim": {
+    "lat": -7.324395783486836,
+    "lon": 162.88416230925043
+   },
+   "launched_at": "1942-08-23T09:40:00",
+   "arrive_at": "1942-08-23T09:40:00",
+   "return_at": "1942-08-23T10:40:00",
+   "phase": "inbound"
+  }
+ ],
+ "pending": [
+  {
+   "kind": "air",
+   "id": "U-E1",
+   "time": "1942-08-23T09:40:00",
+   "pos": {
+    "lat": -7.324395783486836,
+    "lon": 162.88416230925043
+   },
+   "daylight": true,
+   "attacker_side": "allied",
+   "strike_id": "A-K5",
+   "attackers": {
+    "SBD": 20,
+    "TBF": 10,
+    "F4F": 8
+   },
+   "target_tf": "KB",
+   "covering_tfs": [
+    "KB"
+   ],
+   "defender_cap": {
+    "A6M": 17
+   },
+   "ships": [
+    {
+     "name": "Shokaku",
+     "type": "CV",
+     "damage": 0,
+     "repairable": 0,
+     "radar_nm": 0.0,
+     "cls": "shokaku",
+     "hull_no": null,
+     "aa": null,
+     "ratings": {
+      "aa": 5,
+      "capacity": 6,
+      "deck_out_at": 2,
+      "hangar": 90,
+      "guns": 1,
+      "torpedoes": 0,
+      "speed_kn": 34.5
+     },
+     "hits": [],
+     "days_out": 0,
+     "back_on": null
+    },
+    {
+     "name": "Zuikaku",
+     "type": "CV",
+     "damage": 0,
+     "repairable": 0,
+     "radar_nm": 0.0,
+     "cls": "shokaku",
+     "hull_no": null,
+     "aa": null,
+     "ratings": {
+      "aa": 5,
+      "capacity": 6,
+      "deck_out_at": 2,
+      "hangar": 90,
+      "guns": 1,
+      "torpedoes": 0,
+      "speed_kn": 34.5
+     },
+     "hits": [],
+     "days_out": 0,
+     "back_on": null
+    },
+    {
+     "name": "Kumano",
+     "type": "CA",
+     "damage": 0,
+     "repairable": 0,
+     "radar_nm": 0.0,
+     "cls": "mogami",
+     "hull_no": null,
+     "aa": null,
+     "ratings": {
+      "aa": 5,
+      "capacity": 4,
+      "deck_out_at": null,
+      "hangar": 0,
+      "guns": 3,
+      "torpedoes": 1,
+      "speed_kn": 35.0
+     },
+     "hits": [],
+     "days_out": 0,
+     "back_on": null
+    },
+    {
+     "name": "Suzuya",
+     "type": "CA",
+     "damage": 0,
+     "repairable": 0,
+     "radar_nm": 0.0,
+     "cls": "mogami",
+     "hull_no": null,
+     "aa": null,
+     "ratings": {
+      "aa": 5,
+      "capacity": 4,
+      "deck_out_at": null,
+      "hangar": 0,
+      "guns": 3,
+      "torpedoes": 1,
+      "speed_kn": 35.0
+     },
+     "hits": [],
+     "days_out": 0,
+     "back_on": null
+    },
+    {
+     "name": "Akigumo",
+     "type": "DD",
+     "damage": 0,
+     "repairable": 0,
+     "radar_nm": 0.0,
+     "cls": "kagero",
+     "hull_no": null,
+     "aa": null,
+     "ratings": {
+      "aa": 2,
+      "capacity": 2,
+      "deck_out_at": null,
+      "hangar": 0,
+      "guns": 1,
+      "torpedoes": 2,
+      "speed_kn": 35.0
+     },
+     "hits": [],
+     "days_out": 0,
+     "back_on": null
+    },
+    {
+     "name": "Yugumo",
+     "type": "DD",
+     "damage": 0,
+     "repairable": 0,
+     "radar_nm": 0.0,
+     "cls": "yugumo",
+     "hull_no": null,
+     "aa": null,
+     "ratings": {
+      "aa": 2,
+      "capacity": 2,
+      "deck_out_at": null,
+      "hangar": 0,
+      "guns": 1,
+      "torpedoes": 2,
+      "speed_kn": 35.0
+     },
+     "hits": [],
+     "days_out": 0,
+     "back_on": null
+    },
+    {
+     "name": "Makigumo",
+     "type": "DD",
+     "damage": 0,
+     "repairable": 0,
+     "radar_nm": 0.0,
+     "cls": "yugumo",
+     "hull_no": null,
+     "aa": null,
+     "ratings": {
+      "aa": 2,
+      "capacity": 2,
+      "deck_out_at": null,
+      "hangar": 0,
+      "guns": 1,
+      "torpedoes": 2,
+      "speed_kn": 35.0
+     },
+     "hits": [],
+     "days_out": 0,
+     "back_on": null
+    },
+    {
+     "name": "Kazagumo",
+     "type": "DD",
+     "damage": 0,
+     "repairable": 0,
+     "radar_nm": 0.0,
+     "cls": "yugumo",
+     "hull_no": null,
+     "aa": null,
+     "ratings": {
+      "aa": 2,
+      "capacity": 2,
+      "deck_out_at": null,
+      "hangar": 0,
+      "guns": 1,
+      "torpedoes": 2,
+      "speed_kn": 35.0
+     },
+     "hits": [],
+     "days_out": 0,
+     "back_on": null
+    },
+    {
+     "name": "Hatsukaze",
+     "type": "DD",
+     "damage": 0,
+     "repairable": 0,
+     "radar_nm": 0.0,
+     "cls": "kagero",
+     "hull_no": null,
+     "aa": null,
+     "ratings": {
+      "aa": 2,
+      "capacity": 2,
+      "deck_out_at": null,
+      "hangar": 0,
+      "guns": 1,
+      "torpedoes": 2,
+      "speed_kn": 35.0
+     },
+     "hits": [],
+     "days_out": 0,
+     "back_on": null
+    },
+    {
+     "name": "Akizuki",
+     "type": "DD",
+     "damage": 0,
+     "repairable": 0,
+     "radar_nm": 0.0,
+     "cls": "akizuki",
+     "hull_no": null,
+     "aa": null,
+     "ratings": {
+      "aa": 5,
+      "capacity": 2,
+      "deck_out_at": null,
+      "hangar": 0,
+      "guns": 1,
+      "torpedoes": 2,
+      "speed_kn": 33.0
+     },
+     "hits": [],
+     "days_out": 0,
+     "back_on": null
+    }
+   ]
+  }
+ ],
+ "log": [
+  {
+   "time": "1942-08-23T07:50:00",
+   "kind": "snooper",
+   "visible_to": [
+    "japan"
+   ],
+   "text": "Detached group (Ryujo) sighted an enemy scout plane, probably from the south. Assume we have been reported.",
+   "refs": {
+    "bearing": "160",
+    "tf": "RYU"
+   }
+  },
+  {
+   "time": "1942-08-23T08:40:00",
+   "kind": "strike_launched",
+   "visible_to": [
+    "allied"
+   ],
+   "text": "Strike A-K5 launched from TF 16 (Enterprise): 38 aircraft against contact A-C2, 131 nm.",
+   "refs": {
+    "strike": "A-K5",
+    "contact": "A-C2"
+   }
+  },
+  {
+   "time": "1942-08-23T09:30:00",
+   "kind": "search_returned",
+   "visible_to": [
+    "allied"
+   ],
+   "text": "Search A-S1: 8 recovered.",
+   "refs": {}
+  },
+  {
+   "time": "1942-08-23T09:40:00",
+   "kind": "engagement_pending",
+   "visible_to": [
+    "allied"
+   ],
+   "text": "Strike A-K5 has found an enemy group. Awaiting the umpire's result.",
+   "refs": {}
+  },
+  {
+   "time": "1942-08-23T09:40:00",
+   "kind": "engagement_pending",
+   "visible_to": [
+    "japan"
+   ],
+   "text": "Kido Butai (Shokaku, Zuikaku) is under air attack. Awaiting the umpire's result.",
+   "refs": {}
+  }
+ ],
+ "weather": [],
+ "doctrine": {
+  "allied": {
+   "day_lookout_nm": 20.0,
+   "night_lookout_nm": 5.0,
+   "torpedo_factor": 0.5,
+   "damage_control_p": 0.35
+  },
+  "japan": {
+   "day_lookout_nm": 20.0,
+   "night_lookout_nm": 8.0,
+   "torpedo_factor": 1.0,
+   "damage_control_p": 0.2
+  }
+ },
+ "surface_seen": {},
+ "surface_fought": {},
+ "start_air": {
+  "allied": {
+   "F4F": 71,
+   "SBD": 80,
+   "TBF": 28,
+   "SOC": 9,
+   "PBY": 15,
+   "B17": 10
+  },
+  "japan": {
+   "A6M": 90,
+   "D3A": 54,
+   "B5N": 45,
+   "E13A": 7,
+   "G4M": 24,
+   "H6K": 6
+  }
+ },
+ "next_id": {
+  "allied": 5,
+  "umpire": 1
+ }
+}
