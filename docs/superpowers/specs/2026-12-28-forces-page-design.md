@@ -1,6 +1,6 @@
 # Forces page, ship records and end-of-battle report
 
-Status: draft for approval. Mockup approved 2026-12-28 (A, B and C combined).
+Status: approved 2026-12-28, with the mockup (A, B and C combined).
 
 Items marked **(call)** are the author's decisions, open to correction. Everything else was agreed in conversation or is a fact about the code.
 
