@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-from datetime import datetime, time
+from datetime import date, datetime, time, timedelta
 from enum import StrEnum
 from typing import Annotated, Any, Literal, Self
 
-from pydantic import BaseModel, Discriminator, Field, Tag, model_validator
+from pydantic import BaseModel, Discriminator, Field, Tag, computed_field, model_validator
 
 from flattop.geo import Pos, destination, distance_nm
+from flattop.repair import days_out
 
 
 class Side(StrEnum):
@@ -114,6 +115,20 @@ class Ship(BaseModel):
     def deck_out(self) -> bool:
         at = self.ratings.deck_out_at
         return at is not None and self.damage >= at
+
+    @computed_field
+    @property
+    def days_out(self) -> int | None:
+        """Estimated days out of action after her last hit. None if she is sunk."""
+        return None if self.sunk else days_out(self.type, self.hits)
+
+    @computed_field
+    @property
+    def back_on(self) -> date | None:
+        """Estimated return to service. None if she is sunk or unhurt, or if no hit has a time."""
+        times = [h.time for h in self.hits if h.time is not None]
+        days = self.days_out
+        return max(times).date() + timedelta(days=days) if times and days else None
 
 
 class TaskForce(BaseModel):
