@@ -71,14 +71,19 @@ For the route finder itself (Claude's call), a grid of land and water squares is
 
 ### Ports and landings
 
-- 15 of the 31 ports and anchorages in the South Pacific are on a land square's side of the drawn coast, up to 7 nm inland (Manus). Airfields are on land. A force sent to one stops at the nearest water.
+- 15 of the 31 ports and anchorages in the South Pacific are inside the drawn coast, up to 7 nm from water (Manus). Airfields are on land. A force sent to one stops at the nearest water.
 - The landing point of Eastern Solomons is in water, and the 5 nm landing rule does not change. A scenario with a landing point on land must fail its load check.
 
 ### The computer player
 
 - It gives the same orders as a player, so its forces follow routes too.
 - It must treat "arrived" as arrived at the water nearest its goal. Without this, its empty transports would repeat the order to go home to Shortland for ever.
-- When it runs from a threat, it already refuses a course that closes on the threat. It applies this check to the first leg of the route.
+- When it runs from a threat, land can be behind it. Today the check for a course that closes on the threat runs only at the edge of the game area. The new rule covers every run from a threat, by day and at night (Claude's call):
+  - If the straight course away is all water and in the area, take it, as today.
+  - If not, look along the 36 bearings that the edge rule uses now, without those that close on the threat. On each, go as far as the water and the area allow. Take the point that is farthest from the threat.
+  - Stop only if no bearing gives more than 10 nm.
+  - These courses are all straight, so this needs no route search and stays fast.
+- A run for cloud keeps its present rules and follows a route like any other order. Cloud can be worth a course toward the enemy.
 - Its other distances stay in a straight line. Change that only if the balance check fails.
 
 ### The screen
@@ -91,6 +96,7 @@ For the route finder itself (Claude's call), a grid of land and water squares is
 ## How we know that it works
 
 - Tests for each strait above, for Rabaul to Port Moresby (640 to 690 nm), for a click on land, for a turn in the middle of a step, for an old save, and for a force that starts on land.
+- Tests for a computer force that runs from a threat with land behind it: it does not close on the threat, and it does not stop while a way out is open.
 - A test that a player's view and preview never hold an enemy route.
 - Browser tests for the drawn route, the distance line, and the message for a point on land.
 - 40 computer games with no step on a land square, except a force that starts there.
