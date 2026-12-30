@@ -304,7 +304,8 @@ class TaskForce(BaseModel):
     name: str
     pos: Pos
     speed_kn: float = 0
-    waypoint: Pos | None = None
+    waypoint: Pos | None = None  # where it goes
+    route: list[Pos] = Field(default_factory=list)  # the turns on the way there by sea, then `waypoint`
     objective: Pos | None = None  # scenario mission (e.g. a landing); transports unload here; the bot steers here
     landing: Landing | None = None  # while it is at anchor there
     ships: list[Ship]

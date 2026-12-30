@@ -6,15 +6,24 @@ from collections import Counter
 from importlib.resources import files
 
 from flattop.model import GameState, Side, TaskForce
+from flattop.sea import is_land
 from flattop.ships import rate_ships
 
 
 def load_scenario(name: str) -> GameState:
     text = files("flattop.scenarios").joinpath(f"{name}.json").read_text(encoding="utf-8")
     state = GameState.model_validate_json(text)
+    check(state)
     rate_ships(state)
     state.start_air = {side: aircraft_of(state, side) for side in Side}
     return state
+
+
+def check(state: GameState) -> None:
+    """Ships cannot reach a landing that is on land."""
+    for tf in state.task_forces:
+        if tf.objective is not None and is_land(tf.objective):
+            raise ValueError(f"{tf.id}: the objective is on land.")
 
 
 def aircraft_of(state: GameState, side: Side) -> dict[str, int]:

@@ -10,6 +10,8 @@ WW2 Pacific carrier campaign aid. The engine runs in phases, with simultaneous o
 | `landing.py` | Transports that unload at their force's `objective`: 1 hour to anchor, then 1 load an hour, up to 8 |
 | `score.py` | Points and the winner, for a game with `keep_score` |
 | `places.py` | The places of the Pacific war (`data/places.json`), and words for a position: "60 nm north-east of Tulagi" |
+| `sea.py` | Where ships can go: the nearest water, courses that touch no land, and the shortest route around land |
+| `landgrid.py` | Builds `data/land.bin`, the land and water squares (3 nm) that `sea.py` uses |
 | `orders.py` | Per-phase orders: move, CAP, flight deck, search, strike |
 | `engine.py` | `step()` (fixed phase), `advance()` (run until something happens), `resolve_pending()` (tabletop result in) |
 | `resolve.py` | Air: `AutoResolver` (seeded) and `TabletopResolver` (pauses for the umpire). Surface: `AutoSurfaceResolver` and `TabletopSurfaceResolver` |
@@ -57,6 +59,17 @@ flyctl machine exec <machine-id> 'litestream restore -o /tmp/restore.db /data/fl
 ```
 
 Add `-timestamp 2026-11-28T12:00:00Z` to restore the database as it was at that time.
+
+## Land
+
+Ships go around land. The server uses land and water squares of 1/20 degree in `data/land.bin`. They come from the coastline that the map draws, `land-50m.json` of world-atlas 2.0.2. To build the file again:
+
+```
+curl -sLO https://unpkg.com/world-atlas@2.0.2/land-50m.json
+uv run python -m flattop.landgrid land-50m.json
+```
+
+A route can cut a corner of the drawn coast by about 2 nm, and an island narrower than 3 nm may not block. A scenario with a landing point on land does not load.
 
 ## Places and the game area
 

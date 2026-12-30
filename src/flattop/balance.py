@@ -18,6 +18,7 @@ from flattop.model import AircraftType, Engagement, EngagementResult, GameState,
 from flattop.resolve import AutoResolver
 from flattop.scenario import load_scenario
 from flattop.score import score
+from flattop.sea import is_land
 from flattop.view import view
 
 TARGETS = {  # lowest and highest value that we accept; change them here
@@ -27,6 +28,7 @@ TARGETS = {  # lowest and highest value that we accept; change them here
     "games won by allied": (0, 0.65),
     "games won by japan": (0, 0.65),
     "landings complete": (0.15, 0.50),
+    "steps on land in a game": (0, 0),
 }
 WORKERS = 5
 
@@ -77,6 +79,7 @@ def play(seed: int) -> Counter[str]:
         ordered |= _targets(s)
         r = step(s, minutes=s.tick_minutes, resolver=watch)
         s = r.state
+        count["steps on land"] += sum(is_land(t.pos) for t in s.task_forces if t.afloat)
         for e in r.events:
             if e.kind == "aircraft_ditched":
                 count["aircraft ditched"] += int(e.text.rsplit(". ", 1)[-1].split()[0])
@@ -110,6 +113,7 @@ def main() -> None:
         "carriers sunk in a game": total["carriers sunk"] / games,
         **{f"games won by {side}": total[f"won: {side}"] / games for side in Side},
         "landings complete": total["landings complete"] / games,
+        "steps on land in a game": total["steps on land"] / games,
     }
     for name, x in rates.items():
         low, high = TARGETS[name]

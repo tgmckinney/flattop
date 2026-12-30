@@ -17,7 +17,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from flattop import deck
+from flattop import deck, sea
 from flattop.contacts import estimate
 from flattop.geo import Pos, bearing_deg, compass, destination, distance_nm, fmt_pos, in_sector, sector_width
 from flattop.landing import ANCHOR, LOAD_TIME, LOADS, at_objective, to_land, unloading
@@ -261,7 +261,7 @@ def _describe(tf: TaskForce, rng: random.Random) -> str:
 def _course(tf: TaskForce) -> float:
     if tf.waypoint is None or tf.speed_kn == 0:
         return 0.0
-    return bearing_deg(tf.pos, tf.waypoint)
+    return bearing_deg(tf.pos, tf.route[0] if tf.route else tf.waypoint)
 
 
 # --- orders ------------------------------------------------------------------------------------
@@ -271,7 +271,26 @@ def _apply_move(state: GameState, side: Side, o: MoveOrder) -> None:
     tf = _own_unit(state, side, o.tf_id)
     if not isinstance(tf, TaskForce):
         raise OrderError(f"{o.tf_id}: airbases do not move")
-    tf.waypoint, tf.speed_kn = o.waypoint, o.speed_kn
+    if o.waypoint is not None and not sea.on_chart(o.waypoint):
+        raise OrderError(f"{tf.name}: the waypoint is outside the chart. "
+                         "Set a waypoint between 40°S and 60°N, and between 95°E and 150°W.")
+    tf.waypoint, tf.speed_kn, tf.route = o.waypoint, o.speed_kn, []
+    _plot(state, tf)
+
+
+def _plot(state: GameState, tf: TaskForce) -> None:
+    """Find the route to the waypoint, unless the force has it. A waypoint on land moves to the nearest water."""
+    if tf.waypoint is None:
+        tf.route = []
+    elif not tf.route or tf.route[-1] != tf.waypoint:
+        tf.route = list(sea.route(tf.pos, tf.waypoint, state.area))
+        tf.waypoint = tf.route[-1]
+
+
+def plot(state: GameState) -> None:
+    """Give every force under way a route. Saved games from before routes, and scenarios, have only a waypoint."""
+    for tf in state.task_forces:
+        _plot(state, tf)
 
 
 def _apply_cap(state: GameState, side: Side, o: CapOrder) -> None:
@@ -574,14 +593,17 @@ def _move(state: GameState, hours: float, out: list[Event]) -> None:
     for tf in state.task_forces:
         if tf.waypoint is None or tf.speed_kn == 0 or not tf.afloat:
             continue
+        _plot(state, tf)
         run = tf.speed_kn * hours
-        left = distance_nm(tf.pos, tf.waypoint)
         was_inside = state.area is not None and state.area.contains(tf.pos)
-        if run >= left:
-            tf.pos, tf.waypoint, tf.speed_kn = tf.waypoint, None, 0
+        while tf.route and run >= (left := distance_nm(tf.pos, tf.route[0])):
+            run -= left
+            tf.pos = tf.route.pop(0)
+        if not tf.route:
+            tf.waypoint, tf.speed_kn = None, 0
             _emit(state, out, "waypoint", f"{tf.name} reached its waypoint at {fmt_pos(tf.pos)}.", tf.side)
         else:
-            tf.pos = destination(tf.pos, bearing_deg(tf.pos, tf.waypoint), run)
+            tf.pos = destination(tf.pos, bearing_deg(tf.pos, tf.route[0]), run)
         if was_inside and not state.area.contains(tf.pos):
             _emit(state, out, "left_area", f"{tf.name} left the game area at {fmt_pos(tf.pos)}.", tf.side, refs={"tf": tf.id})
 
@@ -1112,6 +1134,7 @@ def step(
     out: list[Event] = []
     for side in sorted(orders or {}):
         apply_orders(s, side, (orders or {})[side], out)
+    plot(s)
 
     hours = s.tick_minutes / 60
     surface = surface_resolver or AutoSurfaceResolver()

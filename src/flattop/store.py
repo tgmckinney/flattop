@@ -11,7 +11,7 @@ import secrets
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from pathlib import Path
 from typing import Annotated, Literal
@@ -26,11 +26,13 @@ from flattop.engine import (
     Interrupts,
     StepResult,
     apply_orders,
+    plot,
     resolve_pending,
     step,
     two_player_interrupts,
 )
 from flattop.forecast import DeckForecast, forecast
+from flattop.geo import Pos, distance_nm
 from flattop.model import Deck, EngagementResult, GameState, Side, SurfaceResult
 from flattop.orders import OrderError, Orders
 from flattop.report import BattleReport, battle_report
@@ -43,10 +45,12 @@ from flattop.resolve import (
     TabletopSurfaceResolver,
 )
 from flattop.scenario import load_scenario
+from flattop.sea import length_nm
 from flattop.view import view
 from flattop.weather import generate_weather
 
 RUN_MAX_MINUTES = 24 * 60
+MIN_KN = 0.1  # below this speed there is no useful time of arrival
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS games (
@@ -135,9 +139,37 @@ def _now() -> str:
     return datetime.now(UTC).isoformat(timespec="seconds")
 
 
+class RoutePreview(BaseModel):
+    """The way by sea for one move of the draft."""
+
+    points: list[Pos]  # the turns, then the destination
+    distance_nm: float
+    hours: float | None  # None for a force that is stopped
+    arrives: datetime | None
+    moved_nm: float  # from the point of the order, if that is on land, to the water where the force stops
+
+
 class Preview(BaseModel):
     forecast: dict[str, DeckForecast]
     decks: dict[str, Deck]  # as the draft orders leave them, before any time passes
+    routes: dict[str, RoutePreview] = {}  # by force, for each move with a waypoint
+
+
+def _routes(state: GameState, orders: Orders) -> dict[str, RoutePreview]:
+    """For a `state` that has the orders."""
+    out = {}
+    for o in orders.moves:
+        tf = state.tf(o.tf_id)
+        if o.waypoint is None or not tf.route:
+            continue
+        nm = length_nm(tf.pos, tf.route)
+        hours = nm / o.speed_kn if o.speed_kn >= MIN_KN else None
+        out[tf.id] = RoutePreview(
+            points=tf.route, distance_nm=round(nm, 1), hours=None if hours is None else round(hours, 2),
+            arrives=None if hours is None else state.time + timedelta(hours=hours),
+            moved_nm=round(distance_nm(o.waypoint, tf.route[-1]), 1),
+        )
+    return out
 
 
 class Store:
@@ -215,7 +247,9 @@ class Store:
         if row is None:
             raise StoreError(404, "unknown seat")
         cfg = GameConfig.model_validate_json(row["config_json"])
-        return row["game_id"], row["role"], cfg, row["phase"], GameState.model_validate_json(row["state_json"])
+        state = GameState.model_validate_json(row["state_json"])
+        plot(state)
+        return row["game_id"], row["role"], cfg, row["phase"], state
 
     def seat(self, token: str) -> tuple[Role, GameConfig, GameState, SeatStatus]:
         with self._conn() as c:
@@ -313,7 +347,7 @@ class Store:
             apply_orders(state, Side(role), orders, [])  # `state` is this call's own copy
         except ValueError as e:  # OrderError
             raise StoreError(422, str(e)) from None
-        return Preview(forecast=forecast(state, Side(role)),
+        return Preview(forecast=forecast(state, Side(role)), routes=_routes(state, orders),
                        decks={s.name: s.deck for t in state.task_forces if t.side == role for s in t.carriers if s.deck})
 
     def force_advance(self, token: str, advance: Advance) -> SeatStatus:
