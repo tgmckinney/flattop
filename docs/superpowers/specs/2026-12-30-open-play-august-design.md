@@ -1,6 +1,6 @@
 # Open play: August 1942
 
-Status: draft for approval. Checked once by a fresh reviewer. Project 3 of 4 for open play. Projects 1 (landing and points) and 2 (ships go around land) are live.
+Status: approved 2026-12-30. Checked once by a fresh reviewer. Project 3 of 4 for open play. Projects 1 (landing and points) and 2 (ships go around land) are live.
 
 Items marked **(call)** are the author's decisions, open to correction. Everything else was agreed in conversation or is a fact about the code or a source.
 
