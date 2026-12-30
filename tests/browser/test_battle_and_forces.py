@@ -48,3 +48,5 @@ def test_the_guide_opens_on_a_phone(open_page):
     page = open_page("/guide.html#deck", width=390, height=844)
     expect(page.get_by_role("heading", name="Run the flight decks")).to_be_in_viewport()
     assert fits_width(page)
+    page.add_style_tag(content="* { font-family: Verdana, 'DejaVu Sans' !important }")  # some systems have a wide font
+    assert fits_width(page)
