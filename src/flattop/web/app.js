@@ -646,14 +646,14 @@ function header() {
 /** Draw the page again. The control in use keeps its focus, and a half-typed value stays. */
 // A new drawing replaces every button. One that comes while the mouse is down on a button would lose the click, so
 // it waits until the click is done.
-const Press = { down: false, owed: false };
+const Press = { down: false, owed: false, timer: null };
 function endPress() {
   Press.down = false;
   if (Press.owed) render();
 }
-addEventListener("pointerdown", (e) => { Press.down = !!e.target.closest?.("button, a, .click"); }, true);
+addEventListener("pointerdown", (e) => { clearTimeout(Press.timer); Press.down = !!e.target.closest?.("button, a, .click"); }, true);
 addEventListener("click", () => { Press.down = false; }, true); // before the button's own work, which can draw
-for (const name of ["pointerup", "pointercancel", "blur"]) addEventListener(name, (e) => { if (name !== "blur" || e.target === window) setTimeout(endPress); }, true);
+for (const name of ["pointerup", "pointercancel", "blur"]) addEventListener(name, (e) => { if (name !== "blur" || e.target === window) { clearTimeout(Press.timer); Press.timer = setTimeout(endPress); } }, true); // a busy page can run this after the next press
 function render() {
   Press.owed = Press.down;
   if (!Press.down) keepInputs(draw);
