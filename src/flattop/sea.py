@@ -23,8 +23,14 @@ def _grid() -> bytes:
     return load_grid()
 
 
+def _on_scale(lat: float, lon: float) -> tuple[float, float]:
+    """Row and column, with the fraction."""
+    return (lat - SOUTH) * PER_DEG, (lon - WEST) % 360 * PER_DEG
+
+
 def _square(lat: float, lon: float) -> Square:
-    return math.floor((lat - SOUTH) * PER_DEG), math.floor((lon - WEST) % 360 * PER_DEG)
+    y, x = _on_scale(lat, lon)
+    return math.floor(y), math.floor(x)
 
 
 def _middle(s: Square) -> Pos:
@@ -70,24 +76,36 @@ def nearest_water(p: Pos) -> Pos:
 
 
 def _course(a: Pos, b: Pos) -> Iterator[tuple[float, bool]]:
-    """Distances along the great circle from `a` to `b`, and whether each point is land.
+    """Distances along the great circle from `a` to `b`, and whether the course touches land there.
 
-    The ends use their own positions: a computed point can fall on the other side of the edge of a square.
+    No square is missed: two points in a row are in the same square, in neighbours, or across a corner, and then
+    the square that the course cuts at the corner counts too. The ends use their own positions, because a computed
+    point can fall on the other side of the edge of a square.
     """
     grid = _grid()
     dist, bearing = distance_nm(a, b), math.radians(bearing_deg(a, b))
     lat, lon = math.radians(a.lat), math.radians(a.lon)
     sin_lat, cos_lat, sin_b, cos_b = math.sin(lat), math.cos(lat), math.sin(bearing), math.cos(bearing)
     n = max(1, math.ceil(dist / SAMPLE_NM))
-    yield 0.0, is_land(a)
-    for k in range(1, n):
+    y0, x0 = _on_scale(a.lat, a.lon)
+    row0, col0 = math.floor(y0), math.floor(x0)
+    yield 0.0, _land((row0, col0))
+    for k in range(1, n + 1):
         d = dist * k / n
-        sin_d, cos_d = math.sin(d / EARTH_RADIUS_NM), math.cos(d / EARTH_RADIUS_NM)
-        s = sin_lat * cos_d + cos_lat * sin_d * cos_b
-        to = lon + math.atan2(sin_b * sin_d * cos_lat, cos_d - sin_lat * s)
-        row, col = _square(math.degrees(math.asin(s)), math.degrees(to))
-        yield d, 0 <= row < ROWS and 0 <= col < COLS and grid[row * COLS + col] == 1
-    yield dist, is_land(b)
+        if k == n:
+            y, x = _on_scale(b.lat, b.lon)
+        else:
+            sin_d, cos_d = math.sin(d / EARTH_RADIUS_NM), math.cos(d / EARTH_RADIUS_NM)
+            s = sin_lat * cos_d + cos_lat * sin_d * cos_b
+            to = lon + math.atan2(sin_b * sin_d * cos_lat, cos_d - sin_lat * s)
+            y, x = _on_scale(math.degrees(math.asin(s)), math.degrees(to))
+        row, col = math.floor(y), math.floor(x)
+        land = 0 <= row < ROWS and 0 <= col < COLS and grid[row * COLS + col] == 1
+        if not land and row != row0 and col != col0:
+            row_first = (max(row, row0) - y0) / (y - y0) < (max(col, col0) - x0) / (x - x0)
+            land = _land((row, col0) if row_first else (row0, col))
+        yield d, land
+        y0, x0, row0, col0 = y, x, row, col
 
 
 def clear(a: Pos, b: Pos) -> bool:

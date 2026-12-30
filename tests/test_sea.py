@@ -1,11 +1,12 @@
 """Land and water squares, and routes around land."""
 
+import random
 import time
 from itertools import pairwise
 
 import pytest
 
-from flattop.geo import Area, Pos, distance_nm
+from flattop.geo import Area, Pos, bearing_deg, destination, distance_nm
 from flattop.landgrid import COLS, PER_DEG, ROWS, SOUTH, WEST, close_lakes, load_grid, rasterize
 from flattop.places import places
 from flattop.scenario import load_scenario
@@ -149,6 +150,19 @@ def test_a_point_on_the_edge_of_a_square_has_one_answer():
         p = at(-10.4, 147 + k / PER_DEG)
         assert clear(p, p) is not is_land(p)
         assert clear(p, at(-10.9, p.lon)) is False or not is_land(p)
+
+
+def test_a_course_does_not_clip_the_corner_of_a_land_square():
+    """Points close together on a clear course are all on water."""
+    area = load_scenario("eastern_solomons").area
+    rng = random.Random(1)
+    for _ in range(150):
+        a, b = (nearest_water(at(rng.uniform(area.south, area.north), rng.uniform(area.west, area.east))) for _ in "ab")
+        for x, y in pairwise([a, *route(a, b, area)]):
+            assert clear(x, y)
+            n = int(distance_nm(x, y) / 0.1) + 1
+            on_land = sum(is_land(destination(x, bearing_deg(x, y), distance_nm(x, y) * k / n)) for k in range(1, n))
+            assert on_land <= 1  # a point exactly on a corner can be read as either square
 
 
 def test_across_180():

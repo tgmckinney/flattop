@@ -26,6 +26,7 @@ from flattop.engine import (
     Interrupts,
     StepResult,
     apply_orders,
+    plot,
     resolve_pending,
     step,
     two_player_interrupts,
@@ -215,7 +216,9 @@ class Store:
         if row is None:
             raise StoreError(404, "unknown seat")
         cfg = GameConfig.model_validate_json(row["config_json"])
-        return row["game_id"], row["role"], cfg, row["phase"], GameState.model_validate_json(row["state_json"])
+        state = GameState.model_validate_json(row["state_json"])
+        plot(state)
+        return row["game_id"], row["role"], cfg, row["phase"], state
 
     def seat(self, token: str) -> tuple[Role, GameConfig, GameState, SeatStatus]:
         with self._conn() as c:
