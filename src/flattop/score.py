@@ -15,7 +15,7 @@ from flattop.model import GameState, Ship, Side
 from flattop.scenario import aircraft_of
 
 WEEKS = 26  # the span over which time out of action counts
-LOAD_POINTS = 3
+LOAD_POINTS = 3  # for a load ashore in a scenario, and always for a load that goes down with its transport
 EMPTY_TRANSPORT = 2
 SHIP_POINTS = {"CV": 52, "CVL": 26, "BB": 40, "CA": 16, "CL": 12, "DD": 6}
 AIRCRAFT_FOR_A_POINT = 3
@@ -63,6 +63,13 @@ def weeks_out(ship: Ship, end: date) -> int:
     return sum(b is None or b > end + timedelta(weeks=w) for w in range(WEEKS))
 
 
+def load_points(state: GameState) -> int:
+    """Points for a load put ashore. In open play the real target sets them."""
+    if state.open is None:
+        return LOAD_POINTS
+    return next(t.load_points for t in state.open.targets if t.name == state.open.objective)
+
+
 def score(state: GameState, start_air: Mapping[Side, Mapping[str, int]]) -> Score:
     end = state.end.date()
     ships = {side: [s for t in state.task_forces if t.side is side for s in t.ships] for side in Side}
@@ -73,7 +80,7 @@ def score(state: GameState, start_air: Mapping[Side, Mapping[str, int]]) -> Scor
         lost = sum(max(0, n - left.get(k, 0)) for k, n in start_air.get(side.enemy, {}).items())
         sides[side] = SideScore(
             head_start=state.head_start.get(side, 0),
-            landing=LOAD_POINTS * sum(s.loads for s in ships[side]),
+            landing=load_points(state) * sum(s.loads for s in ships[side]),
             sunk=sum(value(s) for s in enemy if s.sunk),
             damaged=sum(value(s) * weeks_out(s, end) // WEEKS for s in enemy if not s.sunk),
             aircraft=lost // AIRCRAFT_FOR_A_POINT,

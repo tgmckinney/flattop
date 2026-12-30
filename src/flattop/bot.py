@@ -45,7 +45,7 @@ from datetime import datetime, timedelta
 from itertools import pairwise
 
 from flattop import sea
-from flattop.bot_open import WAIT_NM, likely_targets, transport_report, waiting_point
+from flattop.bot_open import likely_targets, own_side, transport_report, waiting_point
 from flattop.contacts import intercept
 from flattop.deck import limit
 from flattop.geo import Area, Pos, bearing_deg, destination, distance_nm
@@ -78,6 +78,8 @@ KEEP_PACE_HOURS = 3  # a group under a drifting front aims where the centre will
 CLOUD_STRIKE_MAX_AGE = 30  # minutes: an older report of a group under cloud is not worth a strike
 SURFACE_KN = 30  # a warship group at full speed
 TRANSPORT_KN = 10  # a group held to the speed of its transports
+FAST_TRANSPORT_KN = 15  # in open play, when every transport is rated for FAST_RATED_KN or more
+FAST_RATED_KN = 17
 NIGHT_AVOID_NM = 2 * SURFACE_KN  # carriers keep at least two hours' steaming from enemy ships after dark
 NIGHT_AVOID_RUN_NM = 100
 WAY_OUT_NM = 30  # with the direct way blocked, look at least this far along the edge or the coast
@@ -87,6 +89,7 @@ COVER_NM = 200  # how far from a landing its carriers wait
 COVER_BAND_NM = 20
 COVER_HOURS = 24  # how long before the landing they take their place
 WAIT_BAND_NM = 30
+GUARD_NM = 150  # how far from its landing force a carrier group waits, on the enemy's side
 AHEAD_NM = 20  # how far a surface group sails ahead of its landing force
 STATION_NM = 10  # this close to its place counts as in its place
 NEAR_CARRIERS_NM = 60
@@ -170,14 +173,18 @@ def _search_axis(u: Unit, v: SideView, radius_nm: float = 0) -> float:
     """Best guess at where the enemy is: any contact, else where a recent snooper came from,
     else the nearest front within reach (where we would hide), else the way we are heading,
     else rotate by the hour."""
-    if v.contacts:
-        c = min(v.contacts, key=lambda c: distance_nm(u.pos, c.estimated_pos))
+    if known := _fresh(v) if v.targets else v.contacts:
+        c = min(known, key=lambda c: distance_nm(u.pos, c.estimated_pos))
         return bearing_deg(u.pos, c.estimated_pos)
     if snoops := _recent_snoopers(v):
         return float(snoops[-1].refs["bearing"])
-    if v.targets and v.attacker is not v.side:
+    if v.targets and v.attacker is v.side:  # the enemy comes to our landing
+        if land := _landing_force(v):
+            return bearing_deg(u.pos, land.objective)
+    elif v.targets:
+        likely = likely_targets(v)
         turn = [x.id for x in [*v.task_forces, *v.airbases]].index(u.id) + v.time.hour
-        return bearing_deg(u.pos, v.targets[turn % len(v.targets)].pos)
+        return bearing_deg(u.pos, likely[turn % len(likely)].pos)
     fronts = [w for w in v.weather if 0 < distance_nm(u.pos, w.centre) <= radius_nm]
     if fronts:
         return bearing_deg(u.pos, min(fronts, key=lambda w: distance_nm(u.pos, w.centre)).centre)
@@ -316,10 +323,15 @@ def _home(tf: TaskForce, v: SideView, speed: float) -> MoveOrder | None:
     return MoveOrder(tf_id=tf.id, waypoint=home, speed_kn=speed)
 
 
+def _transport_kn(tf: TaskForce, v: SideView) -> int:
+    fast = v.targets and all(s.ratings.speed_kn >= FAST_RATED_KN for s in tf.afloat if s.type == "AP")
+    return FAST_TRANSPORT_KN if fast else TRANSPORT_KN
+
+
 def _surface_move(tf: TaskForce, v: SideView, types: dict[str, AircraftType]) -> MoveOrder | None:
     """Orders for a group with no carrier decks. None keeps its current orders."""
     transports = any(s.type == "AP" for s in tf.afloat)
-    speed = TRANSPORT_KN if transports else SURFACE_KN
+    speed = _transport_kn(tf, v) if transports else SURFACE_KN
     if _crippled(tf):
         return _retire(tf, v, speed)
     if v.is_day:
@@ -357,7 +369,7 @@ def _surface_move(tf: TaskForce, v: SideView, types: dict[str, AircraftType]) ->
 def _cover(tf: TaskForce, v: SideView) -> MoveOrder | None:
     """Wait near a landing of our own side, on the side that the group comes from."""
     goals = [t.objective for t in v.task_forces if t.objective and to_land(t) and not _crippled(t)
-             and distance_nm(t.pos, t.objective) <= COVER_HOURS * TRANSPORT_KN]
+             and distance_nm(t.pos, t.objective) <= COVER_HOURS * _transport_kn(t, v)]
     if not goals:
         return None
     goal = min(goals, key=lambda p: distance_nm(tf.pos, p))
@@ -379,17 +391,15 @@ def _stop(tf: TaskForce) -> MoveOrder | None:
 
 def _open_station(tf: TaskForce, v: SideView) -> MoveOrder | None:
     """Where a carrier group waits in open play with no enemy to go for and no landing to cover yet."""
-    if not v.targets or v.area is None:
+    if not v.targets or v.area is None or not v.airbases:
         return None
     if v.attacker is not v.side:
         goal = waiting_point(v, likely_targets(v))
     else:
         land = _landing_force(v)
-        if land is None or not v.airbases or distance_nm(land.pos, land.objective) <= COVER_HOURS * TRANSPORT_KN:
+        if land is None or distance_nm(land.pos, land.objective) <= COVER_HOURS * _transport_kn(land, v):
             return None
-        n = len(v.airbases)
-        ours = Pos(lat=sum(b.pos.lat for b in v.airbases) / n, lon=sum(b.pos.lon for b in v.airbases) / n)
-        goal = destination(land.pos, bearing_deg(ours, v.area.centre), WAIT_NM)  # the enemy is across the area
+        goal = destination(land.pos, own_side(v) + 180, GUARD_NM)  # the enemy is across the area
     if distance_nm(tf.pos, goal) <= WAIT_BAND_NM:
         return _stop(tf)
     return MoveOrder(tf_id=tf.id, waypoint=goal, speed_kn=HIDE_KN)
@@ -414,10 +424,10 @@ def _escort(tf: TaskForce, v: SideView) -> MoveOrder | None:
     if place == way[-1]:
         return _stop(tf) if distance_nm(tf.pos, place) < 1 else MoveOrder(tf_id=tf.id, waypoint=place, speed_kn=SURFACE_KN)
     if distance_nm(tf.pos, place) <= STATION_NM:
-        return MoveOrder(tf_id=tf.id, waypoint=way[-1], speed_kn=TRANSPORT_KN)
+        return MoveOrder(tf_id=tf.id, waypoint=way[-1], speed_kn=_transport_kn(land, v))
     for _ in range(2):  # lead the place, which moves
         hours = distance_nm(tf.pos, place) / SURFACE_KN
-        place = _along(land.pos, way, AHEAD_NM + TRANSPORT_KN * hours)
+        place = _along(land.pos, way, AHEAD_NM + _transport_kn(land, v) * hours)
     return MoveOrder(tf_id=tf.id, waypoint=place, speed_kn=SURFACE_KN)
 
 

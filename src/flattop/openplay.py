@@ -35,7 +35,6 @@ from flattop.sea import nearest_water
 from flattop.weather import generate_weather
 
 START_NM = 60  # each group starts within this distance of its fixed point
-LANDING_KN = 10
 SEEDS = 2**31
 
 
@@ -186,8 +185,7 @@ def build(phase: Phase, attacker: Side, choices: dict[Side, Choice], seed: int) 
         for e in bought:
             t.ships += [s.model_copy(deep=True) for s in e.ships.get(t.id, [])]
         if t.id == phase.landing[attacker].id:
-            t.objective = t.waypoint = goal.pos
-            t.speed_kn = LANDING_KN
+            t.objective = t.waypoint = goal.pos  # its speed is in the file
     for b in airbases:
         b.air = add_planes(b.air, *(e.air.get(b.id, {}) for e in bought))
     state = GameState(

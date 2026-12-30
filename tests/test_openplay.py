@@ -2,11 +2,13 @@ import time
 
 import pytest
 
+from flattop.balance import open_start, play
 from flattop.geo import distance_nm
 from flattop.model import Side
 from flattop.openplay import Choice, build, check_choice, draw_choice, list_phases, load_phase, offer
 from flattop.places import places
 from flattop.report import battle_report
+from flattop.score import LOAD_POINTS, score
 from flattop.sea import is_land, length_nm, route
 from flattop.view import view
 
@@ -40,8 +42,8 @@ def test_every_start_is_fair_and_at_sea(attacker, target):
         assert len(cv[US]) == 3 and len(cv[JP]) == 2
         assert min(distance_nm(a, b) for a in cv[US] for b in cv[JP]) >= 350
         land = s.tf("LANDJ" if attacker is JP else "LANDA")
-        hours = length_nm(land.pos, route(land.pos, land.objective, s.area)) / 10
-        assert 25 <= hours <= 70 and land.speed_kn == 10 and land.route
+        hours = length_nm(land.pos, route(land.pos, land.objective, s.area)) / land.speed_kn
+        assert 25 <= hours <= 70 and land.speed_kn == (10 if attacker is JP else 15) and land.route
         assert all(t.waypoint is None and t.objective is None for t in s.task_forces if t is not land)
         assert s.keep_score and s.weather and s.start_air[US]
 
@@ -140,3 +142,34 @@ def test_the_report_names_the_target_and_the_extras():
     r = battle_report(s, s.start_air).open
     assert r.objective == "Milne Bay" and r.attacker is JP
     assert len(r.extras[US]) == len(r.extras[JP]) == 1 and "Wasp" in r.extras[US][0]
+
+
+@pytest.mark.parametrize(("attacker", "target"), PAIRS)
+def test_one_open_game_for_each_pair_runs_to_the_end(attacker, target):
+    start = open_start(attacker, target, 1000)
+    assert start.open.objective == next(t.name for t in AUGUST.targets[attacker] if t.key == target)
+    c = play(1000, start)
+    assert c["steps on land"] == 0
+    assert sum(c[f"won: {w}"] for w in ("allied", "japan", "nobody")) == 1
+    assert c["minutes"] == (AUGUST.end - AUGUST.time).total_seconds() / 60
+
+
+def test_a_landing_scores_the_value_of_its_own_target():
+    s = game(JP, "milne_bay", 3)
+    for t, n in zip(s.open.targets, (5, 4, 2)):
+        t.load_points = n
+    boats = [x for x in s.tf("LANDJ").ships if x.type == "AP"]
+    boats[0].loads = 8
+    assert score(s, s.start_air).sides[JP].landing == 8 * 4
+    s.open = None  # a scenario: the value of the Flat Top game
+    assert score(s, s.start_air).sides[JP].landing == 8 * LOAD_POINTS
+
+
+def test_both_sides_see_the_landing_value_of_every_target():
+    for attacker in Side:
+        values = {t.key: t.load_points for t in AUGUST.targets[attacker]}
+        assert all(1 <= n <= 9 for n in values.values())
+        s = game(attacker, AUGUST.targets[attacker][0].key, 1)
+        for side in Side:
+            assert {t.key: t.load_points for t in view(s, side).targets} == values
+            assert {t.key: t.load_points for t in offer(AUGUST, attacker, side).targets} == values

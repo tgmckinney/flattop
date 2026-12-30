@@ -535,6 +535,7 @@ class LandingTarget(BaseModel):
     key: str
     name: str
     pos: Pos  # in water
+    load_points: int = Field(3, ge=1, le=9)  # the attacker's points for each load put ashore here
 
 
 class OpenRecord(BaseModel):

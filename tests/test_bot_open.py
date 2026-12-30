@@ -92,6 +92,8 @@ def test_defending_carriers_go_to_the_waiting_point_and_stop(attacker):
     v = view(s, side)
     p = waiting_point(v, v.targets)
     assert min(distance_nm(p, t.pos) for t in v.targets) >= 150
+    middle = sum(t.pos.lat for t in v.targets) / 3
+    assert p.lat > middle if side is JP else p.lat < middle  # Japan comes from the north, the Allies from the south
     for t in (t for t in s.task_forces if t.carriers):
         assert distance_nm(t.pos, p) <= 40 and not (t.waypoint and t.speed_kn), t.id
 
@@ -196,3 +198,38 @@ def test_eastern_solomons_orders_are_as_before():
             s = step(s, orders, minutes=0, resolver=AUTO).state
             s = step(s, minutes=s.tick_minutes, resolver=AUTO).state
     assert h.hexdigest() == "df127d2186528162945fd04ab1c02cb5da67c2097ff5d0b2d9040715cc913318"
+
+
+def test_an_old_report_does_not_hold_the_searches_of_a_defender():
+    s = alone(game(), US)
+    v = view(s, US)
+    v.time = v.time.replace(hour=9)
+    v.contacts = [transports(s, Pos(lat=-8.5, lon=152.0), 205, hours=5), transports(s, Pos(lat=-3.0, lon=161.0), 0, hours=6, text="2 carriers")]
+    base = v.airbases[0]
+    axes = set()
+    for h in range(2):
+        v.time = v.time.replace(hour=9 + h)
+        axes.add(round(_search_axis(base, v, 600), 3))
+    assert axes == {round(bearing_deg(base.pos, t.pos), 3) for t in v.targets if t.key != "guadalcanal"}
+    v.contacts.append(transports(s, Pos(lat=-3.0, lon=161.0), 0, hours=1, text="2 carriers"))
+    assert _search_axis(base, v, 600) == pytest.approx(bearing_deg(base.pos, Pos(lat=-3.0, lon=161.0)))
+
+
+def test_an_attacker_searches_beyond_its_objective():
+    s = alone(game(US, "shortland"), US)
+    v = view(s, US)
+    v.time = v.time.replace(hour=9)
+    v.contacts = [transports(s, Pos(lat=-3.0, lon=161.0), 0, hours=9, text="2 carriers")]
+    goal = s.tf("LANDA").objective
+    for u in (v.airbases[0], next(t for t in v.task_forces if t.carriers)):
+        assert _search_axis(u, v, 600) == pytest.approx(bearing_deg(u.pos, goal))
+    v.contacts[0].age_minutes = 60
+    assert _search_axis(v.airbases[0], v, 600) == pytest.approx(bearing_deg(v.airbases[0].pos, Pos(lat=-3.0, lon=161.0)))
+
+
+@pytest.mark.parametrize(("attacker", "force", "speed"), [(US, "LANDA", 15), (JP, "LANDJ", 10)])
+def test_the_bot_keeps_a_landing_force_at_the_speed_of_its_transports(attacker, force, speed):
+    s = game(attacker, "buna" if attacker is US else "milne_bay")
+    s.tf(force).speed_kn = 5
+    moves = [m for m in bot_orders(view(s, attacker)).moves if m.tf_id == force]
+    assert [m.speed_kn for m in moves] == [speed]
