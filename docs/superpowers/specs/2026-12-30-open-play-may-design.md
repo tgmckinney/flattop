@@ -1,6 +1,6 @@
 # Open play: May 1942 (Coral Sea)
 
-Status: draft, waits for the user's approval. Checked once by a fresh reviewer. First half of project 4 of 4 for open play. October 1942 is a separate design.
+Status: approved 2026-12-30. Checked once by a fresh reviewer. First half of project 4 of 4 for open play. October 1942 is a separate design.
 
 It follows `2026-12-30-open-play-august-design.md` in everything that it does not mention. Items marked **(call)** are the author's decisions, open to correction. Items marked **(estimate)** have no exact number in the sources that were read.
 
@@ -88,7 +88,6 @@ First prices, with about 12 points to spend. Tuning sets the final prices, the p
 
 | Allied extra | Points |
 |---|---|
-| *Enterprise* group: *Enterprise*, *Northampton*, *Salt Lake City*, 4 destroyers; 18 F4F, 36 SBD, 15 TBD **(estimate)** | 12 |
 | 7 more B-17 at Townsville | 3 |
 | 12 B-25 at Port Moresby **(estimate)** | 4 |
 | 12 more B-26 at Townsville **(estimate)** | 4 |
@@ -98,7 +97,6 @@ First prices, with about 12 points to spend. Tuning sets the final prices, the p
 
 | Japanese extra | Points |
 |---|---|
-| *Kaga* group: *Kaga*, 4 destroyers; 21 A6M, 27 D3A, 27 B5N | 12 |
 | Light cruisers *Tenryu* and *Tatsuta*, a group of their own | 4 |
 | Destroyers *Uzuki*, *Mochizuki* and *Yayoi* with the landing force | 3 |
 | 8 more G4M at Rabaul **(estimate)** | 3 |
@@ -107,11 +105,11 @@ First prices, with about 12 points to spend. Tuning sets the final prices, the p
 | 9 more A6M at Rabaul **(estimate)** | 3 |
 | Seaplane carrier's planes at Shortland: 6 E13A **(estimate)** | 2 |
 
-**Two of these are a "what if".** *Enterprise* and *Hornet* left Pearl Harbor on 30 April, after the raid on Tokyo, and came too late. *Kaga* was in repair until 4 May. August allows only extras that could have been there. These two bend that rule, one for each side, and the setup page says so: "what if she had been ready". *Hornet* is left out, because two more carriers would decide most games. **The user confirms or removes both with this design.** Without them the other extras still give a choice: they cost 18 points for the Allies and 20 for Japan.
+The user decided on 2026-12-30 to leave out *Enterprise*, *Hornet* and *Kaga*. The first two left Pearl Harbor on 30 April and came too late, and *Kaga* was in repair until 4 May. Every extra could have been there, as in August. The small items cost 18 points together for the Allies and 20 for Japan.
 
 ## New ships and aircraft
 
-- **Classes with ratings and a drawing:** *Shoho*, *Kaga*, *Myoko*, *Northampton*, *Yubari*, *Tenryu*, *Fubuki*, *Mutsuki*, *Sims*, *Mahan*. *Oite* and *Asanagi* use *Mutsuki*'s **(call)**: the two classes are almost the same size and have the same guns.
+- **Classes with ratings and a drawing:** *Shoho*, *Myoko*, *Northampton*, *Yubari*, *Tenryu*, *Fubuki*, *Mutsuki*, *Sims*, *Mahan*. *Oite* and *Asanagi* use *Mutsuki*'s **(call)**: the two classes are almost the same size and have the same guns.
 - **Aircraft:** TBD Devastator, A5M, G3M, P-39, B-25. The TBD is slower than the TBF and hits less often, and the A5M is weaker than the A6M. Ratings stay in line with the present ones.
 
 ## A phase with one attacker
