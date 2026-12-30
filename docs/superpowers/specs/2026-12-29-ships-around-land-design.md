@@ -55,10 +55,10 @@ For the route finder itself (Claude's call), a grid of land and water squares is
 ### Finding a route
 
 - If the straight course to the destination touches no land square, the route is that one course.
-- If it does, find the shortest way through water squares, then remove the turns that are not needed. A route does not pass between two land squares that touch only at their corners.
+- If it does, find the shortest way through water squares, then remove the turns that are not needed. A route does not turn a corner through a land square.
 - When both ends are in the game area, prefer a route that stays in it. If there is none, use the shortest route.
 - The same start, destination and area always give the same route.
-- A route takes less than 0.2 s. The longest one tested takes 0.07 s.
+- A route in the game area takes less than 0.2 s. The longest one tested takes 0.06 s. A route across the whole Pacific (3,000 nm) can take about a second.
 
 ### Orders and movement
 
