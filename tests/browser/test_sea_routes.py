@@ -32,7 +32,7 @@ def game(site):
 
 
 def ready(page: Page) -> Page:
-    page.wait_for_function("map?.getSource('lines') && S.d")
+    page.wait_for_function("map?.getSource('lines') && S.d && S.markers.length")
     return page
 
 
