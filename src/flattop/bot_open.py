@@ -12,8 +12,18 @@ from flattop.view import ContactView, SideView
 COURSE_DEG = 25  # targets whose courses differ by less than this look the same
 REPORT_HOURS = 12  # how long a report of transports says something about their target
 AT_TARGET_NM = 15
-WAIT_NM = 250  # carriers stay at least this far from every target while all are possible: about the strike range
+ON_TARGET_NM = 60  # a base this close to a target gains nothing from a search toward it
+SWEEP_DEG = 60
+WAIT_NM = 250  # carriers with no bombers stay this far from every target while all are possible
 CLOSE_NM = 150  # and this far when a report leaves fewer
+
+
+def defends(v: SideView) -> bool:
+    return bool(v.targets) and v.attacker is not v.side
+
+
+def fresh_transports(v: SideView, minutes: float) -> list[ContactView]:
+    return [c for c in v.contacts if "transport" in c.description and c.age_minutes <= minutes]
 
 
 def transport_report(v: SideView) -> ContactView | None:
@@ -43,14 +53,31 @@ def own_side(v: SideView) -> float:
     return bearing_deg(v.area.centre, ours)
 
 
+def target_axis(v: SideView, base: Pos, turn_no: int) -> float:
+    """Where a defender's unit searches with no fresh report: the likely targets take turns. From a base on a target it
+    is the side that the enemy comes from, in three directions."""
+    likely = likely_targets(v)
+    aim = likely[turn_no % len(likely)].pos
+    if distance_nm(base, aim) < ON_TARGET_NM:
+        return (own_side(v) + 180 + SWEEP_DEG * (v.time.hour % 3 - 1)) % 360
+    return bearing_deg(base, aim)
+
+
 def turn(a: float, b: float) -> float:
     """Degrees between two courses, 0 to 180."""
     return abs((a - b + 180) % 360 - 180)
 
 
+def strike_nm(v: SideView) -> float:
+    """How far the bombers of our carriers reach: as near to a target as they need to be, and no nearer."""
+    return max((v.aircraft_types[k].strike_radius_nm for t in v.task_forces if t.carriers for k, n in t.aboard.items()
+                if n > 0 and v.aircraft_types[k].role in ("dive", "torpedo")), default=WAIT_NM)
+
+
 def waiting_point(v: SideView, targets: list[LandingTarget]) -> Pos:
     """Water from which carriers reach every target of the list soonest, on their own side, and not close to one."""
-    return _waiting_point(v.area, tuple(sorted((t.pos for t in targets), key=lambda p: (p.lat, p.lon))), tuple(b.pos for b in v.airbases), own_side(v), WAIT_NM if len(targets) == len(v.targets) else CLOSE_NM)
+    return _waiting_point(v.area, tuple(sorted((t.pos for t in targets), key=lambda p: (p.lat, p.lon))), tuple(b.pos for b in v.airbases), own_side(v),
+                          strike_nm(v) if len(targets) == len(v.targets) else CLOSE_NM)
 
 
 @lru_cache(256)

@@ -4,7 +4,8 @@ Doctrine, kept deliberately simple:
 - Carriers hold a third of their fighters on CAP.
 - With no fresh carrier contact, each unit keeps one search aloft, aimed at its best guess of the enemy.
 - With a fresh contact in range, launch every bomber that can reach it, escorted by half the free fighters.
-- Flight decks: at night, each carrier group arms one deckload on one carrier and keeps it below. By day a fresh
+- Flight decks: at night, each carrier group arms one deckload on one carrier and keeps it below,
+  without the types that would reach much less far than the others. By day a fresh
   contact in reach brings it up and out, and the free carriers arm for the same target. A strike whose report goes
   stale goes back below. Decks take landings first while no enemy carrier is known, and strikes first after that,
   except on a carrier with a warning that planes are due to a closed deck.
@@ -33,6 +34,7 @@ Doctrine, kept deliberately simple:
 - Open play (a view with a list of possible targets):
   - A defender works out the likely targets from the newest report of transports. Its carriers wait where they can reach
     all of them soonest, its searches take turns over them, and surface groups go for the best one, to be there at night.
+    It searches until it finds the transports, also when it knows carriers, and its carriers close on them first.
   - An attacker's carriers keep on the enemy's side of the landing force until its cover starts. Surface groups sail
     ahead of it, guard the beach, and go home when it has landed all or can land no more.
 - No group leaves the game area. A retreat that would leave it turns along the edge, and a group with the enemy
@@ -45,7 +47,15 @@ from datetime import datetime, timedelta
 from itertools import pairwise
 
 from flattop import sea
-from flattop.bot_open import likely_targets, own_side, transport_report, waiting_point
+from flattop.bot_open import (
+    defends,
+    fresh_transports,
+    likely_targets,
+    own_side,
+    target_axis,
+    transport_report,
+    waiting_point,
+)
 from flattop.contacts import intercept
 from flattop.deck import limit
 from flattop.geo import Area, Pos, bearing_deg, destination, distance_nm
@@ -173,7 +183,7 @@ def _search_axis(u: Unit, v: SideView, radius_nm: float = 0) -> float:
     """Best guess at where the enemy is: any contact, else where a recent snooper came from,
     else the nearest front within reach (where we would hide), else the way we are heading,
     else rotate by the hour."""
-    if known := _fresh(v) if v.targets else v.contacts:
+    if known := (defends(v) and fresh_transports(v, FRESH_MINUTES)) or (_fresh(v) if v.targets else v.contacts):
         c = min(known, key=lambda c: distance_nm(u.pos, c.estimated_pos))
         return bearing_deg(u.pos, c.estimated_pos)
     if snoops := _recent_snoopers(v):
@@ -182,9 +192,7 @@ def _search_axis(u: Unit, v: SideView, radius_nm: float = 0) -> float:
         if land := _landing_force(v):
             return bearing_deg(u.pos, land.objective)
     elif v.targets:
-        likely = likely_targets(v)
-        turn = [x.id for x in [*v.task_forces, *v.airbases]].index(u.id) + v.time.hour
-        return bearing_deg(u.pos, likely[turn % len(likely)].pos)
+        return target_axis(v, u.pos, [x.id for x in [*v.task_forces, *v.airbases]].index(u.id) + v.time.hour)
     fronts = [w for w in v.weather if 0 < distance_nm(u.pos, w.centre) <= radius_nm]
     if fronts:
         return bearing_deg(u.pos, min(fronts, key=lambda w: distance_nm(u.pos, w.centre)).centre)
@@ -483,7 +491,7 @@ def _move(tf: TaskForce, v: SideView, types: dict[str, AircraftType]) -> MoveOrd
         return _cover(tf, v) or _open_station(tf, v)
     if not reach:
         return None
-    c = min(carriers or landings, key=lambda c: distance_nm(tf.pos, c.estimated_pos))
+    c = min((landings or carriers) if defends(v) else (carriers or landings), key=lambda c: distance_nm(tf.pos, c.estimated_pos))
     d = distance_nm(tf.pos, c.estimated_pos)
     if d <= reach * RANGE_MARGIN:  # in range: hide if cloud is near enough to keep the target in range
         return _shelter(tf, v, ok=lambda p: distance_nm(p, c.estimated_pos) <= reach * RANGE_MARGIN)
@@ -504,9 +512,11 @@ def _night_deckload(tf: TaskForce, types: dict[str, AircraftType]) -> StrikeOrde
     """Arm one deckload on one carrier in the dark, so that it can leave soon after the first report."""
     if any(c.deck and c.deck.strike for c in tf.carriers):
         return None
+    reach = {k: types[k].strike_radius_nm for k, n in tf.aboard.items() if n > 0 and types[k].role in BOMBER_ROLES}
+    least = max(reach.values(), default=0) * CLOSE_TO / RANGE_MARGIN  # planes with less would hold back the others
     best: tuple[int, str, Planes] | None = None
     for c in _free_decks(tf):
-        bombers = {k: n for k, n in c.deck.below.items() if types[k].role in BOMBER_ROLES and types[k].strike_radius_nm > 0}
+        bombers = {k: n for k, n in c.deck.below.items() if reach.get(k, 0) >= least > 0}
         fighters = {k: int(n * ESCORT_SHARE) for k, n in c.deck.below.items() if types[k].role == "fighter"}
         n = sum(bombers.values())
         if n >= MIN_STRIKE and (best is None or n > best[0]):
@@ -585,6 +595,8 @@ def bot_orders(v: SideView) -> Orders:
                       and not (c.age_minutes > CLOUD_STRIKE_MAX_AGE and _cloud_over(c.estimated_pos, v))),
                      key=_score, reverse=True)
     carrier_known = any("carrier" in c.description for c in targets)  # a spent report sends the scouts out again
+    if defends(v) and not fresh_transports(v, FRESH_MINUTES):
+        carrier_known = False  # the convoy decides the game: look for it whatever else is known
     landings_first = not any("carrier" in c.description for c in _fresh(v))
     area = _area(v)
     for tf in v.task_forces:

@@ -8,19 +8,30 @@ from pathlib import Path
 import pytest
 from test_engine import AUTO, JP, US
 
-from flattop.bot import _open_station, _search_axis, bot_orders, likely_targets, waiting_point
+from flattop.bot import (
+    DASH_KN,
+    RANGE_MARGIN,
+    _night_deckload,
+    _open_station,
+    _search_axis,
+    bot_orders,
+    likely_targets,
+    waiting_point,
+)
+from flattop.bot_open import own_side, strike_nm, turn
 from flattop.engine import step
-from flattop.geo import Pos, bearing_deg, distance_nm, in_sector
+from flattop.geo import Pos, bearing_deg, destination, distance_nm, in_sector
 from flattop.model import GameState
 from flattop.openplay import Choice, build, load_phase
 from flattop.scenario import load_scenario
 from flattop.view import ContactView, view
 
 AUGUST = load_phase("august_1942")
+MAY = load_phase("may_1942")
 
 
-def game(attacker=JP, target="milne_bay", seed=4, extras=(), clear_sky=True) -> GameState:
-    s = build(AUGUST, attacker, {x: Choice(extras=list(extras), objective=target if x is attacker else None) for x in (US, JP)}, seed)
+def game(attacker=JP, target="milne_bay", seed=4, extras=(), clear_sky=True, phase=AUGUST) -> GameState:
+    s = build(phase, attacker, {x: Choice(extras=list(extras), objective=target if x is attacker else None) for x in (US, JP)}, seed)
     if clear_sky:
         s.weather = []
     return s
@@ -115,7 +126,7 @@ def test_defending_searches_cover_all_three_targets_in_a_day():
 def test_defending_searches_take_turns_in_any_weather():
     s = alone(game(clear_sky=False), US)
     v = view(s, US)
-    base = v.airbases[0]
+    base = next(b for b in v.airbases if b.id == "NDE")  # not on a target
     axes = set()
     for h in range(3):
         v.time = v.time.replace(hour=7 + h)
@@ -241,3 +252,68 @@ def test_the_bot_keeps_a_landing_force_at_the_speed_of_its_transports(attacker, 
     s.tf(force).speed_kn = 5
     moves = [m for m in bot_orders(view(s, attacker)).moves if m.tf_id == force]
     assert [m.speed_kn for m in moves] == [speed]
+
+
+def test_a_base_on_a_target_searches_the_side_that_the_enemy_comes_from():
+    v = view(alone(game(target="tulagi", phase=MAY), US), US)
+    tulagi = next(b for b in v.airbases if b.id == "TUL")
+    v.targets = [t for t in v.targets if t.key == "tulagi"]  # its turn is at every hour
+    axes = []
+    for h in range(3):
+        v.time = v.time.replace(hour=7 + h)
+        axes.append(_search_axis(tulagi, v, 600))
+    assert len({round(a) for a in axes}) == 3
+    assert all(turn(a, own_side(v) + 180) <= 61 for a in axes)
+
+
+def test_a_defender_searches_for_the_convoy_before_other_ships():
+    v = view(alone(game(), US), US)
+    v.time = v.time.replace(hour=9)
+    base = v.airbases[0]
+    near, convoy = destination(base.pos, 90, 200), Pos(lat=-7.0, lon=156.5)
+    carriers = transports(v, near, 0, hours=1, text="2 carriers, 7 warships")
+    v.contacts = [carriers, transports(v, convoy, 125, hours=1)]
+    assert _search_axis(base, v, 600) == pytest.approx(bearing_deg(base.pos, convoy))
+
+
+def test_a_defender_that_knows_only_carriers_searches_on():
+    v = view(alone(game(), US), US)
+    v.time, v.is_day = v.time.replace(hour=9), True
+    far = transports(v, Pos(lat=-1.0, lon=168.0), 0, hours=0.5, text="2 carriers, 7 warships")
+    v.contacts = [far]
+    assert "NDE" in {q.source_id for q in bot_orders(v).searches}
+    v.contacts = [far, transports(v, Pos(lat=-1.5, lon=144.0), 180, hours=0.5).model_copy(update={"id": "A-C2"})]
+    assert not bot_orders(v).searches
+
+
+@pytest.mark.parametrize("side", [US, JP])
+def test_defending_carriers_go_for_the_convoy_and_attacking_ones_for_carriers(side):
+    v = view(alone(game(JP), side), side)
+    v.time = v.time.replace(hour=9)
+    tf = next(t for t in v.task_forces if t.carriers)
+    north, east = destination(tf.pos, 0, 330), destination(tf.pos, 90, 300)
+    if side is JP:
+        north = destination(tf.pos, 180, 330)
+    v.contacts = [transports(v, east, 0, speed=0, text="2 carriers, 7 warships"), transports(v, north, 0, speed=0)]
+    m = next(m for m in bot_orders(v).moves if m.tf_id == tf.id)
+    assert turn(bearing_deg(tf.pos, m.waypoint), bearing_deg(tf.pos, north if side is US else east)) < 20
+
+
+def test_the_night_deckload_holds_only_planes_that_reach_as_far_as_the_group_closes():
+    def load(phase, target):
+        s = game(target=target, phase=phase)
+        tf = next(t for t in s.task_forces if t.side is US and t.carriers)
+        return {k for x in _night_deckload(tf, s.aircraft_types).parts.values() for k in x}
+    assert load(MAY, "tulagi") == {"F4F", "SBD"}  # a TBD reaches 150 nm, an SBD 200
+    assert load(AUGUST, "milne_bay") == {"F4F", "SBD", "TBF"}
+
+
+@pytest.mark.parametrize("phase", [MAY, AUGUST])
+def test_carriers_wait_within_an_hour_of_dive_bomber_range_of_the_nearest_target(phase):
+    v = view(alone(game(target="milne_bay", phase=phase), US), US)
+    p = waiting_point(v, v.targets)
+    assert 200 <= min(distance_nm(p, t.pos) for t in v.targets) <= 200 * RANGE_MARGIN + DASH_KN
+
+
+def test_the_range_of_its_planes_says_how_near_a_carrier_group_waits():
+    assert strike_nm(view(game(), US)) == 200 and strike_nm(view(game(US, "buna"), JP)) == 250
