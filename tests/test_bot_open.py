@@ -1,6 +1,7 @@
 """The computer player in open play."""
 
 import hashlib
+import json
 from datetime import timedelta
 
 import pytest
@@ -194,10 +195,11 @@ def test_eastern_solomons_orders_are_as_before():
         s.seed = seed
         while s.time < s.end:
             orders = {side: bot_orders(view(s, side, with_forecast=False)) for side in (US, JP)}
-            h.update("".join(orders[x].model_dump_json() for x in (US, JP)).encode())
+            for x in (US, JP):  # rounded: the last digits of a sine differ between a Mac and Linux
+                h.update(json.dumps(json.loads(orders[x].model_dump_json(), parse_float=lambda n: round(float(n), 4) + 0.0)).encode())
             s = step(s, orders, minutes=0, resolver=AUTO).state
             s = step(s, minutes=s.tick_minutes, resolver=AUTO).state
-    assert h.hexdigest() == "df127d2186528162945fd04ab1c02cb5da67c2097ff5d0b2d9040715cc913318"
+    assert h.hexdigest() == "785dd019a9d46fd2b96a00a32a9ac2c05857b30f79412b03ece0cc5745a7964c"
 
 
 def test_an_old_report_does_not_hold_the_searches_of_a_defender():
