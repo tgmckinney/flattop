@@ -12,7 +12,11 @@ from flattop.ships import rate_ships
 
 def load_scenario(name: str) -> GameState:
     text = files("flattop.scenarios").joinpath(f"{name}.json").read_text(encoding="utf-8")
-    state = GameState.model_validate_json(text)
+    return finish(GameState.model_validate_json(text))
+
+
+def finish(state: GameState) -> GameState:
+    """What every new game needs, whether it comes from a file or from open play."""
     check(state)
     rate_ships(state)
     state.start_air = {side: aircraft_of(state, side) for side in Side}

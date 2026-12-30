@@ -529,6 +529,24 @@ class Daylight(BaseModel):
     sunset: time
 
 
+class LandingTarget(BaseModel):
+    """A place where an attacker can land in open play."""
+
+    key: str
+    name: str
+    pos: Pos  # in water
+    load_points: int = Field(3, ge=1, le=9)  # the attacker's points for each load put ashore here
+
+
+class OpenRecord(BaseModel):
+    """What the players of an open play game chose. Umpire's truth until the game ends."""
+
+    attacker: Side  # public
+    targets: list[LandingTarget]  # public
+    objective: str  # name of the real target
+    extras: dict[Side, list[str]]  # names of what each side bought
+
+
 class GameState(BaseModel):
     scenario: str
     seed: int
@@ -554,6 +572,7 @@ class GameState(BaseModel):
     surface_seen: dict[str, datetime] = Field(default_factory=dict)
     surface_fought: dict[str, datetime] = Field(default_factory=dict)
     start_air: dict[Side, dict[str, int]] = Field(default_factory=dict)  # aircraft at the start; empty in older games
+    open: OpenRecord | None = None  # open play only
     # Per-side counters: a shared counter would let a player infer enemy activity from gaps in their own ids.
     next_id: dict[str, int] = Field(default_factory=dict)
 

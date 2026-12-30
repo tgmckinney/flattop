@@ -17,8 +17,9 @@ WW2 Pacific carrier campaign aid. The engine runs in phases, with simultaneous o
 | `resolve.py` | Air: `AutoResolver` (seeded) and `TabletopResolver` (pauses for the umpire). Surface: `AutoSurfaceResolver` and `TabletopSurfaceResolver` |
 | `deck.py` | Flight deck work: one tick at a time for one task force. Knows nothing about the enemy |
 | `forecast.py` | The next two hours on each deck, and the warnings. Runs the engine's own code on a copy with no enemy |
-| `balance.py` | Computer against computer, to measure the flight deck rules: `uv run python -m flattop.balance 24` |
+| `balance.py` | Computer against computer, to measure the rules and the balance: `uv run python -m flattop.balance 24`, or `24 open` for open play |
 | `bot.py` | Solo opponent: reads only its own `SideView`; searches, holds CAP, strikes fresh contacts, arms a strike at night, sets its decks to land first until it knows of a carrier, closes to strike range, retires when crippled, hides under cloud when threatened, searches into fronts. Carrier groups steam away from enemy ships after dark. Warship groups hunt contacts they can reach before dawn. Transport groups run for their scenario `objective` and turn away from enemy carriers by day Transports stay to unload and go home when done; carriers cover a landing and close on enemy transports when no carrier is known. |
+| `bot_open.py` | What the bot makes of the possible targets in open play: the likely ones, and where to wait |
 | `view.py` | `view(state, side)`: the only thing a player client should receive |
 | `weather.py` | Generated weather: random fronts for a game, from a seed |
 | `ships.py` | The ship library (`data/ship_classes.json`): classes with ratings and outlines |
@@ -26,6 +27,7 @@ WW2 Pacific carrier campaign aid. The engine runs in phases, with simultaneous o
 | `report.py` | End-of-battle report: losses, return dates, carriers available by week |
 | `sheet.py` | Markdown sheets for tabletop play: air engagements and surface actions |
 | `scenarios/` | Scenario JSON (Eastern Solomons, approximate) |
+| `openplay.py`, `phases/` | Open play: a phase of the war as data, the players' choices, and a start built from both |
 | `store.py` | SQLite sessions: seats, phase submissions, append-only action log |
 | `server.py` | FastAPI app; a seat token is the only credential |
 | `web/` | Plotting-table page (MapLibre 5, no build step); open `/?seat=<token>`. Shaded relief and depth bands come from the open AWS Terrain Tiles. If they cannot load, the map shows flat land |
@@ -81,6 +83,23 @@ A scenario has an optional `area`: `west`, `east`, `south` and `north` in degree
 - `kinds`: what the place was during the war as a whole, not on one date.
 - `wide`: a large island. Reports do not measure from the middle of it.
 - `source`: where the position was checked. Most positions come from [GeoNames](https://www.geonames.org/) (CC BY 4.0).
+
+## Open play
+
+Open play builds a new battle from a phase of the war, the choices of the players and a seed. The first phase is August 1942. The design is in `docs/superpowers/specs/2026-12-30-open-play-august-design.md`.
+
+- `phases/<key>.json` holds everything that belongs to a phase: time, area, forces, bases, possible targets, extras with prices, points to spend, head start and start points. A new phase is a new file.
+- `openplay.py` checks a choice and builds the start. The same phase, choices and seed give the same start. Weather, start points, the target and the extras of the bot each use their own random draw.
+- Nothing that the defender can see at the start depends on the target. Points to spend, head start, start points and speed can depend on the attacker, never on the target. The exception is `load_points`, the attacker's points for each load that lands: it is different for each target, and both sides see all three. Keep this rule when you edit a phase file: `tests/test_openplay.py` checks it.
+
+`POST /api/games` with `open: {"attacker": "japan"}` makes an open play game. It ignores `scenario`, `keep_score`, `head_start` and `weather`.
+
+- **Solo:** also send `open.choice`: `{"extras": ["wasp"], "objective": null}`. Only an attacker has an objective. The bot draws its own choice, and the game starts at once.
+- **Two players:** the game waits for setup. `GET /api/seats/<token>` then has `setup` in place of `status` and `view`. Each player sends a choice to `POST /api/seats/<token>/setup`, which is final. The last one starts the game. Until then every other path of the game answers 409. An umpire sees both choices and cannot make them.
+
+`GET /api/open-play` lists the phases. `GET /api/open-play/<phase>/<attacker>/<side>` gives what a side can choose.
+
+To measure the balance for each attacker and target, run `uv run python -m flattop.balance 24 open`.
 
 ## Weather
 

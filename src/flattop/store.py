@@ -34,6 +34,7 @@ from flattop.engine import (
 from flattop.forecast import DeckForecast, forecast
 from flattop.geo import Pos, distance_nm
 from flattop.model import Deck, EngagementResult, GameState, Side, SurfaceResult
+from flattop.openplay import SEEDS, Choice, Offer, build, check_choice, draw_choice, load_phase, offer
 from flattop.orders import OrderError, Orders
 from flattop.report import BattleReport, battle_report
 from flattop.resolve import (
@@ -72,6 +73,12 @@ CREATE TABLE IF NOT EXISTS submissions (
     advance TEXT NOT NULL,
     PRIMARY KEY (game_id, phase, role)
 );
+CREATE TABLE IF NOT EXISTS setups (
+    game_id TEXT NOT NULL REFERENCES games(id),
+    role TEXT NOT NULL,
+    choice_json TEXT NOT NULL,
+    PRIMARY KEY (game_id, role)
+);
 CREATE TABLE IF NOT EXISTS actions (
     seq INTEGER PRIMARY KEY AUTOINCREMENT,
     game_id TEXT NOT NULL REFERENCES games(id),
@@ -93,6 +100,14 @@ Role = Literal["allied", "japan", "umpire"]
 Advance = Literal["phase", "run"]
 
 
+class OpenPlay(BaseModel):
+    """A generated battle in place of a scenario. It sets the score, the head start and the weather itself."""
+
+    phase: str = "august_1942"
+    attacker: Side
+    choice: Choice | None = None  # solo only: other players choose on their own links
+
+
 class GameConfig(BaseModel):
     scenario: str = "eastern_solomons"
     mode: Mode = Mode.SOLO
@@ -111,6 +126,7 @@ class GameConfig(BaseModel):
     keep_score: bool = False  # points and a winner in the report
     head_start: dict[Side, Annotated[int, Field(ge=0, le=1000)]] | None = None  # points; None: as the scenario says
     weather: Literal["scenario", "random"] = "scenario"  # random: fronts generated from a seed at create
+    open: OpenPlay | None = None
 
 
 class SeatStatus(BaseModel):
@@ -126,6 +142,23 @@ class SeatStatus(BaseModel):
     awaiting_umpire: bool
     can_resolve: bool
     finished: bool
+
+
+class SetupView(BaseModel):
+    """An open play game that waits for the players' choices, as one seat sees it."""
+
+    role: Role
+    mode: Mode
+    phase: str  # key
+    attacker: Side
+    must_ready: list[Role]
+    ready: list[Role]
+    offer: Offer | None = None  # players
+    choice: Choice | None = None  # players: their own, after Ready
+    choices: dict[Side, Choice] | None = None  # umpire only
+
+
+WAITS = 0  # `phase` of a game that waits for setup; it has no state yet
 
 
 class StoreError(Exception):
@@ -238,6 +271,14 @@ class Store:
 
     # --- reads ------------------------------------------------------------------------------------
 
+    @staticmethod
+    def _seat_row(c: sqlite3.Connection, token: str) -> tuple[str, Role, GameConfig, int]:
+        row = c.execute("SELECT s.game_id, s.role, g.config_json, g.phase FROM seats s JOIN games g ON g.id = s.game_id "
+                        "WHERE s.token = ?", (token,)).fetchone()
+        if row is None:
+            raise StoreError(404, "unknown seat")
+        return row["game_id"], row["role"], GameConfig.model_validate_json(row["config_json"]), row["phase"]
+
     def _load(self, c: sqlite3.Connection, token: str) -> tuple[str, Role, GameConfig, int, GameState]:
         row = c.execute(
             "SELECT s.game_id, s.role, g.config_json, g.phase, g.state_json "
@@ -246,10 +287,36 @@ class Store:
         ).fetchone()
         if row is None:
             raise StoreError(404, "unknown seat")
+        if row["phase"] == WAITS:
+            raise StoreError(409, "The game waits for setup. Each player must press Ready.")
         cfg = GameConfig.model_validate_json(row["config_json"])
         state = GameState.model_validate_json(row["state_json"])
         plot(state)
         return row["game_id"], row["role"], cfg, row["phase"], state
+
+    @staticmethod
+    def _choices(c: sqlite3.Connection, game_id: str, play: OpenPlay) -> dict[Side, Choice]:
+        """What the players chose. An attacker whose target the phase file no longer has must choose again."""
+        rows = c.execute("SELECT role, choice_json FROM setups WHERE game_id = ? ORDER BY role", (game_id,))
+        choices = {Side(r["role"]): Choice.model_validate_json(r["choice_json"]) for r in rows}
+        targets = {t.key for t in load_phase(play.phase).targets[play.attacker]}
+        return {side: x for side, x in choices.items() if side is not play.attacker or x.objective in targets}
+
+    def setup(self, token: str) -> SetupView | None:
+        """None for a game that has started."""
+        with self._conn() as c:
+            game_id, role, cfg, phase = self._seat_row(c, token)
+            if phase != WAITS or cfg.open is None:
+                return None
+            choices = self._choices(c, game_id, cfg.open)
+        attacker = cfg.open.attacker
+        out = SetupView(role=role, mode=cfg.mode, phase=cfg.open.phase, attacker=attacker, must_ready=self.must_submit(cfg),
+                        ready=[s.value for s in choices])
+        if role == "umpire":
+            out.choices = choices
+        else:
+            out.offer, out.choice = offer(load_phase(cfg.open.phase), attacker, Side(role)), choices.get(Side(role))
+        return out
 
     def seat(self, token: str) -> tuple[Role, GameConfig, GameState, SeatStatus]:
         with self._conn() as c:
@@ -289,6 +356,8 @@ class Store:
     def create(self, cfg: GameConfig) -> tuple[str, dict[Role, str]]:
         if cfg.mode is Mode.TWO_PLAYER and cfg.any_tabletop:
             raise StoreError(422, "two-player games auto-resolve: tabletop sheets reveal the target's ships")
+        if cfg.open is not None:
+            return self._create_open(cfg, cfg.open)
         try:
             state = load_scenario(cfg.scenario)
         except FileNotFoundError:
@@ -300,19 +369,66 @@ class Store:
         if cfg.weather == "random":
             log["weather_seed"] = seed = secrets.randbelow(2**31)
             state.weather = generate_weather(state, seed)
+        with self._tx() as c:
+            return self._insert(c, cfg, state, log)
+
+    def _insert(self, c: sqlite3.Connection, cfg: GameConfig, state: GameState | None, log: dict) -> tuple[str, dict[Role, str]]:
+        """A new game and its seats. With no state, the game waits for setup."""
         game_id = secrets.token_urlsafe(6)
         seats: dict[Role, str] = {r: secrets.token_urlsafe(16) for r in self.roles(cfg)}
-        with self._tx() as c:
-            c.execute(
-                "INSERT INTO games (id, config_json, phase, state_json) VALUES (?, ?, 1, ?)",
-                (game_id, cfg.model_dump_json(), state.model_dump_json()),
-            )
-            c.executemany(
-                "INSERT INTO seats (token, game_id, role) VALUES (?, ?, ?)",
-                [(t, game_id, r) for r, t in seats.items()],
-            )
-            self._log(c, game_id, "umpire", "create", log)
+        c.execute("INSERT INTO games (id, config_json, phase, state_json) VALUES (?, ?, ?, ?)",
+                  (game_id, cfg.model_dump_json(), 1 if state else WAITS, state.model_dump_json() if state else ""))
+        c.executemany("INSERT INTO seats (token, game_id, role) VALUES (?, ?, ?)", [(t, game_id, r) for r, t in seats.items()])
+        self._log(c, game_id, "umpire", "create", log)
         return game_id, seats
+
+    def _create_open(self, cfg: GameConfig, play: OpenPlay) -> tuple[str, dict[Role, str]]:
+        try:
+            phase = load_phase(play.phase)
+        except ValueError as e:
+            raise StoreError(404, str(e)) from None
+        log = cfg.model_dump(mode="json")
+        state = None
+        if cfg.mode is not Mode.SOLO:
+            if play.choice is not None:
+                raise StoreError(422, "Each player must choose on their own link.")
+        elif play.choice is None:
+            raise StoreError(422, "A solo game needs the player's choice.")
+        else:
+            side = cfg.solo_side
+            try:
+                check_choice(phase, play.attacker, side, play.choice)
+            except ValueError as e:
+                raise StoreError(422, str(e)) from None
+            log["seed"] = seed = secrets.randbelow(SEEDS)
+            state = build(phase, play.attacker, {side: play.choice, side.enemy: draw_choice(phase, play.attacker, side.enemy, seed)}, seed)
+        with self._tx() as c:
+            return self._insert(c, cfg, state, log)
+
+    def ready(self, token: str, choice: Choice) -> None:
+        """Record a player's setup, which is final. The last one builds the start."""
+        with self._tx() as c:
+            game_id, role, cfg, phase_no = self._seat_row(c, token)
+            if role == "umpire":
+                raise StoreError(403, "The umpire does not choose forces.")
+            if phase_no != WAITS or cfg.open is None:
+                raise StoreError(409, "The game has started. The setup is final.")
+            side, attacker, phase = Side(role), cfg.open.attacker, load_phase(cfg.open.phase)
+            choices = self._choices(c, game_id, cfg.open)
+            if side in choices:
+                raise StoreError(409, "You pressed Ready before. Your choice is final.")
+            try:
+                check_choice(phase, attacker, side, choice)
+            except ValueError as e:
+                raise StoreError(422, str(e)) from None
+            c.execute("INSERT OR REPLACE INTO setups (game_id, role, choice_json) VALUES (?, ?, ?)", (game_id, role, choice.model_dump_json()))
+            self._log(c, game_id, role, "ready", choice.model_dump(mode="json"))
+            choices[side] = choice
+            if len(choices) == len(self.must_submit(cfg)):
+                seed = secrets.randbelow(SEEDS)
+                state = build(phase, attacker, choices, seed)
+                c.execute("UPDATE games SET phase = 1, state_json = ? WHERE id = ?", (state.model_dump_json(), game_id))
+                self._log(c, game_id, "umpire", "build", {"seed": seed})
 
     def submit(self, token: str, orders: Orders, advance: Advance) -> SeatStatus:
         """Record a side's orders for this phase. The last required submission runs the clock."""

@@ -194,10 +194,18 @@ function scoreView(score) {
       Object.entries(POINT_ROWS).filter(([k]) => k !== "head_start" || sides.some(([, p]) => p[k])).map(([k, label]) => h("tr", { class: k }, h("td", {}, label), sides.map(([, p]) => h("td", {}, p[k]))))))];
 }
 
+/** Open play: the real target, and what each side bought. */
+function openView(open) {
+  if (!open) return [];
+  return [h("section", { class: "open-play" }, h("h2", {}, `Target: ${open.objective}`),
+    h("p", {}, `${SIDE_NAME[open.attacker]} attacked. The possible targets were ${open.targets.map((t) => t.name).join(", ")}.`),
+    Object.entries(open.extras).map(([side, names]) => h("p", {}, h("b", { class: side }, `${SIDE_NAME[side]} bought: `), names.join("; ") || "no extras", ".")))];
+}
+
 function reportView() {
   if (!F.report) return [h("h1", { class: "side" }, "After the battle"), h("p", {}, F.wait ?? "Loading the report."), h("a", { href: "#" }, "All ships")];
   const sides = Object.entries(F.report.sides), weeks = sides[0][1].carriers_by_week.length;
-  return [h("h1", { class: "side" }, "After the battle"), ...scoreView(F.report.score),
+  return [h("h1", { class: "side" }, "After the battle"), ...scoreView(F.report.score), ...openView(F.report.open),
     h("div", { class: "sides" }, sides.map(([side, s]) => h("section", { class: `loss ${side}` }, h("h2", {}, SIDE_NAME[side]),
       h("p", {}, h("b", {}, plural(s.carrier_weeks_lost, "carrier-week")), ` lost over ${weeks} weeks`),
       s.loads != null && h("p", {}, `${plural(s.loads, "load")} put ashore.`), lossList(s)))),
@@ -208,6 +216,7 @@ function reportView() {
 
 // --- page ------------------------------------------------------------------------------------
 function currentView() {
+  if (F.body.setup) return [h("h1", { class: "side" }, "Forces"), h("p", {}, "The game waits for setup. This page shows your forces when both players are ready."), h("a", { href: `./?seat=${encodeURIComponent(seat)}` }, "Go to the setup")];
   const [name, tfId, shipName] = route();
   if (name === "ship") {
     const tf = knownForces().find((t) => t.id === tfId), s = tf?.ships.find((x) => x.name === shipName);
@@ -219,7 +228,7 @@ function currentView() {
 }
 
 function header() {
-  $("#clock").textContent = fmtTime((F.body.view ?? F.body.state).time);
+  $("#clock").textContent = F.body.setup ? "" : fmtTime((F.body.view ?? F.body.state).time);
   $("#links").replaceChildren(...[h("a", { href: `./?seat=${encodeURIComponent(seat)}` }, "Map"),
     F.report && h("a", { href: "#report" }, "After the battle"), h("a", { href: "guide.html" }, "How to play")].filter(Boolean));
 }
@@ -253,6 +262,7 @@ async function load() {
   await Ships.load();
   const got = { body: await api(base), sheets: null, report: null, wait: null };
   const st = got.body.status;
+  if (!st) return got; // the game waits for setup
   if (view === "print" && kind === "battle" && st.can_resolve) got.sheets = await api(`${base}/engagements`);
   if (view === "report" || (st.finished && !st.awaiting_umpire)) {
     try { got.report = await api(`${base}/report`); }

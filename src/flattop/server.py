@@ -12,6 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from flattop.model import Cause, Doctrine, EngagementResult, GameState, Pending, Side, SurfaceAction, SurfaceResult
+from flattop.openplay import Choice, Offer, list_phases, load_phase, offer
 from flattop.orders import Orders
 from flattop.places import Place, SourcedPlace, near, places
 from flattop.report import BattleReport
@@ -19,7 +20,7 @@ from flattop.scenario import list_scenarios, load_scenario
 from flattop.score import Score, score
 from flattop.sheet import Caught, engagement_sheet, planes_caught, points_per_hit, surface_sheet
 from flattop.ships import Outline, outlines
-from flattop.store import Advance, GameConfig, Mode, Preview, Role, SeatStatus, Store, StoreError
+from flattop.store import Advance, GameConfig, Mode, Preview, Role, SeatStatus, SetupView, Store, StoreError
 from flattop.view import SideView, WeatherView, view, weather_now
 
 
@@ -54,7 +55,8 @@ class AdvanceRequest(BaseModel):
 
 
 class SeatView(BaseModel):
-    status: SeatStatus
+    status: SeatStatus | None = None  # None while the game waits for setup
+    setup: SetupView | None = None  # only while the game waits for setup
     view: SideView | None = None  # players
     state: GameState | None = None  # umpire only
     weather: list[WeatherView] | None = None  # umpire only: fronts where they are now (players have it in `view`)
@@ -88,6 +90,8 @@ def create_app(db_path: str | None = None) -> FastAPI:
         return JSONResponse({"detail": e.detail}, status_code=e.status)
 
     def seat_view(token: str) -> SeatView:
+        if (setup := store.setup(token)) is not None:
+            return SeatView(setup=setup)
         role, _, state, status = store.seat(token)
         if role == "umpire":
             return SeatView(status=status, state=state, weather=weather_now(state),
@@ -106,6 +110,18 @@ def create_app(db_path: str | None = None) -> FastAPI:
             raise HTTPException(404, f"no scenario {name!r}")
         return ScenarioInfo(name=name, head_start=load_scenario(name).head_start)
 
+    @app.get("/api/open-play")
+    def open_play() -> dict[str, str]:
+        """Phases of the war that open play has: key and name."""
+        return list_phases()
+
+    @app.get("/api/open-play/{phase}/{attacker}/{side}")
+    def open_play_offer(phase: str, attacker: Side, side: Side) -> Offer:
+        """What a side can choose. Reference data: it says nothing about any game."""
+        if phase not in list_phases():
+            raise HTTPException(404, f"There is no open play phase {phase!r}.")
+        return offer(load_phase(phase), attacker, side)
+
     @app.get("/api/ship-classes")
     def ship_outlines() -> dict[str, Outline]:
         """Names and drawings for every class. Reference data: it says nothing about any game."""
@@ -123,6 +139,11 @@ def create_app(db_path: str | None = None) -> FastAPI:
 
     @app.get("/api/seats/{token}")
     def get_seat(token: str) -> SeatView:
+        return seat_view(token)
+
+    @app.post("/api/seats/{token}/setup")
+    def ready(token: str, choice: Choice) -> SeatView:
+        store.ready(token, choice)
         return seat_view(token)
 
     @app.post("/api/seats/{token}/orders")

@@ -1,6 +1,7 @@
 """How the flight deck rules play: many games of the computer against itself, both sides counted.
 
-    uv run python -m flattop.balance 24
+    uv run python -m flattop.balance 24          Eastern Solomons
+    uv run python -m flattop.balance 24 open     open play: 24 games for each attacker and target
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ from flattop.bot import bot_orders
 from flattop.engine import step
 from flattop.landing import LOADS
 from flattop.model import AircraftType, Engagement, EngagementResult, GameState, Side
+from flattop.openplay import build, draw_choice, load_phase
 from flattop.resolve import AutoResolver
 from flattop.scenario import load_scenario
 from flattop.score import score
@@ -30,7 +32,14 @@ TARGETS = {  # lowest and highest value that we accept; change them here
     "landings complete": (0.15, 0.50),
     "steps on land in a game": (0, 0),
 }
+OPEN_TARGETS = {  # for each attacker and target
+    "games won by allied": (0, 0.65),
+    "games won by japan": (0, 0.65),
+    "landings complete": (0.15, 0.60),
+    "steps on land in a game": (0, 0),
+}
 WORKERS = 5
+OPEN_WORKERS = 8  # these games are longer
 
 
 class _Watch(AutoResolver):
@@ -66,10 +75,19 @@ def _targets(state: GameState) -> set[str]:
     return {p.id for p in preps if p.when == "launch" and (p.contact_id or p.aim)}
 
 
-def play(seed: int) -> Counter[str]:
+def open_start(attacker: Side, target: str, seed: int) -> GameState:
+    """An open play start with random extras for both sides."""
+    phase = load_phase("august_1942")
+    choices = {side: draw_choice(phase, attacker, side, seed) for side in Side}
+    choices[attacker] = choices[attacker].model_copy(update={"objective": target})
+    return build(phase, attacker, choices, seed)
+
+
+def play(seed: int, start: GameState | None = None) -> Counter[str]:
     """One game, both sides played by the computer, with fresh orders every 10 minutes."""
-    s = load_scenario("eastern_solomons")
-    s.seed = seed
+    s = start or load_scenario("eastern_solomons")
+    if start is None:
+        s.seed = seed
     count: Counter[str] = Counter()
     ordered: set[str] = set()
     watch = _Watch(count, ordered)
@@ -79,6 +97,7 @@ def play(seed: int) -> Counter[str]:
         ordered |= _targets(s)
         r = step(s, minutes=s.tick_minutes, resolver=watch)
         s = r.state
+        count["minutes"] += s.tick_minutes
         count["steps on land"] += sum(is_land(t.pos) for t in s.task_forces if t.afloat)
         for e in r.events:
             if e.kind == "aircraft_ditched":
@@ -99,15 +118,8 @@ def play(seed: int) -> Counter[str]:
     return count
 
 
-def main() -> None:
-    games = int(sys.argv[1]) if len(sys.argv) > 1 else 24
-    total: Counter[str] = Counter()
-    with ProcessPoolExecutor(WORKERS) as pool:
-        for c in pool.map(play, range(1000, 1000 + games)):
-            total += c
-    for k, n in sorted(total.items()):
-        print(f"{k:48} {n / games:6.2f} a game")
-    rates = {
+def _rates(total: Counter[str], games: int) -> dict[str, float]:
+    return {
         "ordered strikes that attack": total["strikes that attacked"] / max(1, total["strikes ordered"]),
         "attacks that catch a strike arming or on deck": total["caught a strike"] / max(1, total["attacks on carrier groups"]),
         "carriers sunk in a game": total["carriers sunk"] / games,
@@ -115,9 +127,51 @@ def main() -> None:
         "landings complete": total["landings complete"] / games,
         "steps on land in a game": total["steps on land"] / games,
     }
-    for name, x in rates.items():
-        low, high = TARGETS[name]
+
+
+def _print_rates(rates: dict[str, float], targets: dict[str, tuple[float, float]]) -> None:
+    for name, (low, high) in targets.items():
+        x = rates[name]
         print(f"{name:48} {x:6.2f}   target {low} to {high}{'' if low <= x <= high else '   MISSED'}")
+
+
+def _open_game(job: tuple[Side, str, int]) -> tuple[Side, str, dict[Side, list[str]], Counter[str]]:
+    attacker, target, seed = job
+    start = open_start(attacker, target, seed)
+    return attacker, target, start.open.extras, play(seed, start)
+
+
+def main_open(games: int) -> None:
+    pairs = [(side, t.key) for side in Side for t in load_phase("august_1942").targets[side]]
+    total = {p: Counter[str]() for p in pairs}
+    bought: Counter[tuple[Side, Side, str, bool]] = Counter()  # attacker, buyer, extra, buyer won
+    with ProcessPoolExecutor(OPEN_WORKERS) as pool:
+        for attacker, target, extras, c in pool.map(_open_game, [(*p, n) for p in pairs for n in range(1000, 1000 + games)]):
+            total[attacker, target] += c
+            bought.update((attacker, side, x, bool(c[f"won: {side}"])) for side in Side for x in extras[side])
+    for (attacker, target), c in total.items():
+        print(f"\n{attacker} attacks {target}, {games} games")
+        for side in Side:
+            print(f"  mean points, {side}: {c[f'points, {side}: total'] / games:.0f}")
+        print(f"  carriers sunk: {c['carriers sunk'] / games:.2f}")
+        _print_rates(_rates(c, games), OPEN_TARGETS)
+    print("\nGames that the buyer of an extra won")
+    for attacker, side, x in sorted({k[:3] for k in bought}):
+        won, lost = bought[attacker, side, x, True], bought[attacker, side, x, False]
+        print(f"  {attacker} attacks, {side}: {won / (won + lost):4.0%} of {won + lost:3}  {x}")
+
+
+def main() -> None:
+    games = int(sys.argv[1]) if len(sys.argv) > 1 else 24
+    if "open" in sys.argv:
+        return main_open(games)
+    total: Counter[str] = Counter()
+    with ProcessPoolExecutor(WORKERS) as pool:
+        for c in pool.map(play, range(1000, 1000 + games)):
+            total += c
+    for k, n in sorted(total.items()):
+        print(f"{k:48} {n / games:6.2f} a game")
+    _print_rates(_rates(total, games), TARGETS)
 
 
 if __name__ == "__main__":

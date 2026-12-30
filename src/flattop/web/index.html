@@ -38,10 +38,16 @@
     <label>Surface actions
       <select name="surface_resolver"><option value="">Same as air strikes</option><option value="auto">Auto-resolve</option><option value="tabletop">Tabletop (enter results)</option></select>
     </label>
-    <label>Weather
+    <div id="open-play" hidden>
+      <label>Attacker
+        <select name="attacker"><option value="japan">Japan</option><option value="allied">Allied</option></select>
+      </label>
+      <div id="open-choices"></div>
+    </div>
+    <label data-for="scenario">Weather
       <select name="weather"><option value="scenario">Scenario</option><option value="random">Random</option></select>
     </label>
-    <label>Keep score and name a winner <input name="keep_score" type="checkbox"></label>
+    <label data-for="scenario">Keep score and name a winner <input name="keep_score" type="checkbox"></label>
     <div id="head-starts" hidden>
       <label>Allied head start (points) <input name="head_allied" type="number" value="0" min="0" max="1000" step="1" required></label>
       <label>Japanese head start (points) <input name="head_japan" type="number" value="0" min="0" max="1000" step="1" required></label>
@@ -61,6 +67,7 @@
 <script src="https://unpkg.com/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
 <script src="common.js"></script>
 <script src="ships.js"></script>
+<script src="setup.js"></script>
 <script src="deck.js"></script>
 <script src="app.js"></script>
 </body>

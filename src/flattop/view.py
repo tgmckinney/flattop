@@ -15,6 +15,7 @@ from flattop.model import (
     Daylight,
     Event,
     GameState,
+    LandingTarget,
     SearchMission,
     Side,
     StrikeMission,
@@ -75,6 +76,8 @@ class SideView(BaseModel):
     head_start: dict[Side, int] = {}  # points; public
     area: Area | None = None  # public: where the scenario takes place
     forecast: dict[str, DeckForecast] = {}  # by carrier
+    targets: list[LandingTarget] = []  # open play, public: the possible landings, one of them real
+    attacker: Side | None = None  # open play, public
 
 
 def view(state: GameState, side: Side, *, with_forecast: bool = True) -> SideView:
@@ -109,4 +112,6 @@ def view(state: GameState, side: Side, *, with_forecast: bool = True) -> SideVie
         keep_score=state.keep_score,
         head_start=state.head_start,
         forecast=forecast(state, side) if with_forecast else {},
+        targets=state.open.targets if state.open else [],
+        attacker=state.open.attacker if state.open else None,
     )
