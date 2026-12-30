@@ -13,6 +13,7 @@ const Setup = {
   /** Drop what this side cannot choose. */
   keep(offer) {
     Setup.draft.extras = new Set(offer.extras.map((e) => e.key).filter((k) => Setup.draft.extras.has(k)));
+    if (Setup.points(offer) > offer.points) Setup.draft.extras.clear(); // the points to spend depend on who attacks
     if (offer.side !== offer.attacker || !offer.targets.some((t) => t.key === Setup.draft.objective)) Setup.draft.objective = null;
   },
 

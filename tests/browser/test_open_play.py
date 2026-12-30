@@ -197,3 +197,17 @@ def test_the_setup_fits_a_phone(open_page, two):
     page = open_page(f"/?seat={two()['japan']}", width=390, height=800)
     expect(page.get_by_role("button", name="Ready")).to_be_visible()
     assert fits_width(page)
+
+
+def test_extras_that_a_new_attacker_makes_too_expensive_are_dropped(open_page):
+    page = open_page("/")
+    page.locator("select[name=scenario]").select_option(label=OPEN)
+    page.get_by_label("Your side").select_option("allied")
+    page.get_by_label("Attacker").select_option("allied")
+    for name in ("Wasp group", "Destroyers Aaron Ward", "19 more F4F"):
+        page.get_by_label(name).check()
+    expect(page.get_by_text("Points left: 0")).to_be_visible()
+    page.get_by_label("Attacker").select_option("japan")
+    expect(page.get_by_text(f"Points left: {POINTS}")).to_be_visible()
+    page.get_by_role("button", name="Create game").click()
+    expect(page.locator("#seat-links a").first).to_be_visible()

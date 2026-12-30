@@ -295,9 +295,12 @@ class Store:
         return row["game_id"], row["role"], cfg, row["phase"], state
 
     @staticmethod
-    def _choices(c: sqlite3.Connection, game_id: str) -> dict[Side, Choice]:
+    def _choices(c: sqlite3.Connection, game_id: str, play: OpenPlay) -> dict[Side, Choice]:
+        """What the players chose. An attacker whose target the phase file no longer has must choose again."""
         rows = c.execute("SELECT role, choice_json FROM setups WHERE game_id = ? ORDER BY role", (game_id,))
-        return {Side(r["role"]): Choice.model_validate_json(r["choice_json"]) for r in rows}
+        choices = {Side(r["role"]): Choice.model_validate_json(r["choice_json"]) for r in rows}
+        targets = {t.key for t in load_phase(play.phase).targets[play.attacker]}
+        return {side: x for side, x in choices.items() if side is not play.attacker or x.objective in targets}
 
     def setup(self, token: str) -> SetupView | None:
         """None for a game that has started."""
@@ -305,7 +308,7 @@ class Store:
             game_id, role, cfg, phase = self._seat_row(c, token)
             if phase != WAITS or cfg.open is None:
                 return None
-            choices = self._choices(c, game_id)
+            choices = self._choices(c, game_id, cfg.open)
         attacker = cfg.open.attacker
         out = SetupView(role=role, mode=cfg.mode, phase=cfg.open.phase, attacker=attacker, must_ready=self.must_submit(cfg),
                         ready=[s.value for s in choices])
@@ -411,14 +414,14 @@ class Store:
             if phase_no != WAITS or cfg.open is None:
                 raise StoreError(409, "The game has started. The setup is final.")
             side, attacker, phase = Side(role), cfg.open.attacker, load_phase(cfg.open.phase)
-            choices = self._choices(c, game_id)
+            choices = self._choices(c, game_id, cfg.open)
             if side in choices:
                 raise StoreError(409, "You pressed Ready before. Your choice is final.")
             try:
                 check_choice(phase, attacker, side, choice)
             except ValueError as e:
                 raise StoreError(422, str(e)) from None
-            c.execute("INSERT INTO setups (game_id, role, choice_json) VALUES (?, ?, ?)", (game_id, role, choice.model_dump_json()))
+            c.execute("INSERT OR REPLACE INTO setups (game_id, role, choice_json) VALUES (?, ?, ?)", (game_id, role, choice.model_dump_json()))
             self._log(c, game_id, role, "ready", choice.model_dump(mode="json"))
             choices[side] = choice
             if len(choices) == len(self.must_submit(cfg)):

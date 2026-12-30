@@ -175,7 +175,7 @@ def _start(point: Pos, rng: random.Random) -> Pos:
 
 
 def build(phase: Phase, attacker: Side, choices: dict[Side, Choice], seed: int) -> GameState:
-    """A new game. An extra that the phase file no longer has is left out, so an accepted choice always builds."""
+    """A new game. An extra that the phase file no longer has is left out. The caller checks the objective."""
     bought = [e for side in Side for e in phase.extras[side] if e.key in choices[side].extras]
     goal = next(t for t in phase.targets[attacker] if t.key == choices[attacker].objective)
     task_forces = [t.model_copy(deep=True) for t in [*_forces(phase, attacker), *(e.force for e in bought if e.force)]]

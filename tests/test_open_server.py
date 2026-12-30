@@ -179,6 +179,20 @@ def test_a_choice_with_a_removed_extra_still_builds(db, monkeypatch):
     assert s.tf("TF18") is None and s.tf("TF11") is not None
 
 
+def test_an_attacker_whose_target_was_removed_chooses_again(db, monkeypatch):
+    store = Store(db)
+    seats = store.create(GameConfig(mode=Mode.TWO_PLAYER, open=OpenPlay(attacker=Side.JAPAN)))[1]
+    store.ready(seats["japan"], Choice(objective="milne_bay"))
+    new = AUGUST.model_copy(deep=True)
+    new.targets[Side.JAPAN] = [t for t in new.targets[Side.JAPAN] if t.key != "milne_bay"]
+    monkeypatch.setattr("flattop.store.load_phase", lambda key: new)
+    store.ready(seats["allied"], Choice())
+    waiting = store.setup(seats["japan"])
+    assert waiting.choice is None and waiting.ready == ["allied"]
+    store.ready(seats["japan"], Choice(objective="guadalcanal"))
+    assert store.seat(seats["japan"])[2].open.objective == "Guadalcanal"
+
+
 def test_the_seat_links_of_a_waiting_game_give_409_elsewhere(api):
     seats = open_game(api, mode="umpire")
     for path in ("report", "engagements", "actions"):
