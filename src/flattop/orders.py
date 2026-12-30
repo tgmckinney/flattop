@@ -4,11 +4,13 @@ from __future__ import annotations
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field
 
 from flattop.geo import Pos
 
 Planned = dict[str, Annotated[int, Field(ge=0)]]  # aircraft type -> count
+# Any number of degrees: 360 is 0 and -20 is 340. The second % is for a tiny negative number, which the first makes 360.
+Bearing = Annotated[float, Field(allow_inf_nan=False), AfterValidator(lambda b: b % 360 % 360)]
 
 
 class MoveOrder(BaseModel):
@@ -27,8 +29,8 @@ class SearchOrder(BaseModel):
     source_id: str
     aircraft: str
     count: int = Field(gt=0)
-    bearing_from: float = Field(ge=0, lt=360)
-    bearing_to: float = Field(ge=0, lt=360)
+    bearing_from: Bearing
+    bearing_to: Bearing
     radius_nm: float | None = Field(default=None, gt=0)
     ship: str | None = None  # the carrier, for carrier aircraft
 

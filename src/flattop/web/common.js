@@ -25,6 +25,7 @@ async function api(path, opts = {}) {
     const d = body.detail;
     const err = new Error(typeof d === "string" ? d : d ? d.map((e) => e.msg).join("; ") : r.statusText);
     err.status = r.status;
+    err.loc = Array.isArray(d) ? d[0]?.loc : null; // the part of the request that is wrong
     throw err;
   }
   return body;

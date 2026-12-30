@@ -212,3 +212,15 @@ def test_cap_losses_skip_a_covering_group_with_no_aircraft_left(s0):
     e.target_tf, e.covering_tfs = "TF16", ["TF11", "TF16"]
     s = resolve_pending(s, e.id, EngagementResult(cap_losses={"F4F": 5})).state
     assert s.tf("TF16").carriers[0].deck.patrols[0].aircraft == {"F4F": 7}
+
+
+@pytest.mark.parametrize(("typed", "bearing"), [(360, 0), (370, 10), (-20, 340), (720, 0), (359.5, 359.5), (-1e-20, 0)])
+def test_a_search_accepts_any_bearing(typed, bearing):
+    o = SearchOrder(source_id="NDE", aircraft="PBY", count=4, bearing_from=270, bearing_to=typed)
+    assert o.bearing_to == bearing
+
+
+@pytest.mark.parametrize("typed", [float("nan"), float("inf")])
+def test_a_bearing_is_a_number(typed):
+    with pytest.raises(ValueError, match="finite"):
+        SearchOrder(source_id="NDE", aircraft="PBY", count=4, bearing_from=typed, bearing_to=0)
