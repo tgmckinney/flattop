@@ -99,7 +99,7 @@ def build(phase: Phase, attacker: Side, choices: dict[Side, Choice], seed: int) 
 
 **Values in the file:**
 - Forces TF11, TF16, KB, RYU: ships and aircraft copied from `eastern_solomons.json`. Landing forces `LANDJ` "Japanese landing force" and `LANDA` "Allied landing force". The ships, bases, aircraft and extras are the spec's tables.
-- Fixed points: TF11 -12.5, 160.0; TF16 -12.8, 160.8; Wasp group -13.8, 161.5; KB -2.2, 161.0; RYU -2.6, 159.6; battleships -2.0, 160.0; *Atago* group -2.0, 162.0; *Chokai* group -5.0, 153.6; LANDJ -4.6, 152.9; LANDA -15.0, 155.0. Each unit starts at the nearest water to a random point within 60 nm of its point, and at least 350 nm from every enemy carrier group.
+- Fixed points: TF11 -12.5, 160.0; TF16 -12.8, 160.8; Wasp group -13.8, 161.5; KB -2.2, 161.0; RYU -2.6, 159.6; battleships -2.0, 160.0; *Atago* group -2.0, 162.0; *Chokai* group -5.0, 153.6; LANDJ -5.4, 153.0; LANDA -15.0, 155.0. Each unit starts at the nearest water to a random point within 60 nm of its point, and at least 350 nm from every enemy carrier group.
 - *Wasp* air: 25 F4F, 26 SBD, 10 TBF. Cruisers with floatplanes: 4 SOC or 3 E13A for each group that has a heavy cruiser or a battleship.
 - New types: `P40` fighter, 175 kn, strike 200 nm, air combat 1.0. `B26` level, 190 kn, strike 400 nm, search 400 nm, hit 0.04, damage 1. `HUD` Hudson, search, 140 kn, search 400 nm.
 - Keys: targets `guadalcanal`, `milne_bay`, `port_moresby`, `rekata`, `shortland`, `buna`; extras `wasp`, `destroyers`, `sbd`, `f4f`, `b17`, `pby`, `battleships`, `atago`, `chokai`, `g4m`, `a6m`, `seaplanes`.
@@ -130,7 +130,8 @@ def test_views_hold_the_target_list_only():
     s = game(JP, "milne_bay", 3, extras=["wasp", "g4m"])
     v = view(s, US)
     assert [t.name for t in v.targets] == ["Guadalcanal", "Milne Bay", "Port Moresby"] and v.attacker is JP
-    assert "objective\":\"" not in v.model_dump_json() and "g4m" not in v.model_dump_json().lower().replace('"g4m":{"key"', "")
+    assert all(t.objective is None for t in v.task_forces)
+    assert not {"open", "seed", "extras", "objective"} & set(v.model_dump())
 
 def test_same_seed_same_game_and_other_seed_other_start(): ...   # model_dump equal; LANDJ.pos differs for seeds 1 and 2
 def test_weather_does_not_depend_on_extras(): ...                # s.weather equal with and without "wasp"
