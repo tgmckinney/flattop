@@ -54,12 +54,12 @@ def own_side(v: SideView) -> float:
 
 
 def target_axis(v: SideView, base: Pos, turn_no: int) -> float:
-    """Where a defender's unit searches with no fresh report: the likely targets take turns. From a base on a target it
-    is the side that the enemy comes from, in three directions."""
+    """Where a defender's unit searches with no fresh report of transports: the likely targets take turns. From a base
+    on a target it is the side that the enemy comes from, in three directions, one for each round of the targets."""
     likely = likely_targets(v)
     aim = likely[turn_no % len(likely)].pos
     if distance_nm(base, aim) < ON_TARGET_NM:
-        return (own_side(v) + 180 + SWEEP_DEG * (v.time.hour % 3 - 1)) % 360
+        return (own_side(v) + 180 + SWEEP_DEG * (turn_no // len(likely) % 3 - 1)) % 360
     return bearing_deg(base, aim)
 
 

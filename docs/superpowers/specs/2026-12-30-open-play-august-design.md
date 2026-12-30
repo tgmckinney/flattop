@@ -118,7 +118,7 @@ The Allied escort sailed with *Saratoga* on 23–25 August in one source. The pr
 
 ## Extras
 
-When the Allies attack, they have 18 points to spend and Japan has 8. When Japan attacks, each side has 12. A side can buy each item once.
+When the Allies attack, they have 18 points to spend and Japan has 8. When Japan attacks, the Allies have 12 and Japan has 16. A side can buy each item once.
 
 | Allied extra | Points |
 |---|---|

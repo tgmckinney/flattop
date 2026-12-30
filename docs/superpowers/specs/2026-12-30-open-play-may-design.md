@@ -13,7 +13,7 @@ A second phase for open play. The Japanese invasion fleet is at sea with three c
 1. A game of about four days from 2 May 1942, before Japan took Tulagi.
 2. The player takes either side: Japan always attacks and the Allies always defend.
 3. The two carrier fleets, the covering group and Crace's cruisers have their historical ships.
-4. August does not change.
+4. The new code for phases does not change August. The changes to the bot do: August was tuned again (see "Balance results").
 
 ## Non-goals
 
@@ -126,8 +126,8 @@ A-24 dive bombers were in the first list. The build took them out: a source says
 
 Tuning the data could not balance May: Japan completed 94% to 100% of the landings. The user decided on 2026-12-30 to improve the bot. These changes apply to every phase of open play, for the defender:
 
-- From a base on a target, it searches the side that the enemy comes from, in three directions. Before, Tulagi's flying boats looked southeast, away from the convoy.
-- It searches until it has a fresh report of transports, also when it knows carriers.
+- From a base on a target, it searches the side that the enemy comes from, in three directions that take turns. Before, Tulagi's flying boats looked southeast, away from the convoy.
+- It searches toward the likely targets until it has a fresh report of transports. A known carrier does not draw its searches away.
 - Its carriers close on reported transports before carriers. A carrier in reach is still the first to be struck.
 - At night, a deckload has only planes of like range. A TBD in it would hold back the SBDs. This one applies to both sides and all games, and changes nothing where the ranges are equal.
 
@@ -136,7 +136,7 @@ Tried and left out: a waiting distance of 200 nm in place of 250. The carriers w
 ## Checks
 
 - All checks of the August design, for the three May pairs.
-- August builds the same games as before from the same choices and seeds.
+- August builds the same games from the same choices, seeds and phase file. Its record was made again after the new tuning.
 - Balance: 100 bot games for each pair. Neither side wins more than 65%, and no force goes on land. Landings should complete in 15% to 60%; the results state each target that is outside. If the wins cannot be met, the work stops and the user decides.
 - Bot games end in both roles, with the surface group of Crace in use.
 

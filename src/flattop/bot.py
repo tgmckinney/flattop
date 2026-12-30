@@ -180,19 +180,19 @@ def _shelter(tf: TaskForce, v: SideView, ok=lambda p: True) -> MoveOrder | None:
 
 
 def _search_axis(u: Unit, v: SideView, radius_nm: float = 0) -> float:
-    """Best guess at where the enemy is: any contact, else where a recent snooper came from,
+    """Best guess at where the enemy is. A defender in open play looks for the convoy: fresh transports, else the likely
+    targets, whatever else is known. For all others: any contact, else where a recent snooper came from,
     else the nearest front within reach (where we would hide), else the way we are heading,
     else rotate by the hour."""
-    if known := (defends(v) and fresh_transports(v, FRESH_MINUTES)) or (_fresh(v) if v.targets else v.contacts):
+    if known := fresh_transports(v, FRESH_MINUTES) if defends(v) else _fresh(v) if v.targets else v.contacts:
         c = min(known, key=lambda c: distance_nm(u.pos, c.estimated_pos))
         return bearing_deg(u.pos, c.estimated_pos)
+    if defends(v):
+        return target_axis(v, u.pos, [x.id for x in [*v.task_forces, *v.airbases]].index(u.id) + v.time.hour)
     if snoops := _recent_snoopers(v):
         return float(snoops[-1].refs["bearing"])
-    if v.targets and v.attacker is v.side:  # the enemy comes to our landing
-        if land := _landing_force(v):
-            return bearing_deg(u.pos, land.objective)
-    elif v.targets:
-        return target_axis(v, u.pos, [x.id for x in [*v.task_forces, *v.airbases]].index(u.id) + v.time.hour)
+    if v.targets and (land := _landing_force(v)):  # the enemy comes to our landing
+        return bearing_deg(u.pos, land.objective)
     fronts = [w for w in v.weather if 0 < distance_nm(u.pos, w.centre) <= radius_nm]
     if fronts:
         return bearing_deg(u.pos, min(fronts, key=lambda w: distance_nm(u.pos, w.centre)).centre)

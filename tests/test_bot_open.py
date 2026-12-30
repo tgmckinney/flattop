@@ -228,8 +228,8 @@ def test_an_old_report_does_not_hold_the_searches_of_a_defender():
         v.time = v.time.replace(hour=9 + h)
         axes.add(round(_search_axis(base, v, 600), 3))
     assert axes == {round(bearing_deg(base.pos, t.pos), 3) for t in v.targets if t.key != "guadalcanal"}
-    v.contacts.append(transports(s, Pos(lat=-3.0, lon=161.0), 0, hours=1, text="2 carriers"))
-    assert _search_axis(base, v, 600) == pytest.approx(bearing_deg(base.pos, Pos(lat=-3.0, lon=161.0)))
+    v.contacts.append(transports(s, Pos(lat=-6.0, lon=157.0), 125, hours=1))
+    assert _search_axis(base, v, 600) == pytest.approx(bearing_deg(base.pos, v.contacts[-1].estimated_pos))
 
 
 def test_an_attacker_searches_beyond_its_objective():
@@ -304,3 +304,25 @@ def test_the_night_deckload_holds_only_planes_that_reach_as_far_as_the_group_clo
         return {k for x in _night_deckload(tf, s.aircraft_types).parts.values() for k in x}
     assert load(MAY, "tulagi") == {"F4F", "SBD"}  # a TBD reaches 150 nm, an SBD 200
     assert load(AUGUST, "milne_bay") == {"F4F", "SBD", "TBF"}
+
+
+@pytest.mark.parametrize("phase, base", [(MAY, "TUL"), (MAY, "MOR"), (AUGUST, "HEN")])
+def test_a_base_on_a_target_sweeps_all_three_directions_while_all_targets_are_possible(phase, base):
+    v = view(alone(game(target="milne_bay", phase=phase), US), US)
+    b = next(b for b in v.airbases if b.id == base)
+    others = {round(bearing_deg(b.pos, t.pos)) for t in v.targets if distance_nm(b.pos, t.pos) > 60}
+    v.contacts, v.log, axes = [], [], set()
+    for h in range(24):
+        v.time = v.time.replace(hour=h)
+        axes.add(round(_search_axis(b, v, 600)))
+    assert {round(own_side(v) + 180 + d) % 360 for d in (-60, 0, 60)} <= axes
+    assert others <= axes
+
+
+def test_a_known_carrier_does_not_draw_the_searches_of_a_defender_from_the_convoy():
+    v = view(alone(game(target="tulagi", phase=MAY), US), US)
+    v.time, v.is_day, v.contacts = v.time.replace(hour=9), True, []
+    units = [*v.task_forces, *v.airbases]
+    before = [_search_axis(u, v, 600) for u in units]
+    v.contacts = [transports(v, Pos(lat=-6.0, lon=166.0), 180, hours=0.5, text="2 carriers, 7 warships")]
+    assert [_search_axis(u, v, 600) for u in units] == before
