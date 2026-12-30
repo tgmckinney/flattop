@@ -2,6 +2,7 @@
 
 import json
 import re
+import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
@@ -208,12 +209,28 @@ def test_setup_of_a_game_without_open_play_is_refused(api):
 
 
 def test_the_offer_for_the_solo_form(api):
-    assert api.get("/api/open-play").json() == {"august_1942": "August 1942"}
+    assert api.get("/api/open-play").json() == {"august_1942": {"name": "August 1942", "attackers": ["allied", "japan"]},
+        "may_1942": {"name": "May 1942 (Coral Sea)", "attackers": ["japan"]}}
     o = api.get("/api/open-play/august_1942/japan/allied").json()
     assert o["points"] == AUGUST.points[Side.JAPAN][Side.ALLIED] and "wasp" in {e["key"] for e in o["extras"]}
     assert "japan" not in {k for k in o if k != "attacker"}
     assert api.get("/api/open-play/june_1950/japan/allied").status_code == 404
     assert api.get("/api/open-play/august_1942/france/allied").status_code == 422
+
+
+@pytest.mark.parametrize("mode", ["solo", "two_player", "umpire"])
+def test_a_side_that_cannot_attack_is_refused(api, db, monkeypatch, mode):
+    one = AUGUST.model_copy(update={k: {Side.JAPAN: getattr(AUGUST, k)[Side.JAPAN]} for k in ("targets", "landing", "points", "head_start")})
+    for module in ("store", "server"):
+        monkeypatch.setattr(f"flattop.{module}.load_phase", lambda key: one)
+    r = api.get("/api/open-play/august_1942/allied/japan")
+    assert r.status_code == 404 and r.json()["detail"] == "allied cannot attack in August 1942."
+    choice = {"choice": {"objective": "buna"}} if mode == "solo" else {}
+    r = api.post("/api/games", json={"mode": mode, "open": {"attacker": "allied", **choice}})
+    assert r.status_code == 422 and r.json()["detail"] == "allied cannot attack in August 1942."
+    with sqlite3.connect(db) as c:
+        assert c.execute("SELECT count(*) FROM games").fetchone() == (0,)
+    assert api.get("/api/open-play/august_1942/japan/allied").status_code == 200
 
 
 def test_open_play_can_be_played_to_the_end(api):

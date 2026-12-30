@@ -20,6 +20,19 @@ def test_setup_form_makes_a_game(open_page):
     expect(page.locator("#panel")).to_contain_text("Your forces")
 
 
+def test_create_waits_until_the_form_is_ready(open_page):
+    """A press before that would send the bare form: the page loads again and no game is made."""
+    page, held = open_page("/"), []
+    page.route("**/api/open-play", held.append)
+    with page.expect_request("**/api/open-play"):
+        page.reload()
+    button = page.get_by_role("button", name="Create game")
+    expect(button).to_be_disabled()
+    page.wait_for_timeout(50)
+    held.pop().continue_()
+    expect(button).to_be_enabled()
+
+
 def test_a_strike_from_draft_to_launch(open_page, seat):
     page = open_page(f"/?seat={seat}")
     panel = select_tf16(page)

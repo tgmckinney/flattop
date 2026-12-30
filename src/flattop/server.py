@@ -12,7 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from flattop.model import Cause, Doctrine, EngagementResult, GameState, Pending, Side, SurfaceAction, SurfaceResult
-from flattop.openplay import Choice, Offer, list_phases, load_phase, offer
+from flattop.openplay import Choice, Offer, PhaseInfo, list_phases, load_phase, offer
 from flattop.orders import Orders
 from flattop.places import Place, SourcedPlace, near, places
 from flattop.report import BattleReport
@@ -111,8 +111,8 @@ def create_app(db_path: str | None = None) -> FastAPI:
         return ScenarioInfo(name=name, head_start=load_scenario(name).head_start)
 
     @app.get("/api/open-play")
-    def open_play() -> dict[str, str]:
-        """Phases of the war that open play has: key and name."""
+    def open_play() -> dict[str, PhaseInfo]:
+        """Phases of the war that open play has, with the sides that can attack."""
         return list_phases()
 
     @app.get("/api/open-play/{phase}/{attacker}/{side}")
@@ -120,7 +120,10 @@ def create_app(db_path: str | None = None) -> FastAPI:
         """What a side can choose. Reference data: it says nothing about any game."""
         if phase not in list_phases():
             raise HTTPException(404, f"There is no open play phase {phase!r}.")
-        return offer(load_phase(phase), attacker, side)
+        try:
+            return offer(load_phase(phase), attacker, side)
+        except ValueError as e:
+            raise HTTPException(404, str(e)) from None
 
     @app.get("/api/ship-classes")
     def ship_outlines() -> dict[str, Outline]:

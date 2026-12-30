@@ -34,7 +34,7 @@ from flattop.engine import (
 from flattop.forecast import DeckForecast, forecast
 from flattop.geo import Pos, distance_nm
 from flattop.model import Deck, EngagementResult, GameState, Side, SurfaceResult
-from flattop.openplay import SEEDS, Choice, Offer, build, check_choice, draw_choice, load_phase, offer
+from flattop.openplay import SEEDS, Choice, Offer, build, check_attacker, check_choice, draw_choice, load_phase, offer
 from flattop.orders import OrderError, Orders
 from flattop.report import BattleReport, battle_report
 from flattop.resolve import (
@@ -387,6 +387,10 @@ class Store:
             phase = load_phase(play.phase)
         except ValueError as e:
             raise StoreError(404, str(e)) from None
+        try:
+            check_attacker(phase, play.attacker)
+        except ValueError as e:
+            raise StoreError(422, str(e)) from None
         log = cfg.model_dump(mode="json")
         state = None
         if cfg.mode is not Mode.SOLO:

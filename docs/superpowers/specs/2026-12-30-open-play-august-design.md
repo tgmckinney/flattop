@@ -70,9 +70,9 @@ For setup in a game for two, the user chose that each player sets up on their ow
 
 | From | To | Time, about |
 |---|---|---|
-| Off Rabaul, 5.1°S 153.6°E, 10 knots | Milne Bay | 34 to 44 hours |
-| Off Rabaul | Guadalcanal | 41 to 53 hours |
-| Off Rabaul | Port Moresby | 57 to 67 hours |
+| East of Rabaul, 4.6°S 154.6°E, 10 knots | Milne Bay | 39 to 49 hours |
+| East of Rabaul | Guadalcanal | 37 to 49 hours |
+| East of Rabaul | Port Moresby | 63 to 72 hours |
 | Coral Sea, 18°S 153.5°E, 15 knots | Shortland | 41 to 48 hours |
 | Coral Sea | Rekata Bay | 44 to 51 hours |
 | Coral Sea | Buna | 41 to 48 hours |
@@ -118,7 +118,7 @@ The Allied escort sailed with *Saratoga* on 23–25 August in one source. The pr
 
 ## Extras
 
-When the Allies attack, they have 18 points to spend and Japan has 8. When Japan attacks, each side has 12. A side can buy each item once.
+When the Allies attack, they have 18 points to spend and Japan has 8. When Japan attacks, the Allies have 12 and Japan has 16. A side can buy each item once.
 
 | Allied extra | Points |
 |---|---|
@@ -143,6 +143,8 @@ When the Allies attack, they have 18 points to spend and Japan has 8. When Japan
 - New ship classes, each with ratings and a drawing: *Wasp*, *Pensacola*, *County*, *Leander*, *Benson*, *Bagley*, attack transport, *Kongo*, *Takao*, *Aoba*, *Nagara*. *Furutaka* uses *Aoba*'s and *Hobart* uses *Leander*'s **(call)**.
 
 ## The bot
+
+The May 1942 project changed the defender: see "The bot as defender" in `2026-12-30-open-play-may-design.md`.
 
 It plays from its own view, which holds the list of possible targets and, for the attacker, its own objective.
 
@@ -182,18 +184,18 @@ Tuning by attacker could not make all three targets even, because each attacker 
 
 ## Balance results
 
-Measured on 2026-12-30 with 100 bot games for each pair. The defender has a head start of 20 points.
+Measured again on 2026-12-30, after the May 1942 project changed the bot, with 100 bot games for each pair on seeds that tuning did not use. Japan has a head start of 40 points when the Allies attack, and the Allies have 20 when Japan attacks. For this, Japan got 16 points to spend as attacker in place of 12, its landing force starts about 65 nm farther northeast, and the values of the three Allied targets and of Port Moresby changed.
 
 | Attacker and target | Points a load | Allies win | Japan wins | Landings complete |
 |---|---|---|---|---|
-| Allies, Rekata Bay | 2 | 43% | 43% | 83% |
-| Allies, Shortland | 9 | 40% | 60% | 15% |
-| Allies, Buna | 3 | 46% | 54% | 72% |
-| Japan, Guadalcanal | 9 | 56% | 44% | 24% |
-| Japan, Milne Bay | 1 | 41% | 58% | 67% |
-| Japan, Port Moresby | 5 | 50% | 50% | 75% |
+| Allies, Rekata Bay | 3 | 51% | 49% | 89% |
+| Allies, Shortland | 5 | 52% | 45% | 23% |
+| Allies, Buna | 2 | 34% | 51% | 93% |
+| Japan, Guadalcanal | 9 | 51% | 49% | 22% |
+| Japan, Milne Bay | 1 | 43% | 56% | 42% |
+| Japan, Port Moresby | 8 | 44% | 55% | 46% |
 
-Wins meet the target for every pair, and no force went on land. Landings at four targets succeed more often than the 60% limit. Landing values cannot change that. Eastern Solomons is unchanged over 300 games: Allies 49%, Japan 50%, landings 43%.
+Wins meet the target for every pair, and no force went on land. Landings at Rekata Bay and Buna succeed more often than the 60% limit. The other games are draws. Eastern Solomons keeps its present orders and balance: a test compares the bot's orders step by step.
 
 ## Sources
 

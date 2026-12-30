@@ -12,8 +12,18 @@ from flattop.view import ContactView, SideView
 COURSE_DEG = 25  # targets whose courses differ by less than this look the same
 REPORT_HOURS = 12  # how long a report of transports says something about their target
 AT_TARGET_NM = 15
-WAIT_NM = 250  # carriers stay at least this far from every target while all are possible: about the strike range
+ON_TARGET_NM = 60  # a base this close to a target gains nothing from a search toward it
+SWEEP_DEG = 60
+WAIT_NM = 250  # carriers stay at least this far from every target while all are possible: nearer, they are found first
 CLOSE_NM = 150  # and this far when a report leaves fewer
+
+
+def defends(v: SideView) -> bool:
+    return bool(v.targets) and v.attacker is not v.side
+
+
+def fresh_transports(v: SideView, minutes: float) -> list[ContactView]:
+    return [c for c in v.contacts if "transport" in c.description and c.age_minutes <= minutes]
 
 
 def transport_report(v: SideView) -> ContactView | None:
@@ -41,6 +51,16 @@ def own_side(v: SideView) -> float:
     n = len(v.airbases)
     ours = Pos(lat=sum(b.pos.lat for b in v.airbases) / n, lon=sum(b.pos.lon for b in v.airbases) / n)
     return bearing_deg(v.area.centre, ours)
+
+
+def target_axis(v: SideView, base: Pos, turn_no: int) -> float:
+    """Where a defender's unit searches with no fresh report of transports: the likely targets take turns. From a base
+    on a target it is the side that the enemy comes from, in three directions, one for each round of the targets."""
+    likely = likely_targets(v)
+    aim = likely[turn_no % len(likely)].pos
+    if distance_nm(base, aim) < ON_TARGET_NM:
+        return (own_side(v) + 180 + SWEEP_DEG * (turn_no // len(likely) % 3 - 1)) % 360
+    return bearing_deg(base, aim)
 
 
 def turn(a: float, b: float) -> float:
