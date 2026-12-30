@@ -1,0 +1,142 @@
+import time
+
+import pytest
+
+from flattop.geo import distance_nm
+from flattop.model import Side
+from flattop.openplay import Choice, build, check_choice, draw_choice, list_phases, load_phase, offer
+from flattop.places import places
+from flattop.report import battle_report
+from flattop.sea import is_land, length_nm, route
+from flattop.view import view
+
+US, JP = Side.ALLIED, Side.JAPAN
+AUGUST = load_phase("august_1942")
+PAIRS = [(side, t.key) for side in Side for t in AUGUST.targets[side]]
+ALL = [e.key for side in Side for e in AUGUST.extras[side]]
+
+
+def game(attacker, target, seed, extras=()):
+    """Each side gets the extras of the list that are its own: `build` leaves out a key that it does not know."""
+    return build(AUGUST, attacker, {
+        side: Choice(extras=list(extras), objective=target if side is attacker else None) for side in Side}, seed)
+
+
+def test_phases_and_pairs():
+    assert list_phases() == {"august_1942": "August 1942"}
+    assert PAIRS == [(US, "rekata"), (US, "shortland"), (US, "buna"), (JP, "guadalcanal"), (JP, "milne_bay"), (JP, "port_moresby")]
+    with pytest.raises(ValueError, match="june_1950"):
+        load_phase("june_1950")
+    with pytest.raises(ValueError):
+        load_phase("../scenarios/eastern_solomons")
+
+
+@pytest.mark.parametrize(("attacker", "target"), PAIRS)
+def test_every_start_is_fair_and_at_sea(attacker, target):
+    for seed in range(40):
+        s = game(attacker, target, seed, extras=ALL)  # `build` itself does not check points
+        assert all(s.area.contains(t.pos) and not is_land(t.pos) for t in s.task_forces)
+        cv = {side: [t.pos for t in s.task_forces if t.side is side and t.carriers] for side in Side}
+        assert len(cv[US]) == 3 and len(cv[JP]) == 2
+        assert min(distance_nm(a, b) for a in cv[US] for b in cv[JP]) >= 350
+        land = s.tf("LANDJ" if attacker is JP else "LANDA")
+        hours = length_nm(land.pos, route(land.pos, land.objective, s.area)) / 10
+        assert 25 <= hours <= 70 and land.speed_kn == 10 and land.route
+        assert all(t.waypoint is None and t.objective is None for t in s.task_forces if t is not land)
+        assert s.keep_score and s.weather and s.start_air[US]
+
+
+def test_the_defender_sees_the_same_start_for_every_target():
+    for attacker in Side:
+        views = {view(game(attacker, t, 7), attacker.enemy).model_dump_json() for a, t in PAIRS if a is attacker}
+        assert len(views) == 1
+
+
+def test_views_hold_the_target_list_only():
+    s = game(JP, "milne_bay", 3, extras=["wasp", "g4m"])
+    v = view(s, US)
+    assert [t.name for t in v.targets] == ["Guadalcanal", "Milne Bay", "Port Moresby"] and v.attacker is JP
+    assert all(t.objective is None for t in v.task_forces)
+    assert not {"open", "seed", "extras", "objective"} & set(v.model_dump())
+
+
+def test_same_seed_same_game_and_other_seed_other_start():
+    a, b, c = (game(JP, "milne_bay", n) for n in (1, 1, 2))
+    assert a.model_dump() == b.model_dump()
+    assert a.tf("LANDJ").pos != c.tf("LANDJ").pos and a.weather != c.weather and a.seed != c.seed
+
+
+def test_extras_change_nothing_else():
+    a, b = game(JP, "milne_bay", 5), game(JP, "milne_bay", 5, extras=ALL)
+    assert a.weather == b.weather and a.seed == b.seed
+    assert all(b.tf(t.id).pos == t.pos for t in a.task_forces)
+
+
+def test_extras_reach_the_map():
+    a, b = game(JP, "milne_bay", 5), game(JP, "milne_bay", 5, extras=["wasp", "destroyers", "sbd"])
+    assert {t.id for t in b.task_forces} - {t.id for t in a.task_forces} == {"TF18"}
+    assert [s.name for s in b.tf("TF11").ships][len(a.tf("TF11").ships):] == ["Aaron Ward", "Buchanan", "Selfridge"]
+    assert (a.unit("HEN").air["SBD"], b.unit("HEN").air["SBD"]) == (12, 24)
+    assert AUGUST == load_phase("august_1942") and AUGUST.bases[0].air["SBD"] == 12  # the phase itself does not change
+    assert b.start_air[US]["SBD"] - a.start_air[US]["SBD"] == 12 + 26
+
+
+@pytest.mark.parametrize(("side", "choice", "why"), [
+    (US, Choice(extras=["wasp", "pby"]), "14 points"), (US, Choice(extras=["pby", "pby"]), "one time"),
+    (US, Choice(extras=["g4m"]), "g4m"), (US, Choice(objective="buna"), "attacker"),
+    (JP, Choice(), "objective"), (JP, Choice(objective="buna"), "buna")])
+def test_a_bad_choice_is_refused(side, choice, why):
+    with pytest.raises(ValueError, match=why):
+        check_choice(AUGUST, JP, side, choice)
+
+
+@pytest.mark.parametrize("attacker", list(Side))
+def test_the_bots_choice_is_legal_and_spends_what_it_can(attacker):
+    for side in Side:
+        price = {e.key: e.points for e in AUGUST.extras[side]}
+        drawn = [draw_choice(AUGUST, attacker, side, seed) for seed in range(200)]
+        for c in drawn:
+            check_choice(AUGUST, attacker, side, c)
+            left = AUGUST.points[attacker][side] - sum(price[k] for k in c.extras)
+            assert all(price[k] > left for k in price.keys() - set(c.extras))
+        assert {k for c in drawn for k in c.extras} == price.keys()
+        goals = [c.objective for c in drawn]
+        if side is attacker:
+            assert all(goals.count(t.key) >= 40 for t in AUGUST.targets[attacker])
+        else:
+            assert set(goals) == {None}
+
+
+def test_objectives_are_water_near_their_place():
+    at = {p.id: p.pos for p in places()}
+    for side in Side:
+        for t in AUGUST.targets[side]:
+            place = at["lunga" if t.key == "guadalcanal" else t.key]  # the middle of the island is no landing place
+            assert not is_land(t.pos) and distance_nm(t.pos, place) <= 15, t.key
+
+
+def test_every_base_is_in_the_place_list():
+    for b in AUGUST.bases:
+        assert min(distance_nm(b.pos, p.pos) for p in places()) <= 10, b.name
+
+
+def test_build_is_quick():
+    t = time.perf_counter()
+    game(US, "buna", 991)
+    assert time.perf_counter() - t < 2
+
+
+def test_the_offer_tells_a_player_only_their_own_side():
+    o = offer(AUGUST, JP, US)
+    assert o.points == AUGUST.points[JP][US] and [t.key for t in o.targets] == ["guadalcanal", "milne_bay", "port_moresby"]
+    assert {e.key for e in o.extras} == {"wasp", "destroyers", "sbd", "f4f", "b17", "pby"}
+    text = o.model_dump_json()
+    assert "Saratoga" in text and "19 F4F Wildcat" in text and "Shokaku" not in text and "Jintsu" not in text
+    assert "Australia" not in text and "Australia" in offer(AUGUST, US, US).model_dump_json()
+
+
+def test_the_report_names_the_target_and_the_extras():
+    s = game(JP, "milne_bay", 3, extras=["wasp", "g4m"])
+    r = battle_report(s, s.start_air).open
+    assert r.objective == "Milne Bay" and r.attacker is JP
+    assert len(r.extras[US]) == len(r.extras[JP]) == 1 and "Wasp" in r.extras[US][0]

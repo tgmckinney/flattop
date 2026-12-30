@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 
 from pydantic import BaseModel
 
-from flattop.model import GameState, Side, TaskForce
+from flattop.model import GameState, OpenRecord, Side, TaskForce
 from flattop.scenario import aircraft_of
 from flattop.score import WEEKS, Score, back, score
 
@@ -26,6 +26,7 @@ class BattleReport(BaseModel):
     end: datetime
     sides: dict[Side, SideReport]
     score: Score | None = None  # only for a game that keeps score
+    open: OpenRecord | None = None  # open play: the real target and what each side bought
 
 
 def _side(state: GameState, side: Side, start: Mapping[str, int]) -> SideReport:
@@ -47,4 +48,4 @@ def _side(state: GameState, side: Side, start: Mapping[str, int]) -> SideReport:
 def battle_report(state: GameState, start_air: Mapping[Side, Mapping[str, int]]) -> BattleReport:
     return BattleReport(scenario=state.scenario, end=state.end,
                         sides={side: _side(state, side, start_air.get(side, {})) for side in Side},
-                        score=score(state, start_air) if state.keep_score else None)
+                        score=score(state, start_air) if state.keep_score else None, open=state.open)
