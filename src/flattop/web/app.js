@@ -884,6 +884,49 @@ const headStarts = () => {
   const some = Object.entries(S.d.headStart ?? {}).filter(([, n]) => n).map(([side, n]) => `${side === "japan" ? "Japan" : "Allies"} ${n}`);
   return some.length ? ` Head start: ${some.join(", ")}.` : "";
 };
+/** The last searches of each force in this game, kept in the browser. */
+const Repeat = {
+  HOURS: 24, // of game time; older searches are forgotten
+  get key() { return `flattop-searches-${S.body.status.game_id}-${S.d.side}`; },
+  read() { try { return JSON.parse(localStorage.getItem(this.key)) ?? {}; } catch { return {}; } },
+  /** `time` is the game time of the orders. Orders that are sent again for the same time replace the first ones. */
+  keep(searches, time) {
+    const last = Object.fromEntries(Object.entries(this.read()).filter(([, x]) => x.time !== time));
+    for (const o of searches) {
+      const from = o.ship ?? o.source_id;
+      if (last[from]?.time !== time) last[from] = { time, searches: [] };
+      last[from].searches.push(o);
+    }
+    try { localStorage.setItem(this.key, JSON.stringify(last)); } catch { /* private window: just don't remember */ }
+  },
+  /** What can be sent again now, with the planes that are there. `short`: some searches have fewer planes, or none. */
+  now() {
+    const out = { searches: [], short: false };
+    if (!S.d.isDay || !S.d.side) return out;
+    for (const [from, x] of Object.entries(this.read())) {
+      const hours = (new Date(S.d.time) - new Date(x.time)) / 3600e3;
+      if (hours < 0 || hours > this.HOURS || S.draft.searches.some((o) => (o.ship ?? o.source_id) === from)) continue;
+      const left = {};
+      for (const o of x.searches) {
+        const u = unit(o.source_id), ship = o.ship && u?.ships.find((s) => s.name === o.ship);
+        const planes = !u || (o.ship ? !ship || !deckOpen(ship) : !isTf(u) && !u.operational) ? {} : ship ? ship.deck.below : u.air;
+        left[o.aircraft] ??= planes[o.aircraft] ?? 0;
+        const count = Math.min(o.count, left[o.aircraft]);
+        left[o.aircraft] -= count;
+        if (count < o.count) out.short = true;
+        if (count) out.searches.push({ ...o, count });
+      }
+    }
+    return out;
+  },
+  add() {
+    const { searches, short } = this.now();
+    S.draft.searches.push(...searches);
+    if (short) toast("Some searches have fewer planes, or none, because the others are not there.");
+    render();
+  },
+};
+
 /** Each order that is not sent yet: the order, its text, and how to remove it. */
 function orderItems() {
   const d = S.draft;
@@ -901,7 +944,7 @@ function orderItems() {
 const orderText = (order) => orderItems().find(([o]) => o === order)[1];
 
 function ordersPanel() {
-  const st = S.body.status, items = orderItems();
+  const st = S.body.status, items = orderItems(), again = Repeat.now().searches.length;
   const place = (o) => [o.ship, ...Object.keys(o.parts ?? {}), unit(o.tf_id ?? o.unit_id ?? o.source_id).name].filter(Boolean);
   // The server names the ship or force in its reason: show it with the last order for that name.
   const refused = Decks.error && (items.find(([o]) => o === Decks.wrong) ?? items.findLast(([o]) => place(o).some((n) => Decks.error.startsWith(n))) ?? items.at(-1));
@@ -910,6 +953,7 @@ function ordersPanel() {
   return h("section", {}, h("h2", {}, "Orders this phase"),
     items.length ? h("ul", { class: "list small" }, items.map((it) => { const [, t, del] = it; return h("li", {}, h("span", {}, t, it === refused && h("span", { class: "refused" }, Decks.error)), h("button", { class: "x", title: "Remove", onclick: () => { del(); render(); } }, "✕")); }))
       : h("div", { class: "muted small" }, `No new orders.${deckRoute() ? "" : " Select a force on the map or in the list."}`),
+    again > 0 && !st.finished && h("div", { class: "row" }, h("button", { onclick: () => Repeat.add(), title: "The same bearings and planes as each force's last searches" }, `Repeat last searches (${again})`)),
     mineIn ? h("div", { class: "small", style: "color:var(--accent)" }, "Orders sent. Waiting for the other side; you can still revise them.") : "",
     h("div", { class: "row", style: "margin-top:8px" },
       h("button", { class: "primary", disabled: blocked, onclick: () => submit("phase") }, `Next phase (${phaseMinutes()} min)`),
@@ -1029,8 +1073,9 @@ function surfaceForm(e, sheet_md, points) {
 // --- actions ---------------------------------------------------------------------------------
 async function submit(advance) {
   try {
-    const before = S.body.status.phase;
-    S.body = await post(`/api/seats/${seat}/orders`, { orders: S.draft, advance });
+    const before = S.body.status.phase, time = S.d.time, sent = S.draft;
+    S.body = await post(`/api/seats/${seat}/orders`, { orders: sent, advance });
+    Repeat.keep(sent.searches, time);
     if (S.body.status.phase !== before) S.draft = emptyDraft();
     S.form = { search: null, strike: null };
     await afterUpdate();

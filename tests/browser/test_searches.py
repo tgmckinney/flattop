@@ -3,7 +3,7 @@
 import re
 
 import pytest
-from pages import morning, orders, select_tf16, type_in
+from pages import morning, next_phase, orders, select_tf16, type_in
 from playwright.sync_api import Page, expect
 
 from flattop.geo import Pos, bearing_deg, destination
@@ -119,3 +119,72 @@ def test_a_carrier_can_aim_a_search(page):
     select_tf16(page)
     aim(page, destination(morning().tf("TF16").pos, 90, 150))
     expect(coverage(page)).to_contain_text("full coverage")
+
+
+REPEAT = re.compile("^Repeat last searches")
+
+
+def add_search(page: Page, unit: str, planes: int) -> None:
+    if not page.locator("#panel h3", has_text=unit).count():
+        page.locator("#panel li.click", has_text=unit).first.click()
+    type_in(page, "Search planes", planes)
+    page.get_by_role("button", name="Add search").click()
+
+
+def later(page: Page, site, **time) -> None:
+    """Put the game at another hour, with every plane back home."""
+    token = re.search("seat=([^#&]+)", page.url)[1]
+    s = morning()
+    s.time = s.time.replace(**time)
+    site.put(token, s)
+    page.reload()
+    page.wait_for_function("map?.getSource('lines') && S.d && S.markers.length")
+
+
+def test_repeat_sends_the_last_searches_of_every_force(page, site):
+    expect(page.get_by_role("button", name=REPEAT)).to_have_count(0)  # nothing to repeat yet
+    add_search(page, "Ndeni", 4)
+    next_phase(page)
+    add_search(page, "Espiritu Santo", 3)  # in another phase
+    next_phase(page)
+    later(page, site, day=25, hour=8)
+    page.get_by_role("button", name="Repeat last searches (2)").click()
+    expect(orders(page)).to_contain_text("Ndeni: search 4 PBY, 0°–40°")
+    expect(orders(page)).to_contain_text("Espiritu Santo: search 3")
+    expect(page.get_by_role("button", name=REPEAT)).to_have_count(0)  # a second click cannot double them
+    next_phase(page)
+    assert page.evaluate("S.d.searches.length") == 2
+
+
+def test_repeat_uses_the_planes_that_are_there(page):
+    add_search(page, "Ndeni", 6)  # of 9
+    next_phase(page)
+    page.get_by_role("button", name="Repeat last searches (1)").click()
+    expect(orders(page)).to_contain_text("Ndeni: search 3 PBY")
+    expect(page.locator("#toast")).to_contain_text("fewer planes")
+
+
+def test_repeat_leaves_a_force_that_has_new_searches(page, site):
+    add_search(page, "Ndeni", 4)
+    next_phase(page)
+    later(page, site, day=25, hour=8)
+    add_search(page, "Ndeni", 2)
+    expect(page.get_by_role("button", name=REPEAT)).to_have_count(0)
+
+
+def test_repeat_forgets_old_searches_and_waits_for_day(page, site):
+    add_search(page, "Ndeni", 4)
+    next_phase(page)
+    later(page, site, hour=22)
+    expect(page.get_by_role("button", name=REPEAT)).to_have_count(0)
+    later(page, site, day=25, hour=12)
+    expect(page.get_by_role("button", name=REPEAT)).to_have_count(0)
+
+
+def test_repeat_skips_a_carrier_with_a_closed_deck(page, site):
+    page.evaluate("() => { const u = S.d.tfs.find((t) => t.id === 'TF16'); S.draft.searches.push({ source_id: u.id, aircraft: 'SBD', ship: 'Enterprise', count: 4, bearing_from: 0, bearing_to: 40 }); render(); }")
+    next_phase(page)
+    later(page, site, hour=16)
+    expect(page.get_by_role("button", name="Repeat last searches (1)")).to_be_visible()
+    page.evaluate("() => { S.body.view.task_forces.find((t) => t.id === 'TF16').ships.find((s) => s.name === 'Enterprise').damage = 5; render(); }")
+    expect(page.get_by_role("button", name=REPEAT)).to_have_count(0)
