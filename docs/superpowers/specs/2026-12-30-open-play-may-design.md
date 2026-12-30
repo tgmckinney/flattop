@@ -58,8 +58,8 @@ Each group starts at a random water point within 60 nm of its fixed point. No ca
 | Covering Group | *Shoho*, *Aoba*, *Kako*, *Kinugasa*, *Furutaka*, *Sazanami* | 8 A6M, 4 A5M, 6 B5N | 4.5°S 156.5°E |
 | Japanese landing force | *Yubari*, *Oite*, *Asanagi*, *Mutsuki*, *Goyo Maru*, *Akiba Maru*, *Shoka Maru* | none | 5.1°S 153.6°E |
 | TF 17 | *Yorktown*, *Astoria*, *Chester*, *Portland*, *Morris*, *Anderson*, *Hammann*, *Russell* | 17 F4F, 35 SBD, 13 TBD | 16°S 161°E |
-| TF 11 | *Lexington*, *Minneapolis*, *New Orleans*, *Phelps*, *Dewey*, *Farragut*, *Aylwin*, *Monaghan* | 21 F4F, 35 SBD, 12 TBD | 16.5°S 162°E |
-| TF 44 (Crace) | *Chicago*, *Australia*, *Hobart*, *Perkins*, *Walke* | none | 17°S 157°E |
+| TF 11 | *Lexington*, *Minneapolis*, *New Orleans*, *Phelps*, *Dewey*, *Aylwin*, *Monaghan* | 21 F4F, 35 SBD, 12 TBD | 16.5°S 162°E |
+| TF 44 (Crace) | *Chicago*, *Australia*, *Hobart*, *Perkins*, *Walke*, *Farragut* | none | 17°S 157°E |
 
 - History had 11 transports for Port Moresby and one for Tulagi. The game has three for every target **(call)**: the number would tell the target, and 24 loads keep the points like those of August.
 - The split of cruisers and destroyers between TF 17 and TF 11 is a **(call)**. The source lists them as one screen, formed later.
@@ -91,7 +91,7 @@ First prices, with about 12 points to spend. Tuning sets the final prices, the p
 | 7 more B-17 at Townsville | 3 |
 | 12 B-25 at Port Moresby **(estimate)** | 4 |
 | 12 more B-26 at Townsville **(estimate)** | 4 |
-| 10 A-24 (SBD) at Port Moresby **(estimate)** | 3 |
+| 8 more Hudsons at Port Moresby **(estimate)** | 3 |
 | 6 more PBY at Nouméa | 2 |
 | Destroyers *Sims* and *Worden* with TF 17 | 2 |
 
@@ -106,6 +106,8 @@ First prices, with about 12 points to spend. Tuning sets the final prices, the p
 | Seaplane carrier's planes at Shortland: 6 E13A **(estimate)** | 2 |
 
 The user decided on 2026-12-30 to leave out *Enterprise*, *Hornet* and *Kaga*. The first two left Pearl Harbor on 30 April and came too late, and *Kaga* was in repair until 4 May. Every extra could have been there, as in August. The small items cost 18 points together for the Allies and 20 for Japan.
+
+A-24 dive bombers were in the first list. The build took them out: a source says that their squadron had no aircraft in May.
 
 ## New ships and aircraft
 
@@ -129,7 +131,7 @@ The user decided on 2026-12-30 to leave out *Enterprise*, *Hornet* and *Kaga*. T
 
 ## Sources
 
-Read on 2026-12-30 on Wikipedia: Battle of the Coral Sea and its order of battle; Operation MO; the ships *Shoho*, *Kaga*, *Hornet*, *Yubari*, *Perkins*; the classes *Myoko*, *Fubuki*, *Mutsuki*, *Kamikaze*, *Northampton*, *Sims*, *Mahan*; the aircraft TBD, A5M, G3M. Parts of the order of battle were read only as a summary: Crace's group, the Allied destroyers and all Allied land-based aircraft. The build checks those again, and data for *Tenryu*, the P-39D and the B-25C, before it uses them.
+Read on 2026-12-30 on Wikipedia: Battle of the Coral Sea and its order of battle; Operation MO; the ships *Shoho*, *Kaga*, *Hornet*, *Yubari*, *Perkins*; the classes *Myoko*, *Fubuki*, *Mutsuki*, *Kamikaze*, *Northampton*, *Sims*, *Mahan*; the aircraft TBD, A5M, G3M. Parts of the order of battle were read only as a summary: Crace's group, the Allied destroyers and all Allied land-based aircraft. The build checked again and found: *Walke*, *Farragut* and *Perkins* with Crace; three P-40 fit to fly at Port Moresby on 1 May; *Tenryu*'s size and speed. It found no exact count for the P-39, Hudson, Catalina, B-17 and B-26, and no range for the P-39D and B-25C. Those stay estimates.
 
 ## Left to the builder
 

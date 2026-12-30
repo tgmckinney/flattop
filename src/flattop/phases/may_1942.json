@@ -1,0 +1,292 @@
+{
+ "name": "May 1942 (Coral Sea)",
+ "time": "1942-05-02T04:00:00",
+ "end": "1942-05-05T23:50:00",
+ "area": {"south": -23.0, "north": 0.0, "west": 143.0, "east": 170.0},
+ "daylight": {"sunrise": "06:20:00", "sunset": "18:00:00"},
+ "doctrine": {
+  "allied": {"day_lookout_nm": 20, "night_lookout_nm": 5, "torpedo_factor": 0.5, "damage_control_p": 0.35},
+  "japan": {"day_lookout_nm": 20, "night_lookout_nm": 8, "torpedo_factor": 1.0, "damage_control_p": 0.2}
+ },
+ "aircraft_types": {
+  "F4F": {"key": "F4F", "name": "F4F Wildcat", "role": "fighter", "speed_kn": 160, "strike_radius_nm": 175, "air_combat": 1.0},
+  "SBD": {
+   "key": "SBD",
+   "name": "SBD Dauntless",
+   "role": "dive",
+   "speed_kn": 150,
+   "strike_radius_nm": 200,
+   "search_radius_nm": 250,
+   "hit_prob": 0.22,
+   "damage": 1
+  },
+  "SOC": {"key": "SOC", "name": "SOC Seagull", "role": "search", "speed_kn": 110, "search_radius_nm": 150},
+  "PBY": {"key": "PBY", "name": "PBY Catalina", "role": "search", "speed_kn": 110, "search_radius_nm": 600},
+  "B17": {
+   "key": "B17",
+   "name": "B-17 Flying Fortress",
+   "role": "level",
+   "speed_kn": 170,
+   "strike_radius_nm": 800,
+   "search_radius_nm": 800,
+   "hit_prob": 0.03,
+   "damage": 1
+  },
+  "B26": {
+   "key": "B26",
+   "name": "B-26 Marauder",
+   "role": "level",
+   "speed_kn": 190,
+   "strike_radius_nm": 400,
+   "search_radius_nm": 400,
+   "hit_prob": 0.04,
+   "damage": 1
+  },
+  "HUD": {"key": "HUD", "name": "Hudson", "role": "search", "speed_kn": 140, "search_radius_nm": 400},
+  "P40": {"key": "P40", "name": "P-40 Kittyhawk", "role": "fighter", "speed_kn": 175, "strike_radius_nm": 200, "air_combat": 1.0},
+  "A6M": {"key": "A6M", "name": "A6M Zero", "role": "fighter", "speed_kn": 180, "strike_radius_nm": 250, "air_combat": 1.25},
+  "D3A": {
+   "key": "D3A",
+   "name": "D3A Val",
+   "role": "dive",
+   "speed_kn": 160,
+   "strike_radius_nm": 250,
+   "search_radius_nm": 250,
+   "hit_prob": 0.22,
+   "damage": 1
+  },
+  "B5N": {
+   "key": "B5N",
+   "name": "B5N Kate",
+   "role": "torpedo",
+   "speed_kn": 160,
+   "strike_radius_nm": 250,
+   "search_radius_nm": 300,
+   "hit_prob": 0.15,
+   "damage": 2
+  },
+  "E13A": {"key": "E13A", "name": "E13A Jake", "role": "search", "speed_kn": 120, "search_radius_nm": 300},
+  "H6K": {"key": "H6K", "name": "H6K Mavis", "role": "search", "speed_kn": 120, "search_radius_nm": 600},
+  "G4M": {"key": "G4M", "name": "G4M Betty", "role": "level", "speed_kn": 170, "strike_radius_nm": 600, "hit_prob": 0.04, "damage": 1},
+  "TBD": {
+   "key": "TBD",
+   "name": "TBD Devastator",
+   "role": "torpedo",
+   "speed_kn": 110,
+   "strike_radius_nm": 150,
+   "search_radius_nm": 150,
+   "hit_prob": 0.08,
+   "damage": 2
+  },
+  "P39": {"key": "P39", "name": "P-39 Airacobra", "role": "fighter", "speed_kn": 175, "strike_radius_nm": 150, "air_combat": 0.9},
+  "B25": {
+   "key": "B25",
+   "name": "B-25 Mitchell",
+   "role": "level",
+   "speed_kn": 185,
+   "strike_radius_nm": 500,
+   "search_radius_nm": 500,
+   "hit_prob": 0.04,
+   "damage": 1
+  },
+  "A5M": {"key": "A5M", "name": "A5M Claude", "role": "fighter", "speed_kn": 150, "strike_radius_nm": 200, "air_combat": 0.7},
+  "G3M": {"key": "G3M", "name": "G3M Nell", "role": "level", "speed_kn": 160, "strike_radius_nm": 700, "hit_prob": 0.04, "damage": 1}
+ },
+ "bases": [
+  {"id": "TUL", "side": "allied", "name": "Tulagi", "pos": {"lat": -9.1, "lon": 160.15}, "air": {"PBY": 3}},
+  {
+   "id": "MOR",
+   "side": "allied",
+   "name": "Port Moresby",
+   "pos": {"lat": -9.44, "lon": 147.22},
+   "air": {"P39": 26, "P40": 3, "HUD": 4, "PBY": 3}
+  },
+  {"id": "TOW", "side": "allied", "name": "Townsville", "pos": {"lat": -19.25, "lon": 146.77}, "air": {"B17": 10, "B26": 12}},
+  {"id": "NOU", "side": "allied", "name": "Nouméa", "pos": {"lat": -22.27, "lon": 166.45}, "air": {"PBY": 12}},
+  {
+   "id": "RAB",
+   "side": "japan",
+   "name": "Rabaul",
+   "pos": {"lat": -4.2, "lon": 152.2},
+   "air": {"G4M": 17, "G3M": 25, "A6M": 6, "H6K": 6}
+  },
+  {"id": "LAE", "side": "japan", "name": "Lae", "pos": {"lat": -6.73, "lon": 147.0}, "air": {"A6M": 12, "A5M": 6}},
+  {"id": "SHO", "side": "japan", "name": "Shortland", "pos": {"lat": -7.05, "lon": 155.85}, "air": {"H6K": 6}}
+ ],
+ "forces": [
+  {
+   "id": "TF17",
+   "side": "allied",
+   "name": "TF 17 (Yorktown)",
+   "pos": {"lat": -16.0, "lon": 161.0},
+   "air": {"SOC": 5},
+   "ships": [
+    {
+     "name": "Yorktown",
+     "type": "CV",
+     "cls": "yorktown",
+     "hull_no": "CV-5",
+     "radar_nm": 10,
+     "deck": {"below": {"F4F": 17, "SBD": 35, "TBD": 13}}
+    },
+    {"name": "Astoria", "type": "CA", "cls": "new_orleans", "hull_no": "CA-34", "radar_nm": 10},
+    {"name": "Chester", "type": "CA", "cls": "northampton", "hull_no": "CA-27", "radar_nm": 10},
+    {"name": "Portland", "type": "CA", "cls": "portland", "hull_no": "CA-33", "radar_nm": 10},
+    {"name": "Morris", "type": "DD", "cls": "sims", "hull_no": "DD-417"},
+    {"name": "Anderson", "type": "DD", "cls": "sims", "hull_no": "DD-411"},
+    {"name": "Hammann", "type": "DD", "cls": "sims", "hull_no": "DD-412"},
+    {"name": "Russell", "type": "DD", "cls": "sims", "hull_no": "DD-414"}
+   ]
+  },
+  {
+   "id": "TF11",
+   "side": "allied",
+   "name": "TF 11 (Lexington)",
+   "pos": {"lat": -16.5, "lon": 162.0},
+   "air": {"SOC": 4},
+   "ships": [
+    {
+     "name": "Lexington",
+     "type": "CV",
+     "cls": "lexington",
+     "hull_no": "CV-2",
+     "radar_nm": 10,
+     "deck": {"below": {"F4F": 21, "SBD": 35, "TBD": 12}}
+    },
+    {"name": "Minneapolis", "type": "CA", "cls": "new_orleans", "hull_no": "CA-36", "radar_nm": 10},
+    {"name": "New Orleans", "type": "CA", "cls": "new_orleans", "hull_no": "CA-32", "radar_nm": 10},
+    {"name": "Phelps", "type": "DD", "cls": "porter", "hull_no": "DD-360"},
+    {"name": "Dewey", "type": "DD", "cls": "farragut", "hull_no": "DD-349"},
+    {"name": "Aylwin", "type": "DD", "cls": "farragut", "hull_no": "DD-355"},
+    {"name": "Monaghan", "type": "DD", "cls": "farragut", "hull_no": "DD-354"}
+   ]
+  },
+  {
+   "id": "TF44",
+   "side": "allied",
+   "name": "TF 44 (Crace)",
+   "pos": {"lat": -17.0, "lon": 157.0},
+   "air": {"SOC": 4},
+   "ships": [
+    {"name": "Chicago", "type": "CA", "cls": "northampton", "hull_no": "CA-29", "radar_nm": 10},
+    {"name": "Australia", "type": "CA", "cls": "county", "hull_no": "D84"},
+    {"name": "Hobart", "type": "CL", "cls": "leander", "hull_no": "D63"},
+    {"name": "Perkins", "type": "DD", "cls": "mahan", "hull_no": "DD-377"},
+    {"name": "Walke", "type": "DD", "cls": "sims", "hull_no": "DD-416"},
+    {"name": "Farragut", "type": "DD", "cls": "farragut", "hull_no": "DD-348"}
+   ]
+  },
+  {
+   "id": "KB",
+   "side": "japan",
+   "name": "Carrier Striking Force (Shokaku, Zuikaku)",
+   "pos": {"lat": -2.5, "lon": 158.5},
+   "air": {"E13A": 4},
+   "ships": [
+    {"name": "Shokaku", "type": "CV", "cls": "shokaku", "deck": {"below": {"A6M": 21, "D3A": 20, "B5N": 19}}},
+    {"name": "Zuikaku", "type": "CV", "cls": "shokaku", "deck": {"below": {"A6M": 25, "D3A": 22, "B5N": 20}}},
+    {"name": "Myoko", "type": "CA", "cls": "myoko"},
+    {"name": "Haguro", "type": "CA", "cls": "myoko"},
+    {"name": "Ushio", "type": "DD", "cls": "fubuki"},
+    {"name": "Akebono", "type": "DD", "cls": "fubuki"},
+    {"name": "Ariake", "type": "DD", "cls": "shiratsuyu"},
+    {"name": "Yugure", "type": "DD", "cls": "shiratsuyu"},
+    {"name": "Shiratsuyu", "type": "DD", "cls": "shiratsuyu"},
+    {"name": "Shigure", "type": "DD", "cls": "shiratsuyu"}
+   ]
+  },
+  {
+   "id": "SHOHO",
+   "side": "japan",
+   "name": "Covering Group (Shoho)",
+   "pos": {"lat": -4.5, "lon": 156.5},
+   "air": {"E13A": 4},
+   "ships": [
+    {"name": "Shoho", "type": "CVL", "cls": "shoho", "deck": {"below": {"A6M": 8, "A5M": 4, "B5N": 6}}},
+    {"name": "Aoba", "type": "CA", "cls": "aoba"},
+    {"name": "Kako", "type": "CA", "cls": "aoba"},
+    {"name": "Kinugasa", "type": "CA", "cls": "aoba"},
+    {"name": "Furutaka", "type": "CA", "cls": "aoba"},
+    {"name": "Sazanami", "type": "DD", "cls": "fubuki"}
+   ]
+  }
+ ],
+ "landing": {
+  "japan": {
+   "id": "LANDJ",
+   "side": "japan",
+   "name": "Japanese landing force",
+   "pos": {"lat": -5.1, "lon": 153.6},
+   "speed_kn": 10,
+   "ships": [
+    {"name": "Yubari", "type": "CL", "cls": "yubari"},
+    {"name": "Oite", "type": "DD", "cls": "mutsuki"},
+    {"name": "Asanagi", "type": "DD", "cls": "mutsuki"},
+    {"name": "Mutsuki", "type": "DD", "cls": "mutsuki"},
+    {"name": "Goyo Maru", "type": "AP", "cls": "maru"},
+    {"name": "Akiba Maru", "type": "AP", "cls": "maru"},
+    {"name": "Shoka Maru", "type": "AP", "cls": "maru"}
+   ]
+  }
+ },
+ "targets": {
+  "japan": [
+   {"key": "tulagi", "name": "Tulagi", "pos": {"lat": -9.15, "lon": 160.17}, "load_points": 5},
+   {"key": "milne_bay", "name": "Milne Bay", "pos": {"lat": -10.38, "lon": 150.524}, "load_points": 3},
+   {"key": "port_moresby", "name": "Port Moresby", "pos": {"lat": -9.6, "lon": 147.1}, "load_points": 5}
+  ]
+ },
+ "extras": {
+  "allied": [
+   {"key": "b17", "name": "7 more B-17 at Townsville", "points": 3, "air": {"TOW": {"B17": 7}}},
+   {"key": "b25", "name": "12 B-25 at Port Moresby", "points": 4, "air": {"MOR": {"B25": 12}}},
+   {"key": "b26", "name": "12 more B-26 at Townsville", "points": 4, "air": {"TOW": {"B26": 12}}},
+   {"key": "hudsons", "name": "8 more Hudsons at Port Moresby", "points": 3, "air": {"MOR": {"HUD": 8}}},
+   {"key": "pby", "name": "6 more PBY at Nouméa", "points": 2, "air": {"NOU": {"PBY": 6}}},
+   {
+    "key": "destroyers",
+    "name": "Destroyers Sims and Worden with TF 17",
+    "points": 2,
+    "ships": {
+     "TF17": [
+      {"name": "Sims", "type": "DD", "cls": "sims", "hull_no": "DD-409"},
+      {"name": "Worden", "type": "DD", "cls": "farragut", "hull_no": "DD-352"}
+     ]
+    }
+   }
+  ],
+  "japan": [
+   {
+    "key": "tenryu",
+    "name": "Light cruisers Tenryu and Tatsuta",
+    "points": 4,
+    "force": {
+     "id": "TEN",
+     "side": "japan",
+     "name": "Cruiser group (Tenryu)",
+     "pos": {"lat": -5.0, "lon": 154.2},
+     "ships": [{"name": "Tenryu", "type": "CL", "cls": "tenryu"}, {"name": "Tatsuta", "type": "CL", "cls": "tenryu"}]
+    }
+   },
+   {
+    "key": "destroyers",
+    "name": "Destroyers Uzuki, Mochizuki and Yayoi with the landing force",
+    "points": 3,
+    "ships": {
+     "LANDJ": [
+      {"name": "Uzuki", "type": "DD", "cls": "mutsuki"},
+      {"name": "Mochizuki", "type": "DD", "cls": "mutsuki"},
+      {"name": "Yayoi", "type": "DD", "cls": "mutsuki"}
+     ]
+    }
+   },
+   {"key": "g4m", "name": "8 more G4M at Rabaul", "points": 3, "air": {"RAB": {"G4M": 8}}},
+   {"key": "g3m", "name": "10 more G3M at Rabaul", "points": 3, "air": {"RAB": {"G3M": 10}}},
+   {"key": "a6m", "name": "9 more A6M at Rabaul", "points": 3, "air": {"RAB": {"A6M": 9}}},
+   {"key": "h6k", "name": "6 more H6K at Shortland", "points": 2, "air": {"SHO": {"H6K": 6}}},
+   {"key": "seaplanes", "name": "6 E13A at Shortland", "points": 2, "air": {"SHO": {"E13A": 6}}}
+  ]
+ },
+ "points": {"japan": {"allied": 12, "japan": 12}},
+ "head_start": {"japan": {"allied": 20, "japan": 0}}
+}

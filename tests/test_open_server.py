@@ -209,7 +209,8 @@ def test_setup_of_a_game_without_open_play_is_refused(api):
 
 
 def test_the_offer_for_the_solo_form(api):
-    assert api.get("/api/open-play").json() == {"august_1942": {"name": "August 1942", "attackers": ["allied", "japan"]}}
+    assert api.get("/api/open-play").json() == {"august_1942": {"name": "August 1942", "attackers": ["allied", "japan"]},
+        "may_1942": {"name": "May 1942 (Coral Sea)", "attackers": ["japan"]}}
     o = api.get("/api/open-play/august_1942/japan/allied").json()
     assert o["points"] == AUGUST.points[Side.JAPAN][Side.ALLIED] and "wasp" in {e["key"] for e in o["extras"]}
     assert "japan" not in {k for k in o if k != "attacker"}

@@ -75,12 +75,12 @@ def _targets(state: GameState) -> set[str]:
     return {p.id for p in preps if p.when == "launch" and (p.contact_id or p.aim)}
 
 
-def open_start(attacker: Side, target: str, seed: int) -> GameState:
+def open_start(attacker: Side, target: str, seed: int, phase: str = "august_1942") -> GameState:
     """An open play start with random extras for both sides."""
-    phase = load_phase("august_1942")
-    choices = {side: draw_choice(phase, attacker, side, seed) for side in Side}
+    data = load_phase(phase)
+    choices = {side: draw_choice(data, attacker, side, seed) for side in Side}
     choices[attacker] = choices[attacker].model_copy(update={"objective": target})
-    return build(phase, attacker, choices, seed)
+    return build(data, attacker, choices, seed)
 
 
 def play(seed: int, start: GameState | None = None) -> Counter[str]:
