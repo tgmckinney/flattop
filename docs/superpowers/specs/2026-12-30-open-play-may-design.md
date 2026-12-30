@@ -19,7 +19,7 @@ A second phase for open play. The Japanese invasion fleet is at sea with three c
 
 - An Allied attack in May. Nauru and Ocean Island: they were in the real plan, but the voyage takes over 80 hours.
 - Fuel, submarines, oilers, and an objective that changes hands.
-- New rules. Only data, and the support for a phase with one attacker.
+- New rules. Only data, the support for a phase with one attacker, and the changes to the bot below.
 
 ## Anti-goals
 
@@ -38,13 +38,13 @@ A second phase for open play. The Japanese invasion fleet is at sea with three c
 
 - **Time:** 04:00 on 2 May to 23:50 on 5 May **(call)**.
 - **Area:** 143°E–170°E and 23°S–0°. It reaches 2° farther south than August, because Nouméa is a base.
-- **Landing force:** starts within 60 nm of 5.1°S 153.6°E, off Rabaul, at 10 knots, whatever its target. In history the Tulagi group sailed first; one common start keeps the target secret.
+- **Landing force:** starts within 60 nm of 4.6°S 154.6°E, east of Rabaul, at 10 knots, whatever its target. In history the Tulagi group sailed first; one common start keeps the target secret.
 
 | Target | From the start point | Note |
 |---|---|---|
-| Tulagi | about 47 hours | In history taken on 3 May |
-| Milne Bay | about 38 hours | Not in the real plan. A "what if", on the way to Port Moresby |
-| Port Moresby | about 62 hours | In history planned for 10 May |
+| Tulagi | 38 to 49 hours | In history taken on 3 May |
+| Milne Bay | 39 to 49 hours | Not in the real plan. A "what if", on the way to Port Moresby |
+| Port Moresby | 63 to 72 hours | In history planned for 10 May |
 
 Each target has its own landing value, seen by both sides. Tuning sets the values.
 
@@ -54,12 +54,12 @@ Each group starts at a random water point within 60 nm of its fixed point. No ca
 
 | Group | Ships | Aircraft | Fixed point (call) |
 |---|---|---|---|
-| Carrier Striking Force | *Shokaku*, *Zuikaku*, *Myoko*, *Haguro*, *Ushio*, *Akebono*, *Ariake*, *Yugure*, *Shiratsuyu*, *Shigure* | *Shokaku* 21 A6M, 20 D3A, 19 B5N; *Zuikaku* 25 A6M, 22 D3A, 20 B5N | 2.5°S 158.5°E |
+| Carrier Striking Force | *Shokaku*, *Zuikaku*, *Myoko*, *Haguro*, *Ushio*, *Akebono*, *Ariake*, *Yugure*, *Shiratsuyu*, *Shigure* | *Shokaku* 21 A6M, 20 D3A, 19 B5N; *Zuikaku* 25 A6M, 22 D3A, 20 B5N | 1.5°S 162°E |
 | Covering Group | *Shoho*, *Aoba*, *Kako*, *Kinugasa*, *Furutaka*, *Sazanami* | 8 A6M, 4 A5M, 6 B5N | 4.5°S 156.5°E |
-| Japanese landing force | *Yubari*, *Oite*, *Asanagi*, *Mutsuki*, *Goyo Maru*, *Akiba Maru*, *Shoka Maru* | none | 5.1°S 153.6°E |
-| TF 17 | *Yorktown*, *Astoria*, *Chester*, *Portland*, *Morris*, *Anderson*, *Hammann*, *Russell* | 17 F4F, 35 SBD, 13 TBD | 16°S 161°E |
-| TF 11 | *Lexington*, *Minneapolis*, *New Orleans*, *Phelps*, *Dewey*, *Aylwin*, *Monaghan* | 21 F4F, 35 SBD, 12 TBD | 16.5°S 162°E |
-| TF 44 (Crace) | *Chicago*, *Australia*, *Hobart*, *Perkins*, *Walke*, *Farragut* | none | 17°S 157°E |
+| Japanese landing force | *Yubari*, *Oite*, *Asanagi*, *Mutsuki*, *Goyo Maru*, *Akiba Maru*, *Shoka Maru* | none | 4.6°S 154.6°E |
+| TF 17 | *Yorktown*, *Astoria*, *Chester*, *Portland*, *Morris*, *Anderson*, *Hammann*, *Russell* | 17 F4F, 35 SBD, 13 TBD | 14°S 159°E |
+| TF 11 | *Lexington*, *Minneapolis*, *New Orleans*, *Phelps*, *Dewey*, *Aylwin*, *Monaghan* | 21 F4F, 35 SBD, 12 TBD | 14.5°S 160°E |
+| TF 44 (Crace) | *Chicago*, *Australia*, *Hobart*, *Perkins*, *Walke*, *Farragut* | none | 13.5°S 154.5°E |
 
 - History had 11 transports for Port Moresby and one for Tulagi. The game has three for every target **(call)**: the number would tell the target, and 24 loads keep the points like those of August.
 - The split of cruisers and destroyers between TF 17 and TF 11 is a **(call)**. The source lists them as one screen, formed later.
@@ -71,8 +71,8 @@ Each group starts at a random water point within 60 nm of its fixed point. No ca
 
 | Base | Aircraft |
 |---|---|
-| Tulagi (Allied) | 3 PBY **(estimate)** |
-| Port Moresby | 26 P-39, 3 P-40, 4 Hudson, 3 PBY **(estimate)** |
+| Tulagi (Allied) | 4 PBY **(estimate)** |
+| Port Moresby | 26 P-39, 3 P-40, 4 Hudson, 6 PBY **(estimate)** |
 | Townsville | 10 B-17, 12 B-26 **(estimate; the source gives 17 B-17 in the group)** |
 | Nouméa | 12 PBY |
 | Rabaul | 17 G4M, 25 G3M, 6 A6M, 6 H6K |
@@ -84,7 +84,7 @@ Each group starts at a random water point within 60 nm of its fixed point. No ca
 
 ## Extras
 
-First prices, with about 12 points to spend. Tuning sets the final prices, the points and the head start, as in August. The small items of each side must always cost clearly more together than the points to spend, so that a player has a real choice.
+The Allies have 12 points to spend and Japan has 6. Tuning set the points and the head start, and did not change the prices. The small items of each side must always cost clearly more together than the points to spend, so that a player has a real choice.
 
 | Allied extra | Points |
 |---|---|
@@ -122,12 +122,37 @@ A-24 dive bombers were in the first list. The build took them out: a source says
 - The balance tool and the tests take any phase.
 - The guide gets a table of targets for May.
 
+## The bot as defender
+
+Tuning the data could not balance May: Japan completed 94% to 100% of the landings. The user decided on 2026-12-30 to improve the bot. These changes apply to every phase of open play, for the defender:
+
+- From a base on a target, it searches the side that the enemy comes from, in three directions. Before, Tulagi's flying boats looked southeast, away from the convoy.
+- It searches until it has a fresh report of transports, also when it knows carriers.
+- Its carriers close on reported transports before carriers. A carrier in reach is still the first to be struck.
+- At night, a deckload has only planes of like range. A TBD in it would hold back the SBDs. This one applies to both sides and all games, and changes nothing where the ranges are equal.
+
+Tried and left out: a waiting distance of 200 nm in place of 250. The carriers were found and sunk more often, and August's landings rose from 8%, 42% and 46% to 21%, 62% and 88% on the same seeds.
+
 ## Checks
 
 - All checks of the August design, for the three May pairs.
 - August builds the same games as before from the same choices and seeds.
 - Balance: 100 bot games for each pair. Neither side wins more than 65%, and no force goes on land. Landings should complete in 15% to 60%; the results state each target that is outside. If the wins cannot be met, the work stops and the user decides.
 - Bot games end in both roles, with the surface group of Crace in use.
+
+## Balance results
+
+Measured on 2026-12-30 with 100 bot games for each pair, on seeds that tuning did not use. The Allies have a head start of 110 points.
+
+| Target | Points a load | Allies win | Japan wins | Landings complete |
+|---|---|---|---|---|
+| Tulagi | 4 | 39% | 60% | 80% |
+| Milne Bay | 1 | 46% | 54% | 85% |
+| Port Moresby | 2 | 60% | 37% | 61% |
+
+Wins meet the target for every pair, and no force went on land. Landings at all three targets succeed more often than the 60% limit.
+
+The changes to the bot also moved August, so it was tuned again. Its results are in its own design.
 
 ## Sources
 

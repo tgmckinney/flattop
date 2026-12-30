@@ -157,7 +157,7 @@
    "id": "LANDJ",
    "side": "japan",
    "name": "Japanese landing force", "speed_kn": 10,
-   "pos": {"lat": -5.1, "lon": 153.6},
+   "pos": {"lat": -4.6, "lon": 154.6},
    "ships": [
     {"name": "Jintsu", "type": "CL", "cls": "sendai"},
     {"name": "Kagero", "type": "DD", "cls": "kagero"},
@@ -192,9 +192,9 @@
    {"key": "port_moresby", "name": "Port Moresby", "pos": {"lat": -9.6, "lon": 147.1}, "load_points": 5}
   ],
   "allied": [
-   {"key": "rekata", "name": "Rekata Bay", "pos": {"lat": -7.54, "lon": 158.7}, "load_points": 2},
-   {"key": "shortland", "name": "Shortland", "pos": {"lat": -7.15, "lon": 155.8}, "load_points": 9},
-   {"key": "buna", "name": "Buna", "pos": {"lat": -8.6, "lon": 148.45}, "load_points": 3}
+   {"key": "rekata", "name": "Rekata Bay", "pos": {"lat": -7.54, "lon": 158.7}, "load_points": 3},
+   {"key": "shortland", "name": "Shortland", "pos": {"lat": -7.15, "lon": 155.8}, "load_points": 5},
+   {"key": "buna", "name": "Buna", "pos": {"lat": -8.6, "lon": 148.45}, "load_points": 2}
   ]
  },
  "extras": {
@@ -300,6 +300,6 @@
    {"key": "seaplanes", "name": "7 E13A at Shortland", "points": 2, "air": {"SHO": {"E13A": 7}}}
   ]
  },
- "points": {"allied": {"allied": 18, "japan": 8}, "japan": {"allied": 12, "japan": 12}},
- "head_start": {"allied": {"allied": 0, "japan": 20}, "japan": {"allied": 20, "japan": 0}}
+ "points": {"allied": {"allied": 18, "japan": 8}, "japan": {"allied": 12, "japan": 16}},
+ "head_start": {"allied": {"allied": 0, "japan": 40}, "japan": {"allied": 20, "japan": 0}}
 }

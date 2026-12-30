@@ -9,8 +9,6 @@ import pytest
 from test_engine import AUTO, JP, US
 
 from flattop.bot import (
-    DASH_KN,
-    RANGE_MARGIN,
     _night_deckload,
     _open_station,
     _search_axis,
@@ -18,7 +16,7 @@ from flattop.bot import (
     likely_targets,
     waiting_point,
 )
-from flattop.bot_open import own_side, strike_nm, turn
+from flattop.bot_open import own_side, turn
 from flattop.engine import step
 from flattop.geo import Pos, bearing_deg, destination, distance_nm, in_sector
 from flattop.model import GameState
@@ -158,7 +156,7 @@ def test_bought_ships_sail_ahead_of_the_landing_and_go_home_after():
 
 def test_bought_ships_guard_the_beach_while_transports_unload():
     s = alone(game(target="milne_bay", extras=["chokai"]), JP)
-    s = next(x for x in run(s, JP, 45) if any(b.loads == 2 for b in x.tf("LANDJ").ships))
+    s = next(x for x in run(s, JP, 55) if any(b.loads == 2 for b in x.tf("LANDJ").ships))
     assert distance_nm(s.tf("CHO").pos, s.tf("LANDJ").objective) <= 25
 
 
@@ -306,14 +304,3 @@ def test_the_night_deckload_holds_only_planes_that_reach_as_far_as_the_group_clo
         return {k for x in _night_deckload(tf, s.aircraft_types).parts.values() for k in x}
     assert load(MAY, "tulagi") == {"F4F", "SBD"}  # a TBD reaches 150 nm, an SBD 200
     assert load(AUGUST, "milne_bay") == {"F4F", "SBD", "TBF"}
-
-
-@pytest.mark.parametrize("phase", [MAY, AUGUST])
-def test_carriers_wait_within_an_hour_of_dive_bomber_range_of_the_nearest_target(phase):
-    v = view(alone(game(target="milne_bay", phase=phase), US), US)
-    p = waiting_point(v, v.targets)
-    assert 200 <= min(distance_nm(p, t.pos) for t in v.targets) <= 200 * RANGE_MARGIN + DASH_KN
-
-
-def test_the_range_of_its_planes_says_how_near_a_carrier_group_waits():
-    assert strike_nm(view(game(), US)) == 200 and strike_nm(view(game(US, "buna"), JP)) == 250

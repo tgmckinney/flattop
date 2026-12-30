@@ -2,6 +2,7 @@ import hashlib
 import json
 import time
 from datetime import datetime
+from importlib.resources import files
 from pathlib import Path
 
 import pytest
@@ -63,6 +64,7 @@ def digest(s) -> str:
 
 
 def test_august_builds_the_same_starts():
+    """A change to the phase file changes the record on purpose. Any other change must not."""
     want = json.loads((Path(__file__).parent / "august_starts.json").read_text())
     assert {f"{a} {t} {n}": digest(game(a, t, n, ALL)) for a, t in PAIRS for n in (1, 2, 3)} == want
 
@@ -135,7 +137,7 @@ def test_every_start_is_fair_and_at_sea(key, attacker, target):
         assert min(distance_nm(a, b) for a in cv[US] for b in cv[JP]) >= 350
         land = s.tf("LANDJ" if attacker is JP else "LANDA")
         hours = length_nm(land.pos, route(land.pos, land.objective, s.area)) / land.speed_kn
-        assert 25 <= hours <= 70 and land.speed_kn == (10 if attacker is JP else 15) and land.route
+        assert 25 <= hours <= 76 and land.speed_kn == (10 if attacker is JP else 15) and land.route
         assert all(t.waypoint is None and t.objective is None for t in s.task_forces if t is not land)
         assert s.keep_score and s.weather and s.start_air[US]
 
@@ -258,7 +260,7 @@ def test_the_balance_tool_covers_every_phase_or_the_one_asked_for():
 
 
 def test_a_landing_scores_the_value_of_its_own_target():
-    s = game(JP, "milne_bay", 3)
+    s = game(JP, "milne_bay", 3).model_copy(deep=True)  # its targets are those of the shared phase
     for t, n in zip(s.open.targets, (5, 4, 2)):
         t.load_points = n
     boats = [x for x in s.tf("LANDJ").ships if x.type == "AP"]
@@ -276,3 +278,13 @@ def test_both_sides_see_the_landing_value_of_every_target():
         for side in Side:
             assert {t.key: t.load_points for t in view(s, side).targets} == values
             assert {t.key: t.load_points for t in offer(AUGUST, attacker, side).targets} == values
+
+
+def test_the_guide_gives_the_values_of_the_phase_files():
+    text = files("flattop.web").joinpath("guide.html").read_text(encoding="utf-8")
+    for phase in PHASES.values():
+        month = phase.name.split(" (")[0]
+        for attacker, who in ((JP, "Japan"), (US, "Allies")):
+            if attacker in phase.attackers:
+                values = ", ".join(f"{t.name} {t.load_points}" for t in phase.targets[attacker])
+                assert f"<td>{month}</td><td>{who}</td><td>{values}</td><td>{phase.head_start[attacker][attacker.enemy]}</td>" in text

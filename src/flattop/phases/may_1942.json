@@ -93,13 +93,13 @@
   "G3M": {"key": "G3M", "name": "G3M Nell", "role": "level", "speed_kn": 160, "strike_radius_nm": 700, "hit_prob": 0.04, "damage": 1}
  },
  "bases": [
-  {"id": "TUL", "side": "allied", "name": "Tulagi", "pos": {"lat": -9.1, "lon": 160.15}, "air": {"PBY": 3}},
+  {"id": "TUL", "side": "allied", "name": "Tulagi", "pos": {"lat": -9.1, "lon": 160.15}, "air": {"PBY": 4}},
   {
    "id": "MOR",
    "side": "allied",
    "name": "Port Moresby",
    "pos": {"lat": -9.44, "lon": 147.22},
-   "air": {"P39": 26, "P40": 3, "HUD": 4, "PBY": 3}
+   "air": {"P39": 26, "P40": 3, "HUD": 4, "PBY": 6}
   },
   {"id": "TOW", "side": "allied", "name": "Townsville", "pos": {"lat": -19.25, "lon": 146.77}, "air": {"B17": 10, "B26": 12}},
   {"id": "NOU", "side": "allied", "name": "Nouméa", "pos": {"lat": -22.27, "lon": 166.45}, "air": {"PBY": 12}},
@@ -118,7 +118,7 @@
    "id": "TF17",
    "side": "allied",
    "name": "TF 17 (Yorktown)",
-   "pos": {"lat": -16.0, "lon": 161.0},
+   "pos": {"lat": -14.0, "lon": 159.0},
    "air": {"SOC": 5},
    "ships": [
     {
@@ -142,7 +142,7 @@
    "id": "TF11",
    "side": "allied",
    "name": "TF 11 (Lexington)",
-   "pos": {"lat": -16.5, "lon": 162.0},
+   "pos": {"lat": -14.5, "lon": 160.0},
    "air": {"SOC": 4},
    "ships": [
     {
@@ -165,7 +165,7 @@
    "id": "TF44",
    "side": "allied",
    "name": "TF 44 (Crace)",
-   "pos": {"lat": -17.0, "lon": 157.0},
+   "pos": {"lat": -13.5, "lon": 154.5},
    "air": {"SOC": 4},
    "ships": [
     {"name": "Chicago", "type": "CA", "cls": "northampton", "hull_no": "CA-29", "radar_nm": 10},
@@ -180,7 +180,7 @@
    "id": "KB",
    "side": "japan",
    "name": "Carrier Striking Force (Shokaku, Zuikaku)",
-   "pos": {"lat": -2.5, "lon": 158.5},
+   "pos": {"lat": -1.5, "lon": 162.0},
    "air": {"E13A": 4},
    "ships": [
     {"name": "Shokaku", "type": "CV", "cls": "shokaku", "deck": {"below": {"A6M": 21, "D3A": 20, "B5N": 19}}},
@@ -216,7 +216,7 @@
    "id": "LANDJ",
    "side": "japan",
    "name": "Japanese landing force",
-   "pos": {"lat": -5.1, "lon": 153.6},
+   "pos": {"lat": -4.6, "lon": 154.6},
    "speed_kn": 10,
    "ships": [
     {"name": "Yubari", "type": "CL", "cls": "yubari"},
@@ -231,9 +231,9 @@
  },
  "targets": {
   "japan": [
-   {"key": "tulagi", "name": "Tulagi", "pos": {"lat": -9.15, "lon": 160.17}, "load_points": 5},
-   {"key": "milne_bay", "name": "Milne Bay", "pos": {"lat": -10.38, "lon": 150.524}, "load_points": 3},
-   {"key": "port_moresby", "name": "Port Moresby", "pos": {"lat": -9.6, "lon": 147.1}, "load_points": 5}
+   {"key": "tulagi", "name": "Tulagi", "pos": {"lat": -9.15, "lon": 160.17}, "load_points": 4},
+   {"key": "milne_bay", "name": "Milne Bay", "pos": {"lat": -10.38, "lon": 150.524}, "load_points": 1},
+   {"key": "port_moresby", "name": "Port Moresby", "pos": {"lat": -9.6, "lon": 147.1}, "load_points": 2}
   ]
  },
  "extras": {
@@ -287,6 +287,6 @@
    {"key": "seaplanes", "name": "6 E13A at Shortland", "points": 2, "air": {"SHO": {"E13A": 6}}}
   ]
  },
- "points": {"japan": {"allied": 12, "japan": 12}},
- "head_start": {"japan": {"allied": 20, "japan": 0}}
+ "points": {"japan": {"allied": 12, "japan": 6}},
+ "head_start": {"japan": {"allied": 110, "japan": 0}}
 }

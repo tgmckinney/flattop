@@ -14,7 +14,7 @@ REPORT_HOURS = 12  # how long a report of transports says something about their 
 AT_TARGET_NM = 15
 ON_TARGET_NM = 60  # a base this close to a target gains nothing from a search toward it
 SWEEP_DEG = 60
-WAIT_NM = 250  # carriers with no bombers stay this far from every target while all are possible
+WAIT_NM = 250  # carriers stay at least this far from every target while all are possible: nearer, they are found first
 CLOSE_NM = 150  # and this far when a report leaves fewer
 
 
@@ -68,16 +68,9 @@ def turn(a: float, b: float) -> float:
     return abs((a - b + 180) % 360 - 180)
 
 
-def strike_nm(v: SideView) -> float:
-    """How far the bombers of our carriers reach: as near to a target as they need to be, and no nearer."""
-    return max((v.aircraft_types[k].strike_radius_nm for t in v.task_forces if t.carriers for k, n in t.aboard.items()
-                if n > 0 and v.aircraft_types[k].role in ("dive", "torpedo")), default=WAIT_NM)
-
-
 def waiting_point(v: SideView, targets: list[LandingTarget]) -> Pos:
     """Water from which carriers reach every target of the list soonest, on their own side, and not close to one."""
-    return _waiting_point(v.area, tuple(sorted((t.pos for t in targets), key=lambda p: (p.lat, p.lon))), tuple(b.pos for b in v.airbases), own_side(v),
-                          strike_nm(v) if len(targets) == len(v.targets) else CLOSE_NM)
+    return _waiting_point(v.area, tuple(sorted((t.pos for t in targets), key=lambda p: (p.lat, p.lon))), tuple(b.pos for b in v.airbases), own_side(v), WAIT_NM if len(targets) == len(v.targets) else CLOSE_NM)
 
 
 @lru_cache(256)

@@ -70,9 +70,9 @@ For setup in a game for two, the user chose that each player sets up on their ow
 
 | From | To | Time, about |
 |---|---|---|
-| Off Rabaul, 5.1°S 153.6°E, 10 knots | Milne Bay | 34 to 44 hours |
-| Off Rabaul | Guadalcanal | 41 to 53 hours |
-| Off Rabaul | Port Moresby | 57 to 67 hours |
+| East of Rabaul, 4.6°S 154.6°E, 10 knots | Milne Bay | 39 to 49 hours |
+| East of Rabaul | Guadalcanal | 37 to 49 hours |
+| East of Rabaul | Port Moresby | 63 to 72 hours |
 | Coral Sea, 18°S 153.5°E, 15 knots | Shortland | 41 to 48 hours |
 | Coral Sea | Rekata Bay | 44 to 51 hours |
 | Coral Sea | Buna | 41 to 48 hours |
@@ -144,6 +144,8 @@ When the Allies attack, they have 18 points to spend and Japan has 8. When Japan
 
 ## The bot
 
+The May 1942 project changed the defender: see "The bot as defender" in `2026-12-30-open-play-may-design.md`.
+
 It plays from its own view, which holds the list of possible targets and, for the attacker, its own objective.
 
 - **Defender's carriers, with no enemy report:** they go to a waiting point from which they can reach all three targets soonest, on their own side of them, and stay there. That point is at least 250 nm from every target. After a report makes some targets unlikely, the distance is 150 nm. The bot weighs each target the same.
@@ -182,18 +184,18 @@ Tuning by attacker could not make all three targets even, because each attacker 
 
 ## Balance results
 
-Measured on 2026-12-30 with 100 bot games for each pair. The defender has a head start of 20 points.
+Measured again on 2026-12-30, after the May 1942 project changed the bot, with 100 bot games for each pair on seeds that tuning did not use. Japan has a head start of 40 points when the Allies attack, and the Allies have 20 when Japan attacks. For this, Japan got 16 points to spend as attacker in place of 12, its landing force starts about 65 nm farther northeast, and the values of the three Allied targets changed.
 
 | Attacker and target | Points a load | Allies win | Japan wins | Landings complete |
 |---|---|---|---|---|
-| Allies, Rekata Bay | 2 | 43% | 43% | 83% |
-| Allies, Shortland | 9 | 40% | 60% | 15% |
-| Allies, Buna | 3 | 46% | 54% | 72% |
-| Japan, Guadalcanal | 9 | 56% | 44% | 24% |
-| Japan, Milne Bay | 1 | 41% | 58% | 67% |
-| Japan, Port Moresby | 5 | 50% | 50% | 75% |
+| Allies, Rekata Bay | 3 | 40% | 58% | 50% |
+| Allies, Shortland | 5 | 56% | 40% | 27% |
+| Allies, Buna | 2 | 43% | 50% | 95% |
+| Japan, Guadalcanal | 9 | 53% | 46% | 22% |
+| Japan, Milne Bay | 1 | 49% | 50% | 32% |
+| Japan, Port Moresby | 5 | 59% | 41% | 45% |
 
-Wins meet the target for every pair, and no force went on land. Landings at four targets succeed more often than the 60% limit. Landing values cannot change that. Eastern Solomons is unchanged over 300 games: Allies 49%, Japan 50%, landings 43%.
+Wins meet the target for every pair, and no force went on land. Landings at Buna succeed more often than the 60% limit. Eastern Solomons keeps its present orders and balance: a test compares the bot's orders step by step.
 
 ## Sources
 

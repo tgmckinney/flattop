@@ -17,7 +17,7 @@ WW2 Pacific carrier campaign aid. The engine runs in phases, with simultaneous o
 | `resolve.py` | Air: `AutoResolver` (seeded) and `TabletopResolver` (pauses for the umpire). Surface: `AutoSurfaceResolver` and `TabletopSurfaceResolver` |
 | `deck.py` | Flight deck work: one tick at a time for one task force. Knows nothing about the enemy |
 | `forecast.py` | The next two hours on each deck, and the warnings. Runs the engine's own code on a copy with no enemy |
-| `balance.py` | Computer against computer, to measure the rules and the balance: `uv run python -m flattop.balance 24`, or `24 open` for open play |
+| `balance.py` | Computer against computer, to measure the rules and the balance: `uv run python -m flattop.balance 24`, `24 open` for open play, or `24 open may_1942` for one phase |
 | `bot.py` | Solo opponent: reads only its own `SideView`; searches, holds CAP, strikes fresh contacts, arms a strike at night, sets its decks to land first until it knows of a carrier, closes to strike range, retires when crippled, hides under cloud when threatened, searches into fronts. Carrier groups steam away from enemy ships after dark. Warship groups hunt contacts they can reach before dawn. Transport groups run for their scenario `objective` and turn away from enemy carriers by day Transports stay to unload and go home when done; carriers cover a landing and close on enemy transports when no carrier is known. |
 | `bot_open.py` | What the bot makes of the possible targets in open play: the likely ones, and where to wait |
 | `view.py` | `view(state, side)`: the only thing a player client should receive |
