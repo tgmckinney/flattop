@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from flattop.balance import open_start, play
+from flattop.balance import open_pairs, open_start, play
 from flattop.geo import distance_nm
 from flattop.model import Side
 from flattop.openplay import (
@@ -249,6 +249,12 @@ def test_one_open_game_for_each_pair_runs_to_the_end(key, attacker, target):
     assert c["steps on land"] == 0
     assert sum(c[f"won: {w}"] for w in ("allied", "japan", "nobody")) == 1
     assert c["minutes"] == (phase.end - phase.time).total_seconds() / 60
+
+
+def test_the_balance_tool_covers_every_phase_or_the_one_asked_for():
+    assert open_pairs() == EVERY and len(EVERY) == 9
+    assert open_pairs("may_1942") == [("may_1942", JP, t) for t in ("tulagi", "milne_bay", "port_moresby")]
+    assert open_start(JP, "tulagi", 1000, "may_1942").open.objective == "Tulagi"
 
 
 def test_a_landing_scores_the_value_of_its_own_target():
