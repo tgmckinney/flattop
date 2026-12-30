@@ -25,6 +25,8 @@ Doctrine, kept deliberately simple:
   - By day, a surface group inside enemy carrier air reach (the longest dive or torpedo bomber radius)
     hides under nearby cloud, else steams directly out of reach. Otherwise it keeps its orders.
   - A crippled surface group (more than half its ships hit or sunk) retires as a crippled carrier group does.
+- Land: every course goes around it, as for a player. A group that runs from a threat with land behind it takes the
+  open course that ends farthest from the threat.
 - Landings: transports stay at their objective to unload. Carriers that can reach them by day drive them off, unless
   STAY_HOURS or less remain. When all is ashore they go home. With no enemy carrier known, carrier groups cover a
   landing of their own side, and close on enemy transports as they do on carriers.
@@ -36,6 +38,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 
+from flattop import sea
 from flattop.contacts import intercept
 from flattop.deck import limit
 from flattop.geo import Area, Pos, bearing_deg, destination, distance_nm
@@ -107,13 +110,15 @@ def _area(v: SideView) -> Area | None:
 
 
 def _run_from(tf: TaskForce, threat: Pos, goal: Pos, v: SideView, speed: float) -> MoveOrder:
-    """Go to `goal`, straight away from `threat`. If that is outside the game area, go along the edge to the point
-    that is farthest from the threat, and never by a course that closes on it. With no such point, stop."""
+    """Go to `goal`, straight away from `threat`. If that is outside the game area or land is in the way, go along the
+    edge or the coast to the point that is farthest from the threat, and never by a course that closes on it. With no
+    such point, stop."""
     area = _area(v)
-    if area is None or area.contains(goal):
+    if sea.is_land(tf.pos) or (area is None or area.contains(goal)) and sea.clear(tf.pos, goal):
         return MoveOrder(tf_id=tf.id, waypoint=goal, speed_kn=speed)
     away, run = bearing_deg(threat, tf.pos), distance_nm(tf.pos, goal)
-    points = [area.clamp(destination(tf.pos, b, run)) for b in range(0, 360, 10)]
+    points = [destination(tf.pos, b, run) for b in range(0, 360, 10)]
+    points = [sea.reach(tf.pos, area.clamp(p) if area else p) for p in points]
     points = [p for p in points if distance_nm(tf.pos, p) > 10 and abs((bearing_deg(tf.pos, p) - away + 180) % 360 - 180) <= 90]
     if not points:
         return MoveOrder(tf_id=tf.id, waypoint=None, speed_kn=0)
@@ -470,6 +475,10 @@ def bot_orders(v: SideView) -> Orders:
         if (m := _move(tf, v, types)) is not None:
             if area and m.waypoint and not area.contains(m.waypoint):
                 m.waypoint = area.clamp(m.waypoint)
+            if m.waypoint and distance_nm(tf.pos, sea.nearest_water(m.waypoint)) < 1:  # it is there
+                if not (tf.waypoint and tf.speed_kn):
+                    continue
+                m = MoveOrder(tf_id=tf.id, waypoint=None, speed_kn=0)
             o.moves.append(m)
     for u in [*v.task_forces, *v.airbases]:
         if not u.can_operate_aircraft:

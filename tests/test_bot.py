@@ -8,10 +8,11 @@ from test_engine import AUTO, JP, US, staged
 from flattop.balance import play
 from flattop.bot import bot_orders
 from flattop.engine import DEFAULT_INTERRUPTS, apply_orders, step
-from flattop.geo import Pos, destination, distance_nm
+from flattop.geo import Pos, bearing_deg, destination, distance_nm
 from flattop.model import GameState, Returning, Side
 from flattop.orders import Orders
 from flattop.scenario import load_scenario
+from flattop.sea import clear, is_land, nearest_water
 from flattop.store import GameConfig, Store, _keep_valid
 from flattop.view import view
 
@@ -351,6 +352,47 @@ def test_retreat_in_the_open_is_still_straight_away():
 def test_cornered_group_stops():
     kb = Pos(lat=-0.15, lon=169.85)
     m = _move_of(_edge(kb, destination(kb, 225, 40)), JP, "KB")  # each way along the edge passes the enemy
+    assert m.waypoint is None and m.speed_kn == 0
+
+
+# --- land ----------------------------------------------------------------------------------------
+
+
+def test_runs_along_the_coast_when_land_is_behind():
+    kb = nearest_water(Pos(lat=-9.95, lon=160))  # just south of Guadalcanal
+    enemy = destination(kb, 170, 40)
+    s = _edge(kb, enemy)
+    assert not clear(kb, destination(kb, 350, 100))
+    m = _move_of(s, JP, "KB")
+    assert m.speed_kn > 0 and clear(kb, m.waypoint) and s.area.contains(m.waypoint)
+    assert abs((bearing_deg(kb, m.waypoint) - 350 + 180) % 360 - 180) <= 90
+    assert distance_nm(m.waypoint, enemy) > 80
+
+
+def test_stops_only_with_no_way_out(monkeypatch):
+    kb = nearest_water(Pos(lat=-9.95, lon=160))
+    s = _edge(kb, destination(kb, 170, 40))
+    monkeypatch.setattr("flattop.sea.reach", lambda a, b: a)
+    m = _move_of(s, JP, "KB")
+    assert m.waypoint is None and m.speed_kn == 0
+
+
+def test_a_force_on_land_near_a_threat_still_moves():
+    kb = Pos(lat=-9.6, lon=160.2)  # inland, from a game saved before ships went around land
+    m = _move_of(_edge(kb, destination(kb, 170, 40)), JP, "KB")
+    assert is_land(kb) and m.waypoint is not None and m.speed_kn > 0
+
+
+def test_transports_that_are_home_stay_there():
+    """The base is on land, so they stop at the water nearest to it."""
+    s = _no_escorts(_landing(10))
+    tan, base = s.tf("TAN"), next(b for b in s.airbases if b.side is JP)
+    base.pos = Pos(lat=-6.2, lon=155.3)  # inland on Bougainville
+    tan.pos, tan.waypoint, tan.speed_kn, tan.route = nearest_water(base.pos), None, 0, []
+    assert is_land(base.pos)
+    assert _move_of(s, JP, "TAN") is None
+    tan.waypoint, tan.speed_kn = Pos(lat=-5, lon=165), 10
+    m = _move_of(s, JP, "TAN")
     assert m.waypoint is None and m.speed_kn == 0
 
 
