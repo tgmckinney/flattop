@@ -1167,6 +1167,7 @@ async function setup() {
       }
     } catch (err) { toast(err.message); }
   });
+  form.querySelector("button:not([type])").disabled = false; // a press before this would load the page again
 }
 
 async function start() {

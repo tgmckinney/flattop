@@ -146,9 +146,9 @@ Measured on 2026-12-30 with 100 bot games for each pair, on seeds that tuning di
 
 | Target | Points a load | Allies win | Japan wins | Landings complete |
 |---|---|---|---|---|
-| Tulagi | 4 | 39% | 60% | 80% |
-| Milne Bay | 1 | 46% | 54% | 85% |
-| Port Moresby | 2 | 60% | 37% | 61% |
+| Tulagi | 2 | 43% | 55% | 74% |
+| Milne Bay | 1 | 50% | 48% | 78% |
+| Port Moresby | 4 | 51% | 49% | 62% |
 
 Wins meet the target for every pair, and no force went on land. Landings at all three targets succeed more often than the 60% limit.
 

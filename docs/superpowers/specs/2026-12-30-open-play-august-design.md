@@ -184,18 +184,18 @@ Tuning by attacker could not make all three targets even, because each attacker 
 
 ## Balance results
 
-Measured again on 2026-12-30, after the May 1942 project changed the bot, with 100 bot games for each pair on seeds that tuning did not use. Japan has a head start of 40 points when the Allies attack, and the Allies have 20 when Japan attacks. For this, Japan got 16 points to spend as attacker in place of 12, its landing force starts about 65 nm farther northeast, and the values of the three Allied targets changed.
+Measured again on 2026-12-30, after the May 1942 project changed the bot, with 100 bot games for each pair on seeds that tuning did not use. Japan has a head start of 40 points when the Allies attack, and the Allies have 20 when Japan attacks. For this, Japan got 16 points to spend as attacker in place of 12, its landing force starts about 65 nm farther northeast, and the values of the three Allied targets and of Port Moresby changed.
 
 | Attacker and target | Points a load | Allies win | Japan wins | Landings complete |
 |---|---|---|---|---|
-| Allies, Rekata Bay | 3 | 40% | 58% | 50% |
-| Allies, Shortland | 5 | 56% | 40% | 27% |
-| Allies, Buna | 2 | 43% | 50% | 95% |
-| Japan, Guadalcanal | 9 | 53% | 46% | 22% |
-| Japan, Milne Bay | 1 | 49% | 50% | 32% |
-| Japan, Port Moresby | 5 | 59% | 41% | 45% |
+| Allies, Rekata Bay | 3 | 51% | 49% | 89% |
+| Allies, Shortland | 5 | 52% | 45% | 23% |
+| Allies, Buna | 2 | 34% | 51% | 93% |
+| Japan, Guadalcanal | 9 | 51% | 49% | 22% |
+| Japan, Milne Bay | 1 | 43% | 56% | 42% |
+| Japan, Port Moresby | 8 | 44% | 55% | 46% |
 
-Wins meet the target for every pair, and no force went on land. Landings at Buna succeed more often than the 60% limit. Eastern Solomons keeps its present orders and balance: a test compares the bot's orders step by step.
+Wins meet the target for every pair, and no force went on land. Landings at Rekata Bay and Buna succeed more often than the 60% limit. The other games are draws. Eastern Solomons keeps its present orders and balance: a test compares the bot's orders step by step.
 
 ## Sources
 

@@ -231,9 +231,9 @@
  },
  "targets": {
   "japan": [
-   {"key": "tulagi", "name": "Tulagi", "pos": {"lat": -9.15, "lon": 160.17}, "load_points": 4},
+   {"key": "tulagi", "name": "Tulagi", "pos": {"lat": -9.15, "lon": 160.17}, "load_points": 2},
    {"key": "milne_bay", "name": "Milne Bay", "pos": {"lat": -10.38, "lon": 150.524}, "load_points": 1},
-   {"key": "port_moresby", "name": "Port Moresby", "pos": {"lat": -9.6, "lon": 147.1}, "load_points": 2}
+   {"key": "port_moresby", "name": "Port Moresby", "pos": {"lat": -9.6, "lon": 147.1}, "load_points": 4}
   ]
  },
  "extras": {

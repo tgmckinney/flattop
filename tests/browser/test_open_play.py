@@ -71,7 +71,7 @@ def test_two_players_set_up_on_two_links(open_page, two):
     seats = two()
     a, j = open_page(f"/?seat={seats['allied']}"), open_page(f"/?seat={seats['japan']}")
     expect(panel(a)).to_contain_text("You defend. The enemy will land at Guadalcanal, Milne Bay or Port Moresby.")
-    expect(panel(a)).to_contain_text("Points for each load that lands: Guadalcanal 9, Milne Bay 1, Port Moresby 5.")
+    expect(panel(a)).to_contain_text("Points for each load that lands: Guadalcanal 9, Milne Bay 1, Port Moresby 8.")
     expect(panel(a)).to_contain_text("Saratoga")
     expect(a.locator(".mk.target")).to_have_count(3)
     a.get_by_role("button", name="Ready").click()
