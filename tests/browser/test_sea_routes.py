@@ -214,3 +214,22 @@ def test_a_waypoint_off_the_chart_says_why(open_page, game):
     send_to(page, Pos(lat=-15, lon=-149))
     expect(page.locator("#panel")).to_contain_text("the waypoint is outside the chart")
     assert lines(page, "--accent") == []
+
+
+def test_the_end_of_one_click_does_not_end_the_next(open_page, game):
+    """A busy page runs the timer of the first click after the mouse goes down again."""
+    page = ready(open_page(game()))
+    select_tf16(page)
+    page.evaluate("""() => {
+        const fire = (type, el) => el.dispatchEvent(new PointerEvent(type, { bubbles: true }));
+        const stop = [...document.querySelectorAll("#panel button")].find((b) => b.textContent === "Stop");
+        fire("pointerdown", document.querySelector("#speed"));
+        fire("pointerup", document.querySelector("#speed"));
+        fire("pointerdown", stop);
+        window.pressed = stop;
+    }""")
+    page.wait_for_timeout(100)
+    page.evaluate("render()")
+    assert page.evaluate("pressed.isConnected")  # not drawn again under the mouse
+    page.evaluate("pressed.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }))")
+    page.wait_for_function("!pressed.isConnected")  # the drawing that waited
