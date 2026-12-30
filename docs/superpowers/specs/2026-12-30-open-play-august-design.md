@@ -1,0 +1,188 @@
+# Open play: August 1942
+
+Status: draft for approval. Project 3 of 4 for open play. Projects 1 (landing and points) and 2 (ships go around land) are live.
+
+Items marked **(call)** are the author's decisions, open to correction. Everything else was agreed in conversation or is a fact about the code or a source.
+
+## Intent
+
+The game has one battle with fixed forces and one start, and a player soon knows it by heart. Open play gives a new battle each time: the players choose who attacks and where, history sets the forces, and the defender must find out which target is real. The user wants friction, delay, and a hunt with a real choice in it.
+
+## Goals
+
+1. A game with a chosen attacker and objective, late August 1942, both carrier fleets present.
+2. The defender knows three possible targets, one of them real, and the game never gives away which.
+3. Each side buys extras that were realistic for the time. The other side does not see them.
+4. In a game for two, each player sets up on their own link.
+5. The bot can play attacker and defender.
+6. May and October 1942 can be added later as data, with no change to the rules.
+
+## Non-goals
+
+- A start on 7 August; May and October 1942; a campaign.
+- Attacks on airbases, fuel, submarines, troops ashore, an objective that changes hands.
+- Fighters at an airbase that protect ships. In the present rules only a task force's fighters do. Base fighters only escort strikes.
+- Free choice of forces, or a target outside the list.
+- Turning points set by the player.
+
+## Anti-goals
+
+- A map area, a base list, a start position, a message or a wait that tells the defender the objective.
+- A two-player game in which the player who creates it learns the enemy's choices in normal use.
+- Extras that could not have been there.
+
+## Approaches
+
+| Approach | Trade-off |
+|---|---|
+| **A. A phase file and a generator (chosen)** | One data file for each phase. The game builds a fresh start from it. Many combinations need balance tests. |
+| B. Hand-made scenarios | Each is tuned with care, but there are about 20 files, and players learn them. |
+| C. One 1942 campaign | The richest, and much larger. It needs A first. |
+
+For setup in a game for two, the user chose that each player sets up on their own link. A random draw, or one player who picks everything, were the others.
+
+## Setup
+
+**New game** gets a choice "Open play: August 1942" beside Eastern Solomons. With it, the form asks for the attacker and hides the choices that do not apply. Mode, side, battle resolver and phase length stay. Score is always kept. Weather is always random **(call)**, because the written fronts belong to one battle.
+
+- **Solo:** the same form also shows the player's extras and, for an attacker, the objective. The bot draws its extras, and its objective if it attacks, at random with equal chances.
+- **Two players, with or without an umpire:** the creator chooses only the attacker and gets the links, as today. Each link opens a setup page: the possible targets on the map, the player's fixed forces, the extras with a running total, and for the attacker the objective. A player presses "Ready", and the choice is then final **(call)**. When both are ready, the game builds the start and the clock can run. Until then each player sees only that the other is or is not ready.
+- **Umpire:** sees both choices after they are made, and cannot make or change them.
+- Points that are not spent are lost.
+- The creator holds every link, as today, so secrecy depends on not opening the other one.
+
+## Targets
+
+| Attacker | Targets | Landing force sails from |
+|---|---|---|
+| Japan | Guadalcanal, Milne Bay, Port Moresby | Rabaul |
+| Allies | Rekata Bay, Shortland | Espiritu Santo |
+| Allies | Buna | Townsville |
+
+- Both sides see the list on the map and in the panel as "Possible targets". The attacker's own objective is marked for the attacker only.
+- Japan held Shortland and Buna, and landed at Milne Bay on 25 August. Port Moresby was the goal of that landing. The Allied targets are from the second task of the directive of 2 July 1942: the upper Solomons and northeast New Guinea.
+- The objective is in water near the named place, within the 5 nm that a landing needs.
+
+## The start
+
+- **Time:** 04:00 on 23 August to 23:50 on 26 August.
+- **Area:** one box for the whole phase, about 143°E–170°E and 21°S–0° **(call)**. It is the same for every target and attacker, so it tells nothing.
+- **Landing force:** it starts on the sea route from its port to the objective, at the point with 40 to 60 hours to go at 10 knots, drawn at random. If the whole route is shorter, it starts at the port. This leaves time to unload (9 hours) and for a late turn away and back.
+
+| Route | Distance by sea |
+|---|---|
+| Rabaul to Guadalcanal | about 590 nm |
+| Rabaul to Milne Bay | about 420 nm |
+| Rabaul to Port Moresby | about 655 nm |
+| Espiritu Santo to Rekata Bay | about 705 nm |
+| Espiritu Santo to Shortland | about 860 nm |
+| Townsville to Buna | about 760 nm |
+
+- **Carrier groups:** each starts at a random water point within 60 nm of a fixed point in the phase file **(call)**. The fixed points depend on the attacker, never on the objective. Japanese carriers start north of the Solomons, Allied ones south of them. No carrier group starts within 350 nm of an enemy carrier group **(call)**.
+- **Groups that are bought** start with their own fixed point in the same way.
+- One stored seed gives the whole start, so a game can be built again for a test.
+- The attacker's landing force has its objective and course from the start. All other groups start with no orders.
+
+## Forces
+
+Base forces are the same whoever attacks, except the landing force. Carrier groups, ships and air groups are those of the present Eastern Solomons scenario: TF 11 (*Saratoga*), TF 16 (*Enterprise*), Kido Butai (*Shokaku*, *Zuikaku*) and the *Ryujo* group.
+
+**Landing forces.** Each has three transports, so every target can score the same **(call)**.
+
+| Force | Escort | Transports |
+|---|---|---|
+| Japan, Guadalcanal | *Jintsu*, *Kagero*, *Kawakaze*, *Suzukaze* | *Kinryu Maru*, *Boston Maru*, *Daifuku Maru* |
+| Japan, Milne Bay and Port Moresby | *Tenryu*, *Tatsuta*, *Urakaze*, *Tanikaze*, *Hamakaze* | *Nankai Maru*, *Kinai Maru*, and a third maru **(call)** |
+| Allies, all targets | *Australia*, *Hobart*, *Bagley*, *Patterson* | *Crescent City*, *President Adams*, *President Hayes* |
+
+The Allied escort sailed with *Saratoga* on 23–25 August in one source. The present scenario leaves it out, so it is free for this. No such Allied landing took place; the transports are three of those that landed at Guadalcanal on 7 August.
+
+A contact report must not name the landing force or its class of cruiser, because the name would tell the target. Present reports give ship types only; a test keeps it so.
+
+**Airbases**
+
+| Base | Aircraft |
+|---|---|
+| Henderson Field | 19 F4F, 12 SBD |
+| Ndeni | 9 PBY |
+| Espiritu Santo | 6 PBY, 14 B-17 |
+| Port Moresby | 4 B-17, 10 B-26 **(call)** |
+| Milne Bay | 30 P-40, 2 Hudson **(call)** |
+| Townsville | 8 B-17 **(call)** |
+| Rabaul | 24 G4M, 15 A6M |
+| Shortland | 6 H6K |
+| Buna | none; it watches the coast **(call)** |
+| Rekata Bay | 4 E13A **(call)** |
+
+- Sources give no late August count for Port Moresby, Townsville, Buna, Shortland or Rekata Bay. Those numbers are estimates.
+- The seaplane command that used Rekata Bay was formed on 28 August. The game has it a few days early.
+- P-40, B-26 and Hudson are new aircraft types.
+
+## Extras
+
+Each side has 12 points to spend at the start of tuning **(call)**. A side can buy each item once.
+
+| Allied extra | Points |
+|---|---|
+| *Wasp* group: *Wasp*, *San Francisco*, *Salt Lake City*, *Farenholt*, *Lang*, *Stack*, *Sterett* | 12 |
+| Destroyers *Aaron Ward*, *Buchanan*, *Selfridge*, added to TF 11 | 3 |
+| 12 more SBD at Henderson Field (arrived at the end of August) | 4 |
+| 19 more F4F at Henderson Field (arrived at the end of August) | 3 |
+| 11 more B-17 at Espiritu Santo | 3 |
+| 6 more PBY at Ndeni | 2 |
+
+| Japanese extra | Points |
+|---|---|
+| Battleships *Hiei*, *Kirishima*, with *Nagara*, *Nowaki*, *Maikaze* | 8 |
+| Heavy cruisers *Atago*, *Maya*, *Takao*, with *Kuroshio*, *Oyashio*, *Hayashio* | 7 |
+| Heavy cruisers *Chokai*, *Aoba*, *Kinugasa*, *Furutaka* | 7 |
+| 19 more G4M (Kavieng) | 4 |
+| 13 more A6M at Rabaul (arrived on 31 August) | 3 |
+| Seaplane carrier's planes at Shortland: 7 E13A | 2 |
+
+- *Wasp* was in the area but took no part in the battle, because she had gone to refuel. The three Japanese groups were at sea that week.
+- The points are first values. Tuning can change them, the totals, and the head start in points. The user agreed that the weaker side gets more to spend. Each side sees its own total and never the other's.
+- New ship classes, each with ratings and a drawing: *Wasp*, *Pensacola*, *County*, *Leander*, *Benson*, *Bagley*, attack transport, *Kongo*, *Takao*, *Aoba*, *Nagara*, *Tenryu*. *Furutaka* uses *Aoba*'s and *Hobart* uses *Leander*'s **(call)**.
+
+## The bot
+
+It plays from its own view, which holds the list of possible targets and, for the attacker, its own objective.
+
+- **Defender's carriers, with no enemy report:** they go to a waiting point from which they can reach all three targets soonest, on their own side of them, and stay there. The bot weighs each target the same.
+- **Defender's search:** with no report, searches take turns over the approaches to the three targets. Today they turn a quarter circle each hour.
+- **Defender, transports reported:** the bot takes the target that best fits the reported position and course, and moves its waiting point toward it. A later report can change its mind.
+- **Attacker:** landing force and cover as today. Before the cover starts (24 hours from landing), carriers keep between the landing force and the enemy's side.
+- **Setup:** it draws extras at random until nothing more fits.
+- Present rules for threats, cloud, night, land and the edge come first. In Eastern Solomons, which has no target list, the bot plays as today.
+
+## In the game
+
+- The map marks the possible targets for both sides. The panel lists them, with the attacker's own objective named for the attacker.
+- The report at the end names the real target, and shows what each side bought.
+- The guide gets a short section on open play.
+
+## Constraints
+
+- Saved games open and play as before. A game that waits for setup survives a restart.
+- No player response, before the end, holds the enemy's objective, extras, seed or total points to spend.
+- The step log for the umpire holds both choices. Players cannot read it today, and that stays.
+- Building the start takes under 2 seconds **(call)**.
+
+## Checks
+
+- Every pair of attacker and target, over many seeds: all units in water and in the area, distances kept, landing force on time, no landing objective on land.
+- For the defender, the view at the start is the same for all three targets with the same seed.
+- Setup: totals, items bought twice, an objective outside the list, a second "Ready", a player who opens the game early, an order before the start, the umpire.
+- Browser tests: solo setup for both sides, and two players who set up on two links.
+- Balance: at least 100 bot games for each of the 6 pairs, with random extras. Neither side wins more than 65% of any pair; landings complete in 15% to 60%; no steps on land. If tuning of points, totals and head start cannot reach this, the work stops and the user decides.
+- Eastern Solomons keeps its present balance.
+
+## Sources
+
+- Ships and air groups: [Eastern Solomons order of battle](https://en.wikipedia.org/wiki/Eastern_Solomons_order_of_battle), [NavWeaps](https://navweaps.com/index_oob/OOB_WWII_Pacific/OOB_WWII_Eastern-Solomons.php), [Guadalcanal naval order of battle](https://en.wikipedia.org/wiki/Guadalcanal_naval_order_of_battle). They differ on air groups by a few planes and on some destroyers. Where they differ, the present scenario's values stay.
+- Bases: [AAF history, volume IV](https://ibiblio.org/hyperwar/AAF/IV/AAF-IV-2.html), [Cactus Air Force](https://en.wikipedia.org/wiki/Cactus_Air_Force).
+- Milne Bay: [Battle of Milne Bay](https://en.wikipedia.org/wiki/Battle_of_Milne_Bay). Its convoy list was read from a summary of the page; the builder checks it against the page.
+
+## Left to the builder
+
+File layout, names in the code, how setup choices are stored, the look of the setup page within the present style, exact fixed points for the carrier groups, ratings of the new classes and aircraft in line with the present ones, and the exact words of messages.
