@@ -134,12 +134,18 @@ const SEA_THEMES = {
     relief: [-8000, "#5fadde", -5000, "#7cbde6", -3000, "#93c9ec", -1500, "#a9d5f0", -200, "#c0e2f4", -20, "#d8eff8", 0, "#e6f5fa",
              1, "#e9e4be", 300, "#ddd6a6", 800, "#cfc490", 1500, "#bfb17c", 2500, "#d9d1bf"],
     shadow: "#6b6f52", highlight: "#ffffff", shade: [0.1, 0.18, 0.4],
+    courses: { "--accent": "#7a4300", "--allied": "#17548a", "--japan": "#a3241c" },
   },
 };
 const Sea = { name: (() => { try { return localStorage.getItem(SEA_KEY) === "light" ? "light" : "dark"; } catch { return "dark"; } })() };
 const seaTheme = () => SEA_THEMES[Sea.name];
 const shadeAmount = (t) => ["interpolate", ["linear"], ["zoom"], 4, t.shade[0], 6, t.shade[1], 8, t.shade[2]];
 const reliefColor = (t) => ["interpolate", ["linear"], ["elevation"], ...t.relief];
+
+/** Courses and search arcs keep their color on the dark map. The light one needs darker ones. */
+const courseColor = (t) => (t.courses
+  ? ["match", ["get", "color"], ...Object.entries(t.courses).flatMap(([name, dark]) => [css(name), dark]), ["get", "color"]]
+  : ["get", "color"]);
 
 function setSea(name) {
   Sea.name = name;
@@ -158,6 +164,7 @@ function setSea(name) {
   map.setPaintProperty("grid-lip", "line-color", t.gridLip);
   map.setPaintProperty("outside", "fill-color", t.outside);
   map.setPaintProperty("area-edge", "line-color", t.edge);
+  for (const id of ["lines", "areas-line"]) map.setPaintProperty(id, "line-color", courseColor(t));
   SeaToggle.btn.textContent = name === "light" ? "☾ Dark sea" : "☀ Light sea";
   SeaToggle.btn.setAttribute("aria-pressed", String(name === "light"));
 }
@@ -486,10 +493,11 @@ function drawMap() {
     const src = unit(m.source_id);
     if (src) line(src.pos, m.aim, sideColor(m.side));
   }
-  for (const tf of S.d.tfs) if (tf.waypoint && tf.speed_kn > 0) line(tf.pos, tf.waypoint, sideColor(tf.side));
+  const path = (from, points, color) => points.forEach((p, i) => line(i ? points[i - 1] : from, p, color));
+  for (const tf of S.d.tfs) if (tf.waypoint && tf.speed_kn > 0) path(tf.pos, tf.route, sideColor(tf.side));
   // Draft orders, in the accent colour.
   const acc = css("--accent");
-  for (const o of S.draft.moves) if (o.waypoint) line(unit(o.tf_id).pos, o.waypoint, acc);
+  for (const o of S.draft.moves) path(unit(o.tf_id).pos, Decks.routeOf(o)?.points ?? [], acc);
   for (const o of S.draft.searches) {
     const u = unit(o.source_id);
     poly(sector(u.pos, o.bearing_from, o.bearing_to, o.radius_nm || S.d.types[o.aircraft].search_radius_nm), acc, 0.1);
@@ -668,6 +676,18 @@ function landingInfo(u) {
     S.d.keepScore && h("div", {}, `Landing points: ${LOAD_POINTS * units().filter((t) => isTf(t) && t.side === u.side).flatMap((t) => t.ships).reduce((n, s) => n + s.loads, 0)}`));
 }
 
+/** The way by sea for a move that is not sent yet: length, time and arrival. */
+function routeText(move) {
+  const r = Decks.routeOf(move), line = (text, cls = "") => h("div", { class: `small ${cls}` }, text);
+  const short = (n) => (n < 10 ? +n.toFixed(1) : Math.round(n));
+  if (!r) {
+    if (Decks.error) return []; // the list of orders says why
+    return [line(Decks.failed ? "The route is not available now. You can still send the order." : "Finding the route…", "muted")];
+  }
+  const time = r.hours == null ? "" : `, ${short(r.hours)} h at ${move.speed_kn} kn. Arrives ${fmtTime(r.arrives).replace(/ \d{4} /, " ")}`;
+  return [line(`By sea: ${Math.round(r.distance_nm)} nm${time}.`),
+    ...(r.moved_nm ? [line(`That point is on land. The force will stop ${Math.max(1, Math.round(r.moved_nm))} nm from it.`)] : [])];
+}
 function unitPanel(u) {
   const sec = h("section", {}, h("h3", { class: u.side }, u.name), h("div", { class: "muted small" }, fmtPos(u.pos)));
   if (isTf(u)) {
@@ -675,11 +695,14 @@ function unitPanel(u) {
       h("span", { class: s.damage ? "hit" : "", title: s.damage ? (isSunk(s) ? "sunk" : `damage ${s.damage}`) : "" },
         `${s.name} ${s.type}${s.damage ? (isSunk(s) ? " (sunk)" : ` (dmg ${s.damage})`) : ""}`)])));
     const draftMove = S.draft.moves.find((o) => o.tf_id === u.id);
-    sec.append(h("div", { class: "row" }, "Speed", h("input", { id: "speed", type: "number", min: 0, max: 32, value: draftMove?.speed_kn ?? u.speed_kn }), "kn",
+    sec.append(h("div", { class: "row" }, "Speed", h("input", { id: "speed", type: "number", min: 0, max: 32, value: S.form.speed ?? draftMove?.speed_kn ?? u.speed_kn,
+      oninput: (e) => { S.form.speed = e.target.value; }, // the panel is drawn again before the click on the map
+      onchange: (e) => { if (draftMove?.waypoint && e.target.value !== "" && e.target.checkValidity()) { draftMove.speed_kn = +e.target.value; render(); } } }), "kn",
       h("button", { class: S.picking === "move" ? "active" : "", onclick: () => pickOnMap("move") },
         S.picking === "move" ? "Click the map…" : "Set waypoint"),
-      h("button", { onclick: () => { S.draft.moves = S.draft.moves.filter((o) => o.tf_id !== u.id).concat({ tf_id: u.id, waypoint: null, speed_kn: 0 }); render(); } }, "Stop")));
+      h("button", { onclick: () => { S.draft.moves = S.draft.moves.filter((o) => o.tf_id !== u.id).concat({ tf_id: u.id, waypoint: null, speed_kn: 0 }); S.form.speed = null; render(); } }, "Stop")));
     sec.append(h("div", { class: "muted small" }, u.waypoint ? `Heading for ${fmtPos(u.waypoint)} at ${u.speed_kn} kn` : "Stopped"));
+    if (draftMove?.waypoint) sec.append(...routeText(draftMove));
     if (draftMove?.waypoint && !inArea(draftMove.waypoint)) sec.append(h("div", { class: "small hit" }, "This waypoint is outside the game area."));
   }
   if (isTf(u) && u.objective) sec.append(landingInfo(u));

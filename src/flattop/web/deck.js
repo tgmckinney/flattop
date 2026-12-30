@@ -12,12 +12,17 @@ const Decks = {
   preview: null, // last good answer: { forecast, decks }
   stale: false, // true while it does not match the draft
   error: null, // why the server refuses the draft
+  failed: false, // true after a request with no answer; it asks again
+  routes: new Map(), // the way by sea for a move, by the move as JSON
   key: null, turn: null, timer: null, newest: 0,
 
   /** Ask what the draft does. Safe to call on every render: the same draft is asked once. */
   request(draft) {
     const turn = `${S.body.status.phase} ${S.d.time}`;
-    if (turn !== this.turn) Object.assign(this, { turn, preview: null, stale: false, error: null, key: null });
+    if (turn !== this.turn) {
+      Object.assign(this, { turn, preview: null, stale: false, error: null, failed: false, key: null });
+      this.routes.clear(); // the forces have moved
+    }
     const key = JSON.stringify(draft);
     if (key === this.key) return;
     this.key = key;
@@ -28,17 +33,21 @@ const Decks = {
     this.timer = setTimeout(() => this.ask(draft, mine), PREVIEW_WAIT_MS);
   },
   async ask(draft, mine) {
+    const body = JSON.stringify(draft); // the draft can change while we wait
     try {
-      const preview = await api(`/api/seats/${seat}/preview`, { method: "POST", body: JSON.stringify(draft), signal: AbortSignal.timeout(PREVIEW_TIMEOUT_MS) });
+      const preview = await api(`/api/seats/${seat}/preview`, { method: "POST", body, signal: AbortSignal.timeout(PREVIEW_TIMEOUT_MS) });
       if (mine !== this.newest) return;
-      Object.assign(this, { preview, stale: false, error: null });
+      Object.assign(this, { preview, stale: false, error: null, failed: false });
+      for (const o of JSON.parse(body).moves) if (preview.routes[o.tf_id]) this.routes.set(JSON.stringify(o), preview.routes[o.tf_id]);
     } catch (err) {
       if (mine !== this.newest) return;
       this.error = err.status === 422 ? err.message : null;
+      this.failed = !this.error;
       if (!this.error) this.timer = setTimeout(() => this.ask(draft, mine), PREVIEW_RETRY_MS);
     }
     render();
   },
+  routeOf(move) { return this.routes.get(JSON.stringify(move)); },
   of(name) {
     const ship = S.d.tfs.flatMap((t) => t.ships).find((s) => s.name === name);
     return { deck: this.preview?.decks[name] ?? ship.deck, forecast: this.preview?.forecast[name] ?? S.d.forecast[name] ?? { blocks: [], conflicts: [] } };
