@@ -53,7 +53,7 @@ STRAITS = {  # from, to, longest route that we accept (nm)
     "Buka Passage": ((-5.45, 154.4), (-5.45, 155.0), 42),
     "Manning Strait": ((-7.1, 157.9), (-7.6, 158.3), 42),
     "St George's Channel": ((-4.2, 152.4), (-5.3, 152.6), 72),
-    "Milne Bay": ((-10.38, 150.4), (-10.8, 150.4), 50),
+    "Milne Bay": ((-10.38, 150.55), (-10.8, 150.4), 50),
     "Vitiaz Strait": ((-5.2, 147.6), (-6.9, 148.0), 112),
     "Ironbottom Sound, west": ((-9.2, 160.0), (-9.9, 159.6), 70),
     "Ironbottom Sound, east": ((-9.2, 160.0), (-9.4, 161.0), 66),
