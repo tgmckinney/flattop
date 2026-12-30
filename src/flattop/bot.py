@@ -30,6 +30,11 @@ Doctrine, kept deliberately simple:
 - Landings: transports stay at their objective to unload. Carriers that can reach them by day drive them off, unless
   STAY_HOURS or less remain. When all is ashore they go home. With no enemy carrier known, carrier groups cover a
   landing of their own side, and close on enemy transports as they do on carriers.
+- Open play (a view with a list of possible targets):
+  - A defender works out the likely targets from the newest report of transports. Its carriers wait where they can reach
+    all of them soonest, its searches take turns over them, and surface groups go for the best one, to be there at night.
+  - An attacker's carriers keep on the enemy's side of the landing force until its cover starts. Surface groups sail
+    ahead of it, guard the beach, and go home when it has landed all or can land no more.
 - No group leaves the game area. A retreat that would leave it turns along the edge, and a group with the enemy
   close in a corner stops there. A group that goes after ships outside waits at the edge; aircraft do not.
 """
@@ -37,8 +42,10 @@ Doctrine, kept deliberately simple:
 from __future__ import annotations
 
 from datetime import datetime, timedelta
+from itertools import pairwise
 
 from flattop import sea
+from flattop.bot_open import WAIT_NM, likely_targets, transport_report, waiting_point
 from flattop.contacts import intercept
 from flattop.deck import limit
 from flattop.geo import Area, Pos, bearing_deg, destination, distance_nm
@@ -79,6 +86,10 @@ STAY_HOURS = 1  # a landing with no more than this to go is finished under threa
 COVER_NM = 200  # how far from a landing its carriers wait
 COVER_BAND_NM = 20
 COVER_HOURS = 24  # how long before the landing they take their place
+WAIT_BAND_NM = 30
+AHEAD_NM = 20  # how far a surface group sails ahead of its landing force
+STATION_NM = 10  # this close to its place counts as in its place
+NEAR_CARRIERS_NM = 60
 EDGE_DEG = 0.1  # a course along the edge curves a little, so stay this far inside
 
 Unit = TaskForce | Airbase
@@ -164,6 +175,9 @@ def _search_axis(u: Unit, v: SideView, radius_nm: float = 0) -> float:
         return bearing_deg(u.pos, c.estimated_pos)
     if snoops := _recent_snoopers(v):
         return float(snoops[-1].refs["bearing"])
+    if v.targets and v.attacker is not v.side:
+        turn = [x.id for x in [*v.task_forces, *v.airbases]].index(u.id) + v.time.hour
+        return bearing_deg(u.pos, v.targets[turn % len(v.targets)].pos)
     fronts = [w for w in v.weather if 0 < distance_nm(u.pos, w.centre) <= radius_nm]
     if fronts:
         return bearing_deg(u.pos, min(fronts, key=lambda w: distance_nm(u.pos, w.centre)).centre)
@@ -295,6 +309,13 @@ def _crippled(tf: TaskForce) -> bool:
     return sum(1 for s in tf.ships if s.sunk or s.damage > 0) * 2 > len(tf.ships)
 
 
+def _home(tf: TaskForce, v: SideView, speed: float) -> MoveOrder | None:
+    home = min((b.pos for b in v.airbases), key=lambda p: distance_nm(tf.pos, p), default=None)
+    if home is None or distance_nm(tf.pos, home) < 1:
+        return None
+    return MoveOrder(tf_id=tf.id, waypoint=home, speed_kn=speed)
+
+
 def _surface_move(tf: TaskForce, v: SideView, types: dict[str, AircraftType]) -> MoveOrder | None:
     """Orders for a group with no carrier decks. None keeps its current orders."""
     transports = any(s.type == "AP" for s in tf.afloat)
@@ -312,15 +333,12 @@ def _surface_move(tf: TaskForce, v: SideView, types: dict[str, AircraftType]) ->
             goal = destination(c.estimated_pos, bearing_deg(c.estimated_pos, tf.pos), reach + OUT_OF_REACH_MARGIN_NM)
             return _run_from(tf, c.estimated_pos, goal, v, speed)
         if not transports:
-            return None
+            return _open_surface(tf, v)
     if transports:
         if tf.objective is None:
             return None
         if not to_land(tf):
-            home = min((b.pos for b in v.airbases), key=lambda p: distance_nm(tf.pos, p), default=None)
-            if home is None or distance_nm(tf.pos, home) < 1:
-                return None
-            return MoveOrder(tf_id=tf.id, waypoint=home, speed_kn=speed)
+            return _home(tf, v, speed)
         if distance_nm(tf.pos, tf.objective) < 1:
             return MoveOrder(tf_id=tf.id, waypoint=None, speed_kn=0) if tf.waypoint and tf.speed_kn else None
         return MoveOrder(tf_id=tf.id, waypoint=tf.objective, speed_kn=speed)
@@ -331,7 +349,7 @@ def _surface_move(tf: TaskForce, v: SideView, types: dict[str, AircraftType]) ->
         if distance_nm(tf.pos, aim) <= run:
             reachable.append((c, aim))
     if not reachable:
-        return None
+        return _open_surface(tf, v)
     _, aim = max(reachable, key=lambda ca: (_score(ca[0]), -distance_nm(tf.pos, ca[1])))
     return MoveOrder(tf_id=tf.id, waypoint=aim, speed_kn=SURFACE_KN)
 
@@ -346,6 +364,93 @@ def _cover(tf: TaskForce, v: SideView) -> MoveOrder | None:
     if abs(distance_nm(tf.pos, goal) - COVER_NM) <= COVER_BAND_NM:
         return MoveOrder(tf_id=tf.id, waypoint=None, speed_kn=0) if tf.waypoint and tf.speed_kn else None
     return MoveOrder(tf_id=tf.id, waypoint=destination(goal, bearing_deg(goal, tf.pos), COVER_NM), speed_kn=HIDE_KN)
+
+
+# --- open play ------------------------------------------------------------------------------------------------------
+
+def _landing_force(v: SideView) -> TaskForce | None:
+    """Our own force that still has something to land and can do it."""
+    return next((t for t in v.task_forces if t.objective and to_land(t) and not _crippled(t)), None)
+
+
+def _stop(tf: TaskForce) -> MoveOrder | None:
+    return MoveOrder(tf_id=tf.id, waypoint=None, speed_kn=0) if tf.waypoint and tf.speed_kn else None
+
+
+def _open_station(tf: TaskForce, v: SideView) -> MoveOrder | None:
+    """Where a carrier group waits in open play with no enemy to go for and no landing to cover yet."""
+    if not v.targets or v.area is None:
+        return None
+    if v.attacker is not v.side:
+        goal = waiting_point(v, likely_targets(v))
+    else:
+        land = _landing_force(v)
+        if land is None or not v.airbases or distance_nm(land.pos, land.objective) <= COVER_HOURS * TRANSPORT_KN:
+            return None
+        n = len(v.airbases)
+        ours = Pos(lat=sum(b.pos.lat for b in v.airbases) / n, lon=sum(b.pos.lon for b in v.airbases) / n)
+        goal = destination(land.pos, bearing_deg(ours, v.area.centre), WAIT_NM)  # the enemy is across the area
+    if distance_nm(tf.pos, goal) <= WAIT_BAND_NM:
+        return _stop(tf)
+    return MoveOrder(tf_id=tf.id, waypoint=goal, speed_kn=HIDE_KN)
+
+
+def _along(start: Pos, way: tuple[Pos, ...], nm: float) -> Pos:
+    for a, b in pairwise([start, *way]):
+        d = distance_nm(a, b)
+        if d >= nm:
+            return destination(a, bearing_deg(a, b), nm)
+        nm -= d
+    return way[-1]
+
+
+def _escort(tf: TaskForce, v: SideView) -> MoveOrder | None:
+    """Ahead of the landing force on its way, then at the beach."""
+    land = _landing_force(v)
+    if land is None:
+        return _home(tf, v, HIDE_KN)
+    way = sea.route(land.pos, land.objective, v.area)
+    place = _along(land.pos, way, AHEAD_NM)
+    if place == way[-1]:
+        return _stop(tf) if distance_nm(tf.pos, place) < 1 else MoveOrder(tf_id=tf.id, waypoint=place, speed_kn=SURFACE_KN)
+    if distance_nm(tf.pos, place) <= STATION_NM:
+        return MoveOrder(tf_id=tf.id, waypoint=way[-1], speed_kn=TRANSPORT_KN)
+    for _ in range(2):  # lead the place, which moves
+        hours = distance_nm(tf.pos, place) / SURFACE_KN
+        place = _along(land.pos, way, AHEAD_NM + TRANSPORT_KN * hours)
+    return MoveOrder(tf_id=tf.id, waypoint=place, speed_kn=SURFACE_KN)
+
+
+def _is_day(v: SideView, t: datetime) -> bool:
+    return v.daylight.sunrise <= t.time() < v.daylight.sunset
+
+
+def _night_run(tf: TaskForce, v: SideView, goal: Pos) -> MoveOrder | None:
+    """To `goal` at a speed that brings the group there in the dark."""
+    nm = sea.length_nm(tf.pos, sea.route(tf.pos, goal, v.area))
+    if nm < 1:
+        return _stop(tf)
+    at = v.time + timedelta(hours=nm / SURFACE_KN)
+    if _is_day(v, at):
+        at = datetime.combine(at.date(), v.daylight.sunset, tzinfo=at.tzinfo)
+    return MoveOrder(tf_id=tf.id, waypoint=goal, speed_kn=round(nm / ((at - v.time).total_seconds() / 3600), 1))
+
+
+def _open_surface(tf: TaskForce, v: SideView) -> MoveOrder | None:
+    """What a surface group does in open play when the enemy leaves it free. None in other games."""
+    if not v.targets:
+        return None
+    if v.attacker is v.side:
+        return _escort(tf, v)
+    if transport_report(v):
+        return _night_run(tf, v, likely_targets(v)[0].pos)
+    carriers = min((t for t in v.task_forces if t.carriers), key=lambda t: distance_nm(t.pos, tf.pos), default=None)
+    if carriers is None:
+        return _home(tf, v, HIDE_KN)
+    d = distance_nm(tf.pos, carriers.pos)
+    if d > NEAR_CARRIERS_NM:
+        return MoveOrder(tf_id=tf.id, waypoint=carriers.pos, speed_kn=HIDE_KN)
+    return _stop(tf) if d <= NEAR_CARRIERS_NM / 2 else None
 
 
 def _move(tf: TaskForce, v: SideView, types: dict[str, AircraftType]) -> MoveOrder | None:
@@ -365,7 +470,7 @@ def _move(tf: TaskForce, v: SideView, types: dict[str, AircraftType]) -> MoveOrd
         return m
     landings = [c for c in v.contacts if "transport" in c.description and c.age_minutes <= memory]
     if not carriers and not (reach and landings):
-        return _cover(tf, v)
+        return _cover(tf, v) or _open_station(tf, v)
     if not reach:
         return None
     c = min(carriers or landings, key=lambda c: distance_nm(tf.pos, c.estimated_pos))

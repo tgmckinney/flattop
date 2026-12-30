@@ -1,0 +1,198 @@
+"""The computer player in open play."""
+
+import hashlib
+from datetime import timedelta
+
+import pytest
+from test_engine import AUTO, JP, US
+
+from flattop.bot import _open_station, _search_axis, bot_orders, likely_targets, waiting_point
+from flattop.engine import step
+from flattop.geo import Pos, bearing_deg, distance_nm, in_sector
+from flattop.model import GameState
+from flattop.openplay import Choice, build, load_phase
+from flattop.scenario import load_scenario
+from flattop.view import ContactView, view
+
+AUGUST = load_phase("august_1942")
+
+
+def game(attacker=JP, target="milne_bay", seed=4, extras=(), clear_sky=True) -> GameState:
+    s = build(AUGUST, attacker, {x: Choice(extras=list(extras), objective=target if x is attacker else None) for x in (US, JP)}, seed)
+    if clear_sky:
+        s.weather = []
+    return s
+
+
+def alone(s: GameState, side) -> GameState:
+    """Only one side is at sea and in the air."""
+    s.task_forces = [t for t in s.task_forces if t.side is side]
+    s.airbases = [b for b in s.airbases if b.side is side]
+    return s
+
+
+def run(s: GameState, side, hours: int):
+    for _ in range(hours):
+        s = step(s, {side: bot_orders(view(s, side))}, minutes=60, resolver=AUTO).state
+        yield s
+
+
+def transports(s, pos, course, hours=0.0, speed=10.0, text="4 warships, 3 transports"):
+    return ContactView(id="A-C1", reported_at=s.time - timedelta(hours=hours), age_minutes=round(hours * 60), reported_pos=pos, estimated_pos=pos,
+                       uncertainty_nm=5, reported_course=course, reported_speed_kn=speed, description=text)
+
+
+def keys(v):
+    return {t.key for t in likely_targets(v)}
+
+
+def test_a_course_shared_by_two_targets_leaves_both_open():
+    s = game()
+    v = view(s, US)
+    v.contacts = [transports(s, Pos(lat=-6.5, lon=152.6), 205)]
+    assert keys(v) == {"milne_bay", "port_moresby"}
+
+
+def test_a_course_down_the_slot_names_guadalcanal():
+    s = game()
+    v = view(s, US)
+    v.contacts = [transports(s, Pos(lat=-7.0, lon=156.5), 125)]
+    assert keys(v) == {"guadalcanal"}
+
+
+def test_transports_at_the_beach_settle_it():
+    s = game()
+    v = view(s, US)
+    v.contacts = [transports(s, Pos(lat=-9.7, lon=147.2), 100, speed=0)]
+    assert keys(v) == {"port_moresby"}
+
+
+def test_no_report_or_an_old_one_leaves_all_three():
+    s = game()
+    v = view(s, US)
+    assert len(keys(v)) == 3
+    v.contacts = [transports(s, Pos(lat=-7.0, lon=156.5), 125, hours=13)]
+    assert len(keys(v)) == 3
+    v.contacts = [transports(s, Pos(lat=-7.0, lon=156.5), 125, text="2 carriers, 4 warships")]
+    assert len(keys(v)) == 3
+
+
+def test_the_newest_report_counts():
+    s = game()
+    v = view(s, US)
+    v.contacts = [transports(s, Pos(lat=-7.0, lon=156.5), 125, hours=5), transports(s, Pos(lat=-8.5, lon=152.0), 205, hours=1)]
+    assert "guadalcanal" not in keys(v)
+
+
+@pytest.mark.parametrize("attacker", [JP, US])
+def test_defending_carriers_go_to_the_waiting_point_and_stop(attacker):
+    side = attacker.enemy
+    s = alone(game(attacker, AUGUST.targets[attacker][0].key), side)
+    *_, s = run(s, side, 30)
+    v = view(s, side)
+    p = waiting_point(v, v.targets)
+    assert min(distance_nm(p, t.pos) for t in v.targets) >= 150
+    for t in (t for t in s.task_forces if t.carriers):
+        assert distance_nm(t.pos, p) <= 40 and not (t.waypoint and t.speed_kn), t.id
+
+
+def test_defending_searches_cover_all_three_targets_in_a_day():
+    s = alone(game(), US)
+    bases = {b.id: b.pos for b in s.airbases}
+    seen = set()
+    for h in range(6):
+        s.time = s.time.replace(hour=7 + h)
+        for q in bot_orders(view(s, US)).searches:
+            if q.source_id in bases:
+                seen |= {t.key for t in s.open.targets if in_sector(bearing_deg(bases[q.source_id], t.pos), q.bearing_from, q.bearing_to)}
+    assert seen == {"guadalcanal", "milne_bay", "port_moresby"}
+
+
+def test_defending_searches_take_turns_in_any_weather():
+    s = alone(game(clear_sky=False), US)
+    v = view(s, US)
+    base = v.airbases[0]
+    axes = set()
+    for h in range(3):
+        v.time = v.time.replace(hour=7 + h)
+        axes.add(round(_search_axis(base, v, 600), 3))
+    assert axes == {round(bearing_deg(base.pos, t.pos), 3) for t in v.targets}
+
+
+@pytest.mark.parametrize("attacker", [JP, US])
+def test_attacking_carriers_keep_on_the_enemys_side_of_the_landing_force(attacker):
+    v = view(game(attacker, AUGUST.targets[attacker][2].key), attacker)
+    land = next(t for t in v.task_forces if t.objective)
+    cv = next(t for t in v.task_forces if t.carriers)
+    goal = _open_station(cv, v).waypoint
+    assert distance_nm(goal, land.pos) == pytest.approx(150, abs=1)
+    assert goal.lat < land.pos.lat if attacker is JP else goal.lat > land.pos.lat
+
+
+def test_bought_ships_sail_ahead_of_the_landing_and_go_home_after():
+    s = alone(game(target="port_moresby", extras=["battleships"]), JP)
+    states = list(run(s, JP, 34))
+    assert all(10 <= distance_nm(x.tf("BB").pos, x.tf("LANDJ").pos) <= 35 for x in states[27:])
+    s = states[-1]
+    for x in s.tf("LANDJ").ships:
+        x.damage = 99
+    *_, s = run(s, JP, 20)
+    assert min(distance_nm(s.tf("BB").pos, b.pos) for b in s.airbases) <= 12
+    assert not [m for m in bot_orders(view(s, JP)).moves if m.tf_id == "BB"]
+
+
+def test_bought_ships_guard_the_beach_while_transports_unload():
+    s = alone(game(target="milne_bay", extras=["chokai"]), JP)
+    s = next(x for x in run(s, JP, 45) if any(b.loads == 2 for b in x.tf("LANDJ").ships))
+    assert distance_nm(s.tf("CHO").pos, s.tf("LANDJ").objective) <= 25
+
+
+def test_bought_ships_do_not_run_to_the_beach_without_the_landing_force():
+    s = alone(game(target="port_moresby", extras=["battleships"]), JP)
+    land, bb = s.tf("LANDJ"), s.tf("BB")
+    bb.pos = land.objective  # the landing force was driven off, and is far away
+    m = next(m for m in bot_orders(view(s, JP)).moves if m.tf_id == "BB")
+    assert distance_nm(m.waypoint, land.pos) < distance_nm(bb.pos, land.pos) - 100
+
+
+def test_bought_defenders_leave_the_carriers_for_the_likely_target():
+    s = alone(game(US, "buna", extras=["battleships"]), JP)
+    *_, s = run(s, JP, 24)
+    bb = s.tf("BB")
+    assert min(distance_nm(bb.pos, t.pos) for t in s.task_forces if t.carriers) <= 80  # they sail 20 miles between orders
+    v = view(s, JP)
+    v.contacts = [transports(s, Pos(lat=-9.5, lon=152.5), 290, hours=4)]
+    goal = likely_targets(v)[0]
+    m = next(m for m in bot_orders(v).moves if m.tf_id == "BB")
+    assert goal.key == "buna" and distance_nm(m.waypoint, goal.pos) < 1 and 0 < m.speed_kn <= 30
+
+
+@pytest.mark.parametrize("attacker", [JP, US])
+def test_the_bot_never_reads_the_true_target(attacker):
+    side, seen = attacker.enemy, set()
+    for t in AUGUST.targets[attacker]:
+        s = game(attacker, t.key, extras=["battleships", "wasp"])
+        s.task_forces = [x for x in s.task_forces if x.side is side or x.objective]
+        orders = []
+        for x in s.task_forces:
+            if x.objective:
+                x.pos = Pos(lat=-20.5, lon=169.5) if attacker is US else Pos(lat=-0.5, lon=143.5)  # out of sight
+        for _ in range(12):
+            orders.append(bot_orders(view(s, side)).model_dump_json())
+            s = step(s, {side: bot_orders(view(s, side))}, minutes=60, resolver=AUTO).state
+        assert not [c for c in s.contacts if c.side is side]
+        seen.add("".join(orders))
+    assert len(seen) == 1
+
+
+def test_eastern_solomons_orders_are_as_before():
+    h = hashlib.sha256()
+    for seed in (1000, 1001, 1002):
+        s = load_scenario("eastern_solomons")
+        s.seed = seed
+        while s.time < s.end:
+            orders = {side: bot_orders(view(s, side, with_forecast=False)) for side in (US, JP)}
+            h.update("".join(orders[x].model_dump_json() for x in (US, JP)).encode())
+            s = step(s, orders, minutes=0, resolver=AUTO).state
+            s = step(s, minutes=s.tick_minutes, resolver=AUTO).state
+    assert h.hexdigest() == "df127d2186528162945fd04ab1c02cb5da67c2097ff5d0b2d9040715cc913318"
