@@ -12,6 +12,7 @@ import sys
 import zlib
 from collections.abc import Iterable, Iterator
 from importlib.resources import files
+from itertools import pairwise
 from pathlib import Path
 
 SOUTH, WEST = -40, 95  # the south-west corner
@@ -50,7 +51,7 @@ def rasterize(outlines: Iterable[Ring]) -> bytearray:
     """One byte for each square, from the south-west, row by row: 1 if the middle of the square is on land."""
     crossings: list[list[float]] = [[] for _ in range(ROWS)]
     for ring in map(_unwrapped, outlines):
-        for (x1, y1), (x2, y2) in zip(ring, ring[1:]):
+        for (x1, y1), (x2, y2) in pairwise(ring):
             if y1 == y2:
                 continue
             low, high = sorted((y1, y2))
