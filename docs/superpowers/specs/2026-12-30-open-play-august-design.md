@@ -70,12 +70,12 @@ For setup in a game for two, the user chose that each player sets up on their ow
 
 | From | To | Time at 10 knots, about |
 |---|---|---|
-| Rabaul | Milne Bay | 42 hours |
-| Rabaul | Guadalcanal | 59 hours |
-| Rabaul | Port Moresby | 65 hours |
-| Coral Sea, 15°S 155°E | Shortland | 48 hours |
-| Coral Sea, 15°S 155°E | Rekata Bay | 51 hours |
-| Coral Sea, 15°S 155°E | Buna | 55 hours |
+| Off Rabaul, 5.4°S 153°E | Milne Bay | 29 to 40 hours |
+| Off Rabaul | Guadalcanal | 44 to 55 hours |
+| Off Rabaul | Port Moresby | 54 to 64 hours |
+| Coral Sea, 15°S 155°E | Shortland | 42 to 54 hours |
+| Coral Sea, 15°S 155°E | Rekata Bay | 46 to 56 hours |
+| Coral Sea, 15°S 155°E | Buna | 49 to 60 hours |
 
   The game lasts 92 hours and unloading takes 9, so each leaves time for a turn away and back. The way to Port Moresby passes close to Milne Bay, so those two stay in doubt the longest.
 - **Carrier groups:** each starts at a random water point within 60 nm of a fixed point in the phase file **(call)**. The fixed points depend on the attacker, never on the objective. Japanese carriers start north of the Solomons, Allied ones south of them. No carrier group starts within 350 nm of an enemy carrier group **(call)**.

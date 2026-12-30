@@ -117,7 +117,7 @@ def test_every_start_is_fair_and_at_sea(attacker, target):
         assert min(distance_nm(a, b) for a in cv[US] for b in cv[JP]) >= 350
         land = s.tf("LANDJ" if attacker is JP else "LANDA")
         hours = length_nm(land.pos, route(land.pos, land.objective, s.area)) / 10
-        assert 30 <= hours <= 75 and land.speed_kn == 10
+        assert 25 <= hours <= 70 and land.speed_kn == 10
         assert all(t.waypoint is None for t in s.task_forces if t is not land)
         assert s.keep_score and s.weather and s.start_air[US]
 
