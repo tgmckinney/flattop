@@ -48,7 +48,7 @@ For the route finder itself (Claude's call), a grid of land and water squares is
 
 - Source: `world-atlas` 2.0.2, `land-50m.json`. The map draws the same file, so the picture and the rules agree.
 - A script in the repository turns it into a small file of land and water squares in `src/flattop/data/`. The file is committed. The game never downloads land data.
-- Squares are 1/20 of a degree (3 nm). The grid covers 40° S to 60° N and 95° E to 150° W, across the 180° line. This includes every place in `places.json`. Outside the grid, all is water.
+- Squares are 1/20 of a degree (3 nm). The grid covers 40° S to 60° N and 95° E to 150° W, across the 180° line. This includes every place in `places.json`. The game does not know the land outside the grid, so it refuses a waypoint there and says why.
 - A square is land if its middle is on land. Water that does not connect to the ocean counts as land, so a force can never be sent into a lake.
 - A route can cut a corner of the drawn coast by about 2 nm, and an island narrower than 3 nm may not block. This is accepted.
 

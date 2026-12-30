@@ -10,7 +10,7 @@ from flattop.geo import Area, Pos, bearing_deg, destination, distance_nm
 from flattop.landgrid import COLS, PER_DEG, ROWS, SOUTH, WEST, close_lakes, load_grid, rasterize
 from flattop.places import places
 from flattop.scenario import load_scenario
-from flattop.sea import clear, is_land, length_nm, nearest_water, reach, route
+from flattop.sea import clear, is_land, length_nm, nearest_water, on_chart, reach, route
 
 
 def land_at(grid, lat: float, lon: float) -> int:
@@ -180,3 +180,25 @@ def test_a_route_is_quick():
     start = time.perf_counter()
     route(a, b)
     assert time.perf_counter() - start < 1  # about 0.1 s on a desk; CI is slower
+
+
+# --- the edges ---------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("p", [(-15, -149), (-41, 135), (-45, 140), (0, 90)])
+def test_a_point_off_the_chart_moves_to_the_chart(p):
+    a, b = at(-9.0, 160.55), at(*p)
+    assert on_chart(a) and not on_chart(b)
+    r = route(a, b)
+    assert on_chart(r[-1]) and all_water(a, r) and distance_nm(r[-1], b) < 420
+
+
+def test_routes_along_the_south_edge_stay_in_the_area():
+    area = load_scenario("eastern_solomons").area
+    rng = random.Random(2)
+    for _ in range(60):
+        a, b = (nearest_water(at(area.south + rng.uniform(0.03, 0.3), rng.uniform(area.west, area.east))) for _ in "ab")
+        if clear(a, b) or not (area.contains(a) and area.contains(b)):
+            continue
+        for x, y in pairwise([a, *route(a, b, area)]):
+            assert all(area.contains(destination(x, bearing_deg(x, y), distance_nm(x, y) * k / 20)) for k in range(1, 20))

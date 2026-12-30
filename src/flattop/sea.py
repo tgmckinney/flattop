@@ -49,13 +49,28 @@ def is_land(p: Pos) -> bool:
     return _land(_square(p.lat, p.lon))
 
 
+def on_chart(p: Pos) -> bool:
+    """Off the chart we do not know where the land is."""
+    return _on_grid(_square(p.lat, p.lon))
+
+
+def _to_chart(p: Pos) -> Pos:
+    """The middle of the square of the chart nearest to `p` in latitude and in longitude."""
+    row, col = _square(p.lat, p.lon)
+    if col >= COLS:  # east or west of the chart: take the closer edge
+        col = COLS - 1 if col - COLS < 360 * PER_DEG - col else 0
+    return _middle((min(max(row, 0), ROWS - 1), col))
+
+
 def length_nm(a: Pos, points: Sequence[Pos]) -> float:
     return sum(distance_nm(x, y) for x, y in pairwise([a, *points]))
 
 
 @lru_cache(4096)
 def nearest_water(p: Pos) -> Pos:
-    """`p` itself if it is on water. If not, the middle of the nearest water square."""
+    """`p` itself if it is on water. If not, or if it is off the chart, the middle of the nearest water square."""
+    if not on_chart(p):
+        p = _to_chart(p)
     if not is_land(p):
         return p
     row, col = _square(p.lat, p.lon)
@@ -133,14 +148,14 @@ def route(a: Pos, b: Pos, area: Area | None = None) -> tuple[Pos, ...]:
     first = () if start == a else (start,)
     if clear(start, end):
         return (*first, end)
-    path = None
-    if area is not None and area.contains(start) and area.contains(end):
-        path = _search(start, end, area)
-    path = path or _search(start, end, None)
-    if path is None:  # an end is off the grid
+    keep_in = area if area is not None and area.contains(start) and area.contains(end) else None
+    path = _search(start, end, keep_in)
+    if path is None and keep_in is not None:
+        keep_in, path = None, _search(start, end, None)
+    if path is None:  # does not occur: all water on the chart connects
         return (*first, end)
-    there = _tight(path)
-    back = _tight(path[::-1])[::-1]
+    there = _tight(path, keep_in)
+    back = _tight(path[::-1], keep_in)[::-1]
     return (*first, *min(there, back, key=lambda p: length_nm(p[0], p[1:]))[1:])
 
 
@@ -148,8 +163,6 @@ def _search(a: Pos, b: Pos, area: Area | None) -> list[Pos] | None:
     """The shortest way through water squares, with both ends (A*). None if there is no way."""
     grid = _grid()
     start, goal = _square(a.lat, a.lon), _square(b.lat, b.lon)
-    if not (_on_grid(start) and _on_grid(goal)):
-        return None
     rows, cols = range(ROWS), range(COLS)
     if area is not None:  # squares with their middle in the area
         west = (area.west - WEST) % 360
@@ -198,17 +211,28 @@ def _search(a: Pos, b: Pos, area: Area | None) -> list[Pos] | None:
     return [a, *map(_middle, reversed(squares)), b]
 
 
-def _tight(path: list[Pos]) -> list[Pos]:
-    """The path without the turns that it does not need. Each course goes as far along the path as it can."""
+def _inside(a: Pos, b: Pos, area: Area) -> bool:
+    """True if the course stays in the area. A long course curves toward the nearer pole."""
+    dist, bearing = distance_nm(a, b), bearing_deg(a, b)
+    n = math.ceil(dist / 30)
+    return all(area.contains(destination(a, bearing, dist * k / n)) for k in range(1, n))
+
+
+def _tight(path: list[Pos], area: Area | None) -> list[Pos]:
+    """The path without the turns that it does not need. Each course goes as far along the path as it can, over
+    water and in `area`."""
+    def good(a: Pos, b: Pos) -> bool:
+        return (area is None or _inside(a, b, area)) and clear(a, b)
+
     out, i, end = [path[0]], 0, len(path) - 1
     while i < end:
         low, step = i + 1, 1
-        while low < end and clear(path[i], path[min(end, low + step)]):
+        while low < end and good(path[i], path[min(end, low + step)]):
             low, step = min(end, low + step), step * 2
         high = min(end, low + step)
         while high - low > 1:
             mid = (low + high) // 2
-            if clear(path[i], path[mid]):
+            if good(path[i], path[mid]):
                 low = mid
             else:
                 high = mid

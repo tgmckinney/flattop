@@ -168,3 +168,49 @@ def test_courses_stand_out_on_the_light_chart(open_page, game):
     assert rule[2:-1:2] == page.evaluate("['--accent', '--allied', '--japan'].map(css)")
     for color in rule[3:-1:2]:
         assert (sea + 0.05) / (light(color) + 0.05) >= 3
+
+
+@pytest.mark.parametrize("button", ["Next phase (60 min)", "Stop", "Set waypoint"])
+def test_a_click_right_after_a_new_speed_works(open_page, game, button):
+    """The box tells its new value when the mouse goes down on the button. That must not spoil the click."""
+    page = ready(open_page(game()))
+    select_tf16(page)
+    send_to(page, SOUTH)
+    expect(page.locator("#panel")).to_contain_text(BY_SEA)
+    page.locator("#speed").click()
+    page.keyboard.press("ControlOrMeta+A")
+    page.keyboard.type("9")
+    at = page.get_by_role("button", name=button, exact=True).bounding_box()
+    page.mouse.move(at["x"] + 10, at["y"] + 10)
+    page.mouse.down()
+    page.wait_for_timeout(400)  # longer than the wait before the page asks for a preview
+    page.mouse.up()
+    page.wait_for_function({
+        "Stop": "S.draft.moves[0].waypoint === null",
+        "Set waypoint": "S.picking === 'move' && S.draft.moves[0].speed_kn === 9",
+    }.get(button, "S.body.status.phase === 2 && unit('TF16').speed_kn === 9"))
+
+
+def test_an_old_failure_is_not_shown_for_a_new_move(open_page, game):
+    page = open_page(game())
+    held = []
+    page.route("**/preview", lambda r: r.abort())
+    ready(page)
+    select_tf16(page)
+    send_to(page, SOUTH)
+    expect(page.locator("#panel")).to_contain_text("The route is not available now.")
+    page.get_by_title("Remove").click()
+    page.unroute("**/preview")
+    page.route("**/preview", held.append)
+    send_to(page, SOUTH)
+    expect(page.locator("#panel")).to_contain_text("Finding the route")
+    for r in held:
+        r.continue_()
+
+
+def test_a_waypoint_off_the_chart_says_why(open_page, game):
+    page = ready(open_page(game()))
+    select_tf16(page)
+    send_to(page, Pos(lat=-15, lon=-149))
+    expect(page.locator("#panel")).to_contain_text("the waypoint is outside the chart")
+    assert lines(page, "--accent") == []

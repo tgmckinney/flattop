@@ -28,8 +28,8 @@ const Decks = {
     this.key = key;
     clearTimeout(this.timer);
     const mine = ++this.newest;
-    if (!Object.values(draft).some((list) => list.length)) return Object.assign(this, { preview: null, stale: false, error: null });
-    this.stale = true;
+    if (!Object.values(draft).some((list) => list.length)) return Object.assign(this, { preview: null, stale: false, error: null, failed: false });
+    Object.assign(this, { stale: true, failed: false });
     this.timer = setTimeout(() => this.ask(draft, mine), PREVIEW_WAIT_MS);
   },
   async ask(draft, mine) {

@@ -8,7 +8,7 @@ from test_engine import AUTO, US
 from flattop.engine import _course, step
 from flattop.geo import Pos, bearing_deg, distance_nm
 from flattop.model import GameState, TaskForce
-from flattop.orders import MoveOrder, Orders
+from flattop.orders import MoveOrder, OrderError, Orders
 from flattop.scenario import check, load_scenario
 from flattop.sea import clear, is_land, length_nm, nearest_water, route
 from flattop.store import Store
@@ -126,3 +126,16 @@ def test_a_landing_on_land_is_refused():
     s.tf("TAN").objective = INLAND
     with pytest.raises(ValueError, match="TAN: the objective is on land."):
         check(s)
+
+
+def test_a_waypoint_off_the_chart_is_refused():
+    s, _ = alone()
+    with pytest.raises(OrderError, match="the waypoint is outside the chart"):
+        go(s, Pos(lat=-15, lon=-149))
+
+
+def test_an_old_save_with_a_waypoint_off_the_chart_still_runs():
+    s, tf = alone()
+    tf.waypoint, tf.speed_kn = Pos(lat=-15, lon=-149), 20
+    s = step(s, minutes=120, resolver=AUTO).state
+    assert not is_land(s.tf("TF16").pos) and s.tf("TF16").route

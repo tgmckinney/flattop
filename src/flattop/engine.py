@@ -271,6 +271,9 @@ def _apply_move(state: GameState, side: Side, o: MoveOrder) -> None:
     tf = _own_unit(state, side, o.tf_id)
     if not isinstance(tf, TaskForce):
         raise OrderError(f"{o.tf_id}: airbases do not move")
+    if o.waypoint is not None and not sea.on_chart(o.waypoint):
+        raise OrderError(f"{tf.name}: the waypoint is outside the chart. "
+                         "Set a waypoint between 40°S and 60°N, and between 95°E and 150°W.")
     tf.waypoint, tf.speed_kn, tf.route = o.waypoint, o.speed_kn, []
     _plot(state, tf)
 

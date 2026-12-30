@@ -73,6 +73,7 @@ SURFACE_KN = 30  # a warship group at full speed
 TRANSPORT_KN = 10  # a group held to the speed of its transports
 NIGHT_AVOID_NM = 2 * SURFACE_KN  # carriers keep at least two hours' steaming from enemy ships after dark
 NIGHT_AVOID_RUN_NM = 100
+WAY_OUT_NM = 30  # with the direct way blocked, look at least this far along the edge or the coast
 OUT_OF_REACH_MARGIN_NM = 30
 STAY_HOURS = 1  # a landing with no more than this to go is finished under threat
 COVER_NM = 200  # how far from a landing its carriers wait
@@ -117,7 +118,7 @@ def _run_from(tf: TaskForce, threat: Pos, goal: Pos, v: SideView, speed: float) 
     if sea.is_land(tf.pos) or (area is None or area.contains(goal)) and sea.clear(tf.pos, goal):
         return MoveOrder(tf_id=tf.id, waypoint=goal, speed_kn=speed)
     away, run = bearing_deg(threat, tf.pos), distance_nm(tf.pos, goal)
-    points = [destination(tf.pos, b, run) for b in range(0, 360, 10)]
+    points = [destination(tf.pos, b, max(run, WAY_OUT_NM)) for b in range(0, 360, 10)]
     points = [sea.reach(tf.pos, area.clamp(p) if area else p) for p in points]
     points = [p for p in points if distance_nm(tf.pos, p) > 10 and abs((bearing_deg(tf.pos, p) - away + 180) % 360 - 180) <= 90]
     if not points:
@@ -475,6 +476,8 @@ def bot_orders(v: SideView) -> Orders:
         if (m := _move(tf, v, types)) is not None:
             if area and m.waypoint and not area.contains(m.waypoint):
                 m.waypoint = area.clamp(m.waypoint)
+            if m.waypoint and not sea.on_chart(m.waypoint):
+                m.waypoint = sea.nearest_water(m.waypoint)
             if m.waypoint and distance_nm(tf.pos, sea.nearest_water(m.waypoint)) < 1:  # it is there
                 if not (tf.waypoint and tf.speed_kn):
                     continue

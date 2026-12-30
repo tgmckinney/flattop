@@ -12,7 +12,7 @@ from flattop.geo import Pos, bearing_deg, destination, distance_nm
 from flattop.model import GameState, Returning, Side
 from flattop.orders import Orders
 from flattop.scenario import load_scenario
-from flattop.sea import clear, is_land, nearest_water
+from flattop.sea import clear, is_land, nearest_water, reach
 from flattop.store import GameConfig, Store, _keep_valid
 from flattop.view import view
 
@@ -377,10 +377,26 @@ def test_stops_only_with_no_way_out(monkeypatch):
     assert m.waypoint is None and m.speed_kn == 0
 
 
-def test_a_force_on_land_near_a_threat_still_moves():
+def test_a_force_on_land_near_a_threat_gets_off_it():
     kb = Pos(lat=-9.6, lon=160.2)  # inland, from a game saved before ships went around land
-    m = _move_of(_edge(kb, destination(kb, 170, 40)), JP, "KB")
-    assert is_land(kb) and m.waypoint is not None and m.speed_kn > 0
+    s = _edge(kb, destination(kb, 170, 40))
+    assert is_land(kb)
+    for _ in range(12):
+        s = step(s, {JP: bot_orders(view(s, JP))}, minutes=10, resolver=AUTO).state
+    assert not is_land(s.tf("KB").pos)
+
+
+def test_a_short_run_with_land_behind_still_finds_a_way_out():
+    from flattop.bot import _run_from
+
+    offshore = Pos(lat=-10.2, lon=160)
+    kb = destination(reach(offshore, destination(offshore, 350, 60)), 170, 3)  # 3 nm south of Guadalcanal
+    enemy = destination(kb, 170, 250)
+    s = _edge(kb, enemy)
+    goal = destination(kb, 350, 9)
+    assert not clear(kb, goal)
+    m = _run_from(s.tf("KB"), enemy, goal, view(s, JP), 20)
+    assert m.waypoint is not None and m.speed_kn == 20 and clear(kb, m.waypoint)
 
 
 def test_transports_that_are_home_stay_there():
