@@ -61,10 +61,12 @@ const S = {
 };
 
 function norm(body) {
+  if (body.setup) return Setup.data(body.setup);
   if (body.view) {
     const v = body.view;
     return { side: v.side, time: v.time, isDay: v.is_day, tfs: v.task_forces, bases: v.airbases, contacts: v.contacts,
-             searches: v.searches, strikes: v.strikes, log: v.log, types: v.aircraft_types, weather: v.weather, forecast: v.forecast, area: v.area, keepScore: v.keep_score, headStart: v.head_start };
+             searches: v.searches, strikes: v.strikes, log: v.log, types: v.aircraft_types, weather: v.weather, forecast: v.forecast, area: v.area, keepScore: v.keep_score, headStart: v.head_start,
+             targets: v.targets, attacker: v.attacker, objective: v.targets.find((t) => v.task_forces.some((f) => f.objective && dist(f.objective, t.pos) < 1))?.name };
   }
   const s = body.state;
   const tod = s.time.slice(11, 19);
@@ -72,6 +74,7 @@ function norm(body) {
     side: null, time: s.time, isDay: s.daylight.sunrise <= tod && tod < s.daylight.sunset,
     tfs: s.task_forces, bases: s.airbases, searches: s.searches, strikes: s.strikes, log: s.log, types: s.aircraft_types,
     weather: body.weather ?? [], forecast: {}, area: s.area, keepScore: s.keep_score, headStart: s.head_start,
+    targets: s.open?.targets ?? [], attacker: s.open?.attacker, objective: s.open?.objective,
     contacts: s.contacts.map((c) => ({ ...c, near: body.near?.[c.id], estimated_pos: c.reported_pos, uncertainty_nm: c.error_nm, age_minutes: null })),
   };
 }
@@ -208,7 +211,7 @@ function addArea(area) {
 }
 
 function initMap() {
-  const area = (S.body.view ?? S.body.state).area;
+  const area = norm(S.body).area;
   if (area) midLon = area.west + areaWidth(area) / 2;
   map = new maplibregl.Map({
     container: "map",
@@ -328,7 +331,7 @@ function drawPlaces() {
   if (!Places.layer || !S.d) return;
   Places.layer.hidden = !Places.on;
   if (!Places.on) return;
-  const zoom = map.getZoom(), bases = new Set(S.d.bases.map((b) => b.name));
+  const zoom = map.getZoom(), bases = new Set([...S.d.bases, ...S.d.targets].map((b) => b.name)); // names that a marker shows
   const { width, height, buttons } = Places.size ??= mapSize();
   const taken = S.markers.flatMap((m) => {
     const p = px(m.at), t = m.tagBox;
@@ -521,6 +524,10 @@ function drawMap() {
   for (const m of S.markers) m.remove();
   S.markers = [];
   const add = (el, p) => S.markers.push(Object.assign(new maplibregl.Marker({ element: el }).setLngLat(ll(p)).addTo(map), { at: p }));
+  for (const t of S.d.targets) {
+    const own = t.name === S.d.objective;
+    add(h("div", { class: `mk target ${own ? "own" : ""}` }, h("div", { class: "sym aim" }), h("span", { class: "tag" }, `${own ? "Objective" : "Target"}: ${t.name}`)), t.pos);
+  }
   for (const u of units()) {
     const sunk = isTf(u) && !u.ships.some((s) => !isSunk(s));
     const el = h("div", { class: `mk ${u.id === S.selected ? "sel" : ""} ${sunk ? "sunk" : ""}`, title: u.name },
@@ -608,6 +615,12 @@ function select(id) {
 
 function header() {
   const st = S.body.status;
+  if (S.body.setup) {
+    const { role, mode } = S.body.setup;
+    $("#clock").textContent = fmtTime(S.d.time);
+    $("#status").textContent = `${{ umpire: "Umpire", allied: "Allied", japan: "Japan" }[role]} · ${mode.replace("_", "-")} · setup`;
+    return;
+  }
   $("#clock").textContent = `${fmtTime(S.d.time)} ${S.d.isDay ? "☀ day" : "☾ night"}`;
   const role = st.role === "umpire" ? "Umpire" : st.role === "allied" ? "Allied" : "Japan";
   let msg = `${role} · ${st.mode.replace("_", "-")} · phase ${st.phase}`;
@@ -643,6 +656,10 @@ function draw() {
   header();
   const p = $("#panel");
   p.replaceChildren();
+  if (S.body.setup) {
+    p.append(...Setup.page(S.body.setup));
+    return drawMap();
+  }
   const st = S.body.status, at = deckRoute();
   if (at) {
     if (S.selected !== at.tf.id) { S.selected = at.tf.id; S.form = { search: null, strike: null }; }
@@ -662,6 +679,7 @@ function draw() {
     if (sel && mine(sel)) p.append(...[unitPanel(sel)].flat());
     p.append(forcesPanel());
   }
+  if (S.d.targets.length) p.append(targetsPanel());
   p.append(missionsPanel(), contactsPanel(), weatherPanel(), logPanel());
   drawMap();
 }
@@ -673,7 +691,13 @@ function forcesPanel() {
       h("span", { class: u.side }, isTf(u) ? "◆" : "■"), h("span", {}, u.name), h("span", { class: "muted small" }, sum(aboard(u)) ? `${sum(aboard(u))} a/c` : "")))));
 }
 
-const LOADS = 8, LOAD_POINTS = 3; // as in flattop.landing and flattop.score
+function targetsPanel() {
+  return h("section", {}, h("h2", {}, "Possible targets"),
+    h("div", { class: "small" }, S.d.objective ? `${S.d.side ? "Your objective" : "The objective"}: ${S.d.objective}` : `${S.d.attacker === "japan" ? "Japan" : "The Allies"} will land at one of these places.`),
+    h("ul", { class: "list" }, S.d.targets.map((t) => h("li", { class: "click", onclick: () => map.easeTo({ center: ll(t.pos) }) }, h("span", { class: "target-dot" }, "◎"), h("span", {}, t.name), h("span", { class: "muted small" }, Setup.worth(t))))));
+}
+
+const LOADS = 8, LOAD_POINTS = 3; // as in flattop.landing and flattop.score. The points are for a scenario; in open play the target sets it
 /** What the transports of a force have put ashore, and when they will finish. */
 function landingInfo(u) {
   const boats = u.ships.filter((s) => s.type === "AP"), left = Math.max(0, ...boats.filter((s) => !isSunk(s)).map((s) => LOADS - s.loads));
@@ -686,7 +710,7 @@ function landingInfo(u) {
   return h("div", { class: "small landing" }, h("h2", {}, "Landing"), h("div", {}, state),
     boats.map((s) => h("div", { class: "boat" }, h("span", {}, s.name), h("span", { class: "loads", "aria-hidden": "true" }, Array.from({ length: LOADS }, (_, i) => h("i", { class: i < s.loads ? "on" : "" }))),
       h("span", { class: isSunk(s) ? "hit" : "muted" }, `${s.loads} of ${LOADS} ashore${isSunk(s) ? ", sunk" : ""}`))),
-    S.d.keepScore && h("div", {}, `Landing points: ${LOAD_POINTS * units().filter((t) => isTf(t) && t.side === u.side).flatMap((t) => t.ships).reduce((n, s) => n + s.loads, 0)}`));
+    S.d.keepScore && h("div", {}, `Landing points: ${(S.d.targets.find((t) => t.name === S.d.objective)?.load_points ?? LOAD_POINTS) * units().filter((t) => isTf(t) && t.side === u.side).flatMap((t) => t.ships).reduce((n, s) => n + s.loads, 0)}`));
 }
 
 /** The way by sea for a move that is not sent yet: length, time and arrival. */
@@ -966,7 +990,7 @@ async function force(advance) {
   catch (err) { toast(err.message); }
 }
 async function loadSheets() {
-  S.sheets = S.body.status.can_resolve && S.body.status.awaiting_umpire ? await api(`/api/seats/${seat}/engagements`) : [];
+  S.sheets = S.body.status?.can_resolve && S.body.status.awaiting_umpire ? await api(`/api/seats/${seat}/engagements`) : [];
 }
 async function afterUpdate() {
   await loadSheets();
@@ -975,6 +999,7 @@ async function afterUpdate() {
 }
 function schedulePoll() {
   clearTimeout(S.pollTimer);
+  if (S.body.setup) return pollSetup();
   const st = S.body.status;
   const waiting = st.awaiting_umpire || (st.role !== "umpire" && st.submitted.includes(st.role)) || st.role === "umpire";
   if (!waiting || st.mode === "solo" && !st.awaiting_umpire) return;
@@ -991,6 +1016,18 @@ function schedulePoll() {
   }, 3000);
 }
 
+/** Wait for the players. The page becomes the game when the last one is ready. */
+function pollSetup() {
+  S.pollTimer = setTimeout(async () => {
+    try {
+      const body = await api(`/api/seats/${seat}`);
+      const news = JSON.stringify(body.setup) !== JSON.stringify(S.body.setup);
+      if (news && S.body.setup) { S.body = body; await loadSheets(); render(); }
+    } catch { /* keep polling */ }
+    schedulePoll();
+  }, 3000);
+}
+
 // --- setup -----------------------------------------------------------------------------------
 async function setup() {
   $("#setup").hidden = false;
@@ -1000,11 +1037,12 @@ async function setup() {
   const sync = () => { form.querySelector('[data-for="solo"]').hidden = form.mode.value !== "solo"; };
   form.mode.addEventListener("change", sync); sync();
   const heads = { allied: form.head_allied, japan: form.head_japan };
-  const syncScore = () => { $("#head-starts").hidden = !form.keep_score.checked; for (const i of Object.values(heads)) i.disabled = !form.keep_score.checked; };
-  form.keep_score.addEventListener("change", syncScore); syncScore();
-  const loadHeads = async () => { const { head_start } = await api(`/api/scenarios/${sel.value}`); for (const [side, i] of Object.entries(heads)) i.value = head_start[side] ?? 0; };
+  const syncScore = () => { $("#head-starts").hidden = !form.keep_score.checked || form.scenario.value.startsWith("open:"); for (const i of Object.values(heads)) i.disabled = !form.keep_score.checked; };
+  form.keep_score.addEventListener("change", syncScore); form.addEventListener("scenario", syncScore); syncScore();
+  const loadHeads = async () => { if (sel.value.startsWith("open:")) return; const { head_start } = await api(`/api/scenarios/${sel.value}`); for (const [side, i] of Object.entries(heads)) i.value = head_start[side] ?? 0; };
   sel.addEventListener("change", () => loadHeads().catch((err) => toast(err.message)));
   await loadHeads();
+  const readOpen = await Setup.form(form);
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     const cfg = Object.fromEntries(new FormData(form));
@@ -1013,6 +1051,13 @@ async function setup() {
     delete cfg.head_allied; delete cfg.head_japan;
     if (cfg.keep_score) cfg.head_start = { allied: +heads.allied.value, japan: +heads.japan.value };
     if (!cfg.surface_resolver) delete cfg.surface_resolver;
+    delete cfg.attacker; delete cfg.objective;
+    const open = readOpen();
+    if (open) {
+      if (open.choice && open.attacker === cfg.solo_side && !open.choice.objective) return toast("Choose your objective first.");
+      for (const k of ["scenario", "weather", "keep_score", "head_start"]) delete cfg[k];
+      cfg.open = open;
+    }
     try {
       const { seats } = await post("/api/games", cfg);
       const out = $("#seat-links");
@@ -1032,6 +1077,10 @@ async function start() {
   $("#forces-link").hidden = false;
   try { S.body = await api(`/api/seats/${seat}`); }
   catch (err) { toast(err.message); return; }
+  if (S.body.setup) {
+    try { await Setup.prepare(S.body.setup); }
+    catch (err) { toast(err.message); return; }
+  }
   initMap();
   await afterUpdate();
   Ships.load().then(render, () => {}); // until the outlines come, a deck has a plain shape

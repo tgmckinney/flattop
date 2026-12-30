@@ -44,6 +44,7 @@ pre { white-space: pre-wrap; font-size: 12px; background: #0c1d2c; padding: 8px;
 #setup { display: grid; place-items: start center; padding: 32px 16px; overflow-y: auto; }
 #new-game { width: min(420px, 100%); background: var(--panel); padding: 16px 20px; border: 1px solid var(--line); border-radius: 6px; }
 #new-game label { display: flex; justify-content: space-between; align-items: center; margin: 10px 0; }
+#new-game [hidden] { display: none; }
 #seat-links a { color: var(--accent); word-break: break-all; }
 #toast { position: fixed; z-index: 10; bottom: 16px; left: 50%; transform: translateX(-50%); background: #5a1f1f; color: #fff; padding: 8px 14px; border-radius: 4px; max-width: 80vw; }
 
@@ -70,6 +71,21 @@ pre { white-space: pre-wrap; font-size: 12px; background: #0c1d2c; padding: 8px;
 .landing h2 { margin-top: 10px; }
 .boat { display: grid; grid-template-columns: minmax(0, 8em) auto 1fr; gap: 8px; align-items: center; margin: 3px 0; }
 .loads { display: inline-flex; gap: 2px; } .loads i { width: 9px; height: 9px; border: 1px solid var(--dim); border-radius: 1px; } .loads i.on { background: var(--accent); border-color: var(--accent); }
+
+/* Open play: possible targets, and the setup before the game. A click on a target goes through to the map. */
+.mk.target { pointer-events: none; color: var(--accent); }
+.sym.aim { border: 2px solid currentColor; border-radius: 50%; background: radial-gradient(currentColor 25%, transparent 30%); box-shadow: 0 0 3px #04101a; }
+.mk.target.own .sym { box-shadow: 0 0 0 3px var(--accent); }
+.target-dot { color: var(--accent); }
+fieldset { border: none; margin: 10px 0; padding: 0; }
+legend { padding: 0; font-weight: 600; }
+#new-game label.extra, label.extra { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: start; margin: 6px 0; }
+.extra.off { color: var(--dim); } .extra input { margin: 3px 0 0; }
+.price { min-width: 2ch; text-align: right; font-variant-numeric: tabular-nums; }
+.task { margin: 0 0 6px; font-size: 15px; }
+.force { margin: 6px 0; } .force b { display: block; }
+.bought { margin: 4px 0; padding-left: 18px; }
+.waiting { color: var(--accent); }
 
 /* Place names: quiet, under every marker. A click on one goes through to the map. */
 .places { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }

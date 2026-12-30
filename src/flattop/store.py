@@ -149,6 +149,7 @@ class SetupView(BaseModel):
 
     role: Role
     mode: Mode
+    phase: str  # key
     attacker: Side
     must_ready: list[Role]
     ready: list[Role]
@@ -306,7 +307,7 @@ class Store:
                 return None
             choices = self._choices(c, game_id)
         attacker = cfg.open.attacker
-        out = SetupView(role=role, mode=cfg.mode, attacker=attacker, must_ready=self.must_submit(cfg),
+        out = SetupView(role=role, mode=cfg.mode, phase=cfg.open.phase, attacker=attacker, must_ready=self.must_submit(cfg),
                         ready=[s.value for s in choices])
         if role == "umpire":
             out.choices = choices
