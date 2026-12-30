@@ -40,7 +40,7 @@ const Setup = {
   /** Add open play to the form. Returns `read`, which gives the part of the request for it, or null for a scenario. */
   async form(form) {
     const box = $("#open-play"), sel = form.scenario, prefix = "open:";
-    for (const [key, name] of Object.entries(await api("/api/open-play"))) sel.append(h("option", { value: prefix + key }, `Open play: ${name}`));
+    for (const [key, { name }] of Object.entries(await api("/api/open-play"))) sel.append(h("option", { value: prefix + key }, `Open play: ${name}`));
     const isOpen = () => sel.value.startsWith(prefix), solo = () => form.mode.value === "solo";
     let turn = 0;
     const draw = (offer) => {

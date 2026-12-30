@@ -1,11 +1,24 @@
+import hashlib
+import json
 import time
+from pathlib import Path
 
 import pytest
 
 from flattop.balance import open_start, play
 from flattop.geo import distance_nm
 from flattop.model import Side
-from flattop.openplay import Choice, build, check_choice, draw_choice, list_phases, load_phase, offer
+from flattop.openplay import (
+    Choice,
+    PhaseInfo,
+    build,
+    check_attacker,
+    check_choice,
+    draw_choice,
+    list_phases,
+    load_phase,
+    offer,
+)
 from flattop.places import places
 from flattop.report import battle_report
 from flattop.score import LOAD_POINTS, score
@@ -15,6 +28,7 @@ from flattop.view import view
 US, JP = Side.ALLIED, Side.JAPAN
 AUGUST = load_phase("august_1942")
 PAIRS = [(side, t.key) for side in Side for t in AUGUST.targets[side]]
+ONE_SIDED = AUGUST.model_copy(update={k: {JP: getattr(AUGUST, k)[JP]} for k in ("targets", "landing", "points", "head_start")})
 ALL = [e.key for side in Side for e in AUGUST.extras[side]]
 
 
@@ -24,13 +38,41 @@ def game(attacker, target, seed, extras=()):
         side: Choice(extras=list(extras), objective=target if side is attacker else None) for side in Side}, seed)
 
 
+def rounded(x):
+    if isinstance(x, dict):
+        return {k: rounded(v) for k, v in x.items()}
+    if isinstance(x, list):
+        return [rounded(v) for v in x]
+    return round(x, 6) if isinstance(x, float) else x
+
+
+def digest(s) -> str:
+    """Rounded, because the last digits of a sine differ between computers. A new field in the model changes it."""
+    return hashlib.sha256(json.dumps(rounded(s.model_dump(mode="json")), sort_keys=True).encode()).hexdigest()
+
+
+def test_august_builds_the_same_starts():
+    want = json.loads((Path(__file__).parent / "august_starts.json").read_text())
+    assert {f"{a} {t} {n}": digest(game(a, t, n, ALL)) for a, t in PAIRS for n in (1, 2, 3)} == want
+
+
 def test_phases_and_pairs():
-    assert list_phases() == {"august_1942": "August 1942"}
+    assert list_phases() == {"august_1942": PhaseInfo(name="August 1942", attackers=[US, JP])}
     assert PAIRS == [(US, "rekata"), (US, "shortland"), (US, "buna"), (JP, "guadalcanal"), (JP, "milne_bay"), (JP, "port_moresby")]
     with pytest.raises(ValueError, match="june_1950"):
         load_phase("june_1950")
     with pytest.raises(ValueError):
         load_phase("../scenarios/eastern_solomons")
+
+
+def test_a_phase_says_who_can_attack():
+    assert AUGUST.attackers == [US, JP] and ONE_SIDED.attackers == [JP]
+    check_attacker(ONE_SIDED, JP)
+    for call in (lambda: check_attacker(ONE_SIDED, US), lambda: offer(ONE_SIDED, US, JP),
+                 lambda: draw_choice(ONE_SIDED, US, US, 1), lambda: check_choice(ONE_SIDED, US, US, Choice()),
+                 lambda: build(ONE_SIDED, US, {side: Choice() for side in Side}, 1)):
+        with pytest.raises(ValueError, match="allied cannot attack in August 1942"):
+            call()
 
 
 @pytest.mark.parametrize(("attacker", "target"), PAIRS)

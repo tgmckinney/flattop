@@ -67,10 +67,19 @@ class Phase(BaseModel):
     bases: list[Airbase]
     forces: list[TaskForce]  # `pos` is the fixed point, here and in `landing`
     landing: dict[Side, TaskForce]  # by attacker
-    targets: dict[Side, list[LandingTarget]]  # by attacker
+    targets: dict[Side, list[LandingTarget]]  # by attacker: a side with no entry cannot attack
     extras: dict[Side, list[Extra]]
     points: dict[Side, dict[Side, int]]  # attacker, then side
     head_start: dict[Side, dict[Side, int]]  # attacker, then side
+
+    @property
+    def attackers(self) -> list[Side]:
+        return [side for side in Side if side in self.targets]
+
+
+class PhaseInfo(BaseModel):
+    name: str
+    attackers: list[Side]
 
 
 class OfferedExtra(BaseModel):
@@ -112,8 +121,14 @@ def load_phase(key: str) -> Phase:
     return Phase.model_validate_json(files("flattop.phases").joinpath(f"{key}.json").read_text(encoding="utf-8"))
 
 
-def list_phases() -> dict[str, str]:
-    return {k: load_phase(k).name for k in _names()}
+def list_phases() -> dict[str, PhaseInfo]:
+    return {k: PhaseInfo(name=p.name, attackers=p.attackers) for k in _names() for p in [load_phase(k)]}
+
+
+def check_attacker(phase: Phase, attacker: Side) -> None:
+    """Raise ValueError if the phase has no targets for this side."""
+    if attacker not in phase.targets:
+        raise ValueError(f"{attacker} cannot attack in {phase.name}.")
 
 
 def _forces(phase: Phase, attacker: Side) -> list[TaskForce]:
@@ -121,6 +136,8 @@ def _forces(phase: Phase, attacker: Side) -> list[TaskForce]:
 
 
 def offer(phase: Phase, attacker: Side, side: Side) -> Offer:
+    check_attacker(phase, attacker)
+
     def planes(air: dict[str, int]) -> str:
         return ", ".join(f"{n} {phase.aircraft_types[k].name}" for k, n in air.items()) or "no aircraft"
 
@@ -135,6 +152,7 @@ def offer(phase: Phase, attacker: Side, side: Side) -> Offer:
 
 def check_choice(phase: Phase, attacker: Side, side: Side, c: Choice) -> None:
     """Raise ValueError with the reason if the player cannot make this choice."""
+    check_attacker(phase, attacker)
     price = {e.key: e.points for e in phase.extras[side]}
     for k in c.extras:
         if k not in price:
@@ -159,6 +177,7 @@ def _draw(seed: int, purpose: str) -> random.Random:
 
 def draw_choice(phase: Phase, attacker: Side, side: Side, seed: int) -> Choice:
     """The computer's choice: extras in random order until no more fit, and an attacker's objective."""
+    check_attacker(phase, attacker)
     left, bought = phase.points[attacker][side], []
     for e in _draw(seed, f"extras:{side}").sample(phase.extras[side], len(phase.extras[side])):
         if e.points <= left:
@@ -176,6 +195,7 @@ def _start(point: Pos, rng: random.Random) -> Pos:
 
 def build(phase: Phase, attacker: Side, choices: dict[Side, Choice], seed: int) -> GameState:
     """A new game. An extra that the phase file no longer has is left out. The caller checks the objective."""
+    check_attacker(phase, attacker)
     bought = [e for side in Side for e in phase.extras[side] if e.key in choices[side].extras]
     goal = next(t for t in phase.targets[attacker] if t.key == choices[attacker].objective)
     task_forces = [t.model_copy(deep=True) for t in [*_forces(phase, attacker), *(e.force for e in bought if e.force)]]
