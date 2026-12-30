@@ -12,6 +12,7 @@ const Decks = {
   preview: null, // last good answer: { forecast, decks }
   stale: false, // true while it does not match the draft
   error: null, // why the server refuses the draft
+  wrong: null, // the order that it means, when the answer says so
   failed: false, // true after a request with no answer; it asks again
   routes: new Map(), // the way by sea for a move, by the move as JSON
   key: null, turn: null, timer: null, newest: 0,
@@ -41,7 +42,9 @@ const Decks = {
       for (const o of JSON.parse(body).moves) if (preview.routes[o.tf_id]) this.routes.set(JSON.stringify(o), preview.routes[o.tf_id]);
     } catch (err) {
       if (mine !== this.newest) return;
-      this.error = err.status === 422 ? err.message : null;
+      const at = wrongOrder(err, draft);
+      this.error = err.status === 422 ? (at ? at.text : err.message) : null;
+      this.wrong = at?.order ?? null;
       this.failed = !this.error;
       if (!this.error) this.timer = setTimeout(() => this.ask(draft, mine), PREVIEW_RETRY_MS);
     }
@@ -53,6 +56,14 @@ const Decks = {
     return { deck: this.preview?.decks[name] ?? ship.deck, forecast: this.preview?.forecast[name] ?? S.d.forecast[name] ?? { blocks: [], conflicts: [] } };
   },
 };
+
+const FIELD_WORDS = { count: "Planes", fighters: "Fighters", speed_kn: "Speed", bearing_from: "Bearing from", bearing_to: "Bearing to" };
+/** The order in `draft` that an error is about, and the reason in words. */
+function wrongOrder(err, draft) {
+  const i = err.loc?.findIndex((k) => Array.isArray(draft[k])) ?? -1;
+  const order = i >= 0 && draft[err.loc[i]][err.loc[i + 1]];
+  return order ? { order, text: `${FIELD_WORDS[err.loc.at(-1)] ?? err.loc.at(-1)}: ${err.message}` } : null;
+}
 
 /** Run `draw` and put back what the player was typing. */
 function keepInputs(draw) {

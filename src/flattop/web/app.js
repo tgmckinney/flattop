@@ -533,7 +533,7 @@ function drawMap() {
     const el = h("div", { class: `mk ${u.id === S.selected ? "sel" : ""} ${sunk ? "sunk" : ""}`, title: u.name },
       h("div", { class: `sym ${isTf(u) ? "tf" : "base"} ${u.side}` }),
       h("span", { class: "tag" }, isTf(u) ? u.name.replace(/\s*\(.*\)/, "") : u.name));
-    el.addEventListener("click", (e) => { e.stopPropagation(); select(u.id); });
+    el.addEventListener("click", (e) => { e.stopPropagation(); if (S.picking === "search" && u.id !== S.selected) aimSearch(u.pos); else select(u.id); });
     add(el, u.pos);
   }
   for (const c of S.d.contacts) {
@@ -542,7 +542,7 @@ function drawMap() {
     const targeted = S.form.strike?.target === c.id && S.selected;
     const el = h("div", { class: `mk contact ${targeted ? "sel" : ""}`, style: `color:${color}`, title: `${c.description} (click to target)` },
       h("div", { class: "sym ring" }), h("span", { class: "tag" }, label));
-    el.addEventListener("click", (e) => { e.stopPropagation(); targetContact(c.id); });
+    el.addEventListener("click", (e) => { e.stopPropagation(); if (S.picking === "search") aimSearch(c.estimated_pos); else targetContact(c.id); });
     add(el, c.estimated_pos);
   }
   for (const m of S.d.strikes) {
@@ -583,6 +583,7 @@ function targetContact(id) {
 function onMapClick(e) {
   if (!S.picking || !S.selected) return;
   const p = { lat: +e.lngLat.lat.toFixed(3), lon: +wrapLon(e.lngLat.lng).toFixed(3) };
+  if (S.picking === "search") return aimSearch(p);
   if (S.picking === "aim") {
     S.form.strike.aim = p;
     stopPicking();
@@ -591,6 +592,13 @@ function onMapClick(e) {
   const tf = unit(S.selected);
   const speed = +($("#speed")?.value || tf.speed_kn || 12);
   S.draft.moves = S.draft.moves.filter((o) => o.tf_id !== tf.id).concat({ tf_id: tf.id, waypoint: p, speed_kn: speed });
+  stopPicking();
+  render();
+}
+/** Turn the search toward a point. */
+function aimSearch(p) {
+  S.form.search.mid = Math.round(bearing(unit(S.selected).pos, p)) % 360;
+  setArc(S.form.search);
   stopPicking();
   render();
 }
@@ -775,22 +783,60 @@ function airOrders(u, carriers) {
   return sec.childElementCount ? sec : "";
 }
 
+const DEG_PER_PLANE = 10; // as in flattop.engine
+const turn = (deg) => ((deg % 360) + 360) % 360;
+const arcWidth = (f) => turn(f.bearing_to - f.bearing_from) || 360;
+/** Lay the arc around `mid`: what the planes can cover, and `extra` degrees more. Typed bearings have no `mid`. */
+function setArc(f) {
+  if (f.mid == null) return;
+  const w = Math.min(360, Math.max(1, f.count) * DEG_PER_PLANE + f.extra);
+  Object.assign(f, { bearing_from: turn(f.mid - w / 2), bearing_to: turn(f.mid + w / 2) });
+}
+function widen(f, by) {
+  const w = arcWidth(f);
+  if (f.mid == null) f.mid = turn(f.bearing_from + w / 2);
+  f.extra = Math.max(0, w + by - f.count * DEG_PER_PLANE);
+  setArc(f);
+  render();
+}
+const coverText = (f) => {
+  const w = arcWidth(f), part = (f.count * DEG_PER_PLANE) / w;
+  return `${w}° wide, ${part >= 1 ? "full" : `${Math.round(100 * part)}%`} coverage`;
+};
+
 function searchForm(u, carriers) {
   const from = [...Object.keys(u.air).map((k) => ({ aircraft: k, ship: null, n: u.air[k] })),
     ...carriers.flatMap((s) => Object.entries(s.deck.below).map(([k, n]) => ({ aircraft: k, ship: s.name, n })))]
     .filter((x) => x.n > 0 && S.d.types[x.aircraft]?.search_radius_nm > 0);
   if (!from.length) return [];
-  const f = (S.form.search ??= { aircraft: from[0].aircraft, ship: from[0].ship, count: Math.min(4, from[0].n), bearing_from: 0, bearing_to: 40 });
-  const upd = (k) => (e) => { f[k] = +e.target.value; drawMap(); };
+  const f = (S.form.search ??= { aircraft: from[0].aircraft, ship: from[0].ship, count: Math.min(4, from[0].n), mid: Math.min(4, from[0].n) * DEG_PER_PLANE / 2, extra: 0 });
+  if (f.bearing_from == null) setArc(f);
+  const box = (k, label) => h("input", { type: "number", "aria-label": label, value: f[k], oninput: (e) => { f[k] = +e.target.value; f.mid = null; show(); } });
+  const ends = { bearing_from: box("bearing_from", "Bearing from"), bearing_to: box("bearing_to", "Bearing to") };
+  const cover = h("div", { class: "small coverage", role: "status" });
+  const narrower = h("button", { onclick: () => widen(f, -DEG_PER_PLANE) }, "Narrower"), wider = h("button", { onclick: () => widen(f, DEG_PER_PLANE) }, "Wider");
+  const send = h("button", { onclick: () => {
+    const { mid, extra, ...order } = f;
+    S.draft.searches.push({ source_id: u.id, ...order, bearing_from: turn(f.bearing_from), bearing_to: turn(f.bearing_to) });
+    S.form.search = null; stopPicking(); render();
+  } }, "Add search");
+  const fill = () => {
+    cover.textContent = coverText(f);
+    narrower.disabled = arcWidth(f) <= f.count * DEG_PER_PLANE;
+    wider.disabled = arcWidth(f) >= 360;
+    send.disabled = !(f.count >= 1);
+  };
+  const show = () => { fill(); drawMap(); }; // the box that the player types in stays as it is
+  fill();
   return [h("h2", {}, "Search"),
     h("div", { class: "row" },
       h("select", { "aria-label": "Search aircraft", onchange: (e) => { const x = from[+e.target.value]; f.aircraft = x.aircraft; f.ship = x.ship; drawMap(); } },
         from.map((x, i) => h("option", { value: i, selected: x.aircraft === f.aircraft && x.ship === f.ship }, `${x.n} ${x.aircraft}${x.ship ? `, ${x.ship}` : ""} (${S.d.types[x.aircraft].search_radius_nm} nm)`))),
-      "×", h("input", { type: "number", min: 1, "aria-label": "Search planes", value: f.count, oninput: upd("count") })),
-    h("div", { class: "row" }, "Bearing", h("input", { type: "number", min: 0, max: 359, "aria-label": "Bearing from", value: f.bearing_from, oninput: upd("bearing_from") }), "° to",
-      h("input", { type: "number", min: 0, max: 359, "aria-label": "Bearing to", value: f.bearing_to, oninput: upd("bearing_to") }), "°",
-      h("button", { onclick: () => { S.draft.searches.push({ source_id: u.id, ...f }); S.form.search = null; render(); } }, "Add search")),
-    h("div", { class: "muted small" }, `About 10° of arc per aircraft.${f.ship ? " Scouts from a carrier need the deck." : ""}`)];
+      "×", h("input", { type: "number", min: 1, "aria-label": "Search planes", value: f.count, oninput: (e) => { f.count = +e.target.value; setArc(f); for (const k in ends) ends[k].value = f[k]; show(); } })),
+    h("div", { class: "row" }, h("button", { class: S.picking === "search" ? "active" : "", onclick: () => pickOnMap("search") }, S.picking === "search" ? "Click the map…" : "Aim on map"), narrower, wider),
+    cover,
+    h("div", { class: "row" }, "Bearing", ends.bearing_from, "° to", ends.bearing_to, "°", send),
+    h("div", { class: "muted small" }, `Each plane covers ${DEG_PER_PLANE}°. A wider arc makes each ship harder to find.${f.ship ? " Scouts from a carrier need the deck." : ""}`)];
 }
 
 /** `decks` are the places planes leave from: each open carrier, or the base itself. */
@@ -838,13 +884,12 @@ const headStarts = () => {
   const some = Object.entries(S.d.headStart ?? {}).filter(([, n]) => n).map(([side, n]) => `${side === "japan" ? "Japan" : "Allies"} ${n}`);
   return some.length ? ` Head start: ${some.join(", ")}.` : "";
 };
-function ordersPanel() {
-  const st = S.body.status;
+/** Each order that is not sent yet: the order, its text, and how to remove it. */
+function orderItems() {
   const d = S.draft;
-  const place = (o) => [o.ship, ...Object.keys(o.parts ?? {}), unit(o.tf_id ?? o.unit_id ?? o.source_id).name].filter(Boolean);
   const when = { launch: "", deck: ", wait on deck", below: ", wait below" };
   const target = (o) => o.contact_id ?? (o.aim ? `a map point, ${fmtPos(o.aim)},` : "no target yet,");
-  const items = [
+  return [
     ...d.moves.map((o, i) => [o, `${unit(o.tf_id).name}: ${o.waypoint ? `to ${fmtPos(o.waypoint)} at ${o.speed_kn} kn` : "stop"}`, () => d.moves.splice(i, 1)]),
     ...d.cap.map((o, i) => [o, `${o.ship ?? unit(o.unit_id).name}: ${o.fighters} on CAP`, () => d.cap.splice(i, 1)]),
     ...d.decks.map((o, i) => [o, deckOrderText(o), () => d.decks.splice(i, 1)]),
@@ -852,8 +897,14 @@ function ordersPanel() {
     ...d.strikes.map((o, i) => [o, o.parts ? `${unit(o.source_id).name}: strike ${target(o)} with ${Object.entries(o.parts).map(([s, a]) => `${airText(a)} from ${s}`).join("; ")}${when[o.when]}`
       : `${unit(o.source_id).name}: strike ${o.contact_id} with ${airText(o.aircraft)}`, () => d.strikes.splice(i, 1)]),
   ];
+}
+const orderText = (order) => orderItems().find(([o]) => o === order)[1];
+
+function ordersPanel() {
+  const st = S.body.status, items = orderItems();
+  const place = (o) => [o.ship, ...Object.keys(o.parts ?? {}), unit(o.tf_id ?? o.unit_id ?? o.source_id).name].filter(Boolean);
   // The server names the ship or force in its reason: show it with the last order for that name.
-  const refused = Decks.error && (items.findLast(([o]) => place(o).some((n) => Decks.error.startsWith(n))) ?? items.at(-1));
+  const refused = Decks.error && (items.find(([o]) => o === Decks.wrong) ?? items.findLast(([o]) => place(o).some((n) => Decks.error.startsWith(n))) ?? items.at(-1));
   const blocked = st.awaiting_umpire || st.finished;
   const mineIn = st.submitted.includes(st.role);
   return h("section", {}, h("h2", {}, "Orders this phase"),
@@ -983,7 +1034,10 @@ async function submit(advance) {
     if (S.body.status.phase !== before) S.draft = emptyDraft();
     S.form = { search: null, strike: null };
     await afterUpdate();
-  } catch (err) { toast(err.message); }
+  } catch (err) {
+    const at = wrongOrder(err, S.draft);
+    toast(at ? `${orderText(at.order)}. ${at.text}` : err.message);
+  }
 }
 async function force(advance) {
   try { S.body = await post(`/api/seats/${seat}/advance`, { advance }); await afterUpdate(); }
