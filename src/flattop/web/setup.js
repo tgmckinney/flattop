@@ -40,7 +40,8 @@ const Setup = {
   /** Add open play to the form. Returns `read`, which gives the part of the request for it, or null for a scenario. */
   async form(form) {
     const box = $("#open-play"), sel = form.scenario, prefix = "open:";
-    for (const [key, { name }] of Object.entries(await api("/api/open-play"))) sel.append(h("option", { value: prefix + key }, `Open play: ${name}`));
+    const phases = await api("/api/open-play"), sides = [...form.attacker.options];
+    for (const [key, { name }] of Object.entries(phases)) sel.append(h("option", { value: prefix + key }, `Open play: ${name}`));
     const isOpen = () => sel.value.startsWith(prefix), solo = () => form.mode.value === "solo";
     let turn = 0;
     const draw = (offer) => {
@@ -56,6 +57,12 @@ const Setup = {
       for (const el of form.querySelectorAll('[data-for="scenario"]')) el.hidden = isOpen();
       form.dispatchEvent(new Event("scenario"));
       if (!isOpen()) return;
+      const { attackers } = phases[sel.value.slice(prefix.length)], was = form.attacker.value;
+      form.attacker.replaceChildren(...sides.filter((o) => attackers.includes(o.value)));
+      if (attackers.includes(was)) form.attacker.value = was;
+      form.attacker.closest("label").hidden = attackers.length === 1;
+      $("#one-attacker").hidden = attackers.length > 1;
+      $("#one-attacker").textContent = attackers[0] === "japan" ? "Japan attacks. The Allies defend." : "The Allies attack. Japan defends.";
       if (!solo()) return draw(null);
       try {
         const offer = await api(`/api/open-play/${sel.value.slice(prefix.length)}/${form.attacker.value}/${form.solo_side.value}`);

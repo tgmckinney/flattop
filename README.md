@@ -86,9 +86,9 @@ A scenario has an optional `area`: `west`, `east`, `south` and `north` in degree
 
 ## Open play
 
-Open play builds a new battle from a phase of the war, the choices of the players and a seed. The first phase is August 1942. The design is in `docs/superpowers/specs/2026-12-30-open-play-august-design.md`.
+Open play builds a new battle from a phase of the war, the choices of the players and a seed. There are two phases: May 1942 (Coral Sea) and August 1942. The designs are in `docs/superpowers/specs/2026-12-30-open-play-august-design.md` and `2026-12-30-open-play-may-design.md`.
 
-- `phases/<key>.json` holds everything that belongs to a phase: time, area, forces, bases, possible targets, extras with prices, points to spend, head start and start points. A new phase is a new file.
+- `phases/<key>.json` holds everything that belongs to a phase: time, area, forces, bases, possible targets, extras with prices, points to spend, head start and start points. A new phase is a new file. A side can attack only if the file has `targets` for it: in May 1942 only Japan attacks.
 - `openplay.py` checks a choice and builds the start. The same phase, choices and seed give the same start. Weather, start points, the target and the extras of the bot each use their own random draw.
 - Nothing that the defender can see at the start depends on the target. Points to spend, head start, start points and speed can depend on the attacker, never on the target. The exception is `load_points`, the attacker's points for each load that lands: it is different for each target, and both sides see all three. Keep this rule when you edit a phase file: `tests/test_openplay.py` checks it.
 
@@ -97,7 +97,7 @@ Open play builds a new battle from a phase of the war, the choices of the player
 - **Solo:** also send `open.choice`: `{"extras": ["wasp"], "objective": null}`. Only an attacker has an objective. The bot draws its own choice, and the game starts at once.
 - **Two players:** the game waits for setup. `GET /api/seats/<token>` then has `setup` in place of `status` and `view`. Each player sends a choice to `POST /api/seats/<token>/setup`, which is final. The last one starts the game. Until then every other path of the game answers 409. An umpire sees both choices and cannot make them.
 
-`GET /api/open-play` lists the phases. `GET /api/open-play/<phase>/<attacker>/<side>` gives what a side can choose.
+`GET /api/open-play` lists the phases, each with its name and the sides that can attack. `GET /api/open-play/<phase>/<attacker>/<side>` gives what a side can choose.
 
 To measure the balance for each attacker and target, run `uv run python -m flattop.balance 24 open`.
 

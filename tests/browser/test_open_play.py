@@ -211,3 +211,53 @@ def test_extras_that_a_new_attacker_makes_too_expensive_are_dropped(open_page):
     expect(page.get_by_text(f"Points left: {POINTS}")).to_be_visible()
     page.get_by_role("button", name="Create game").click()
     expect(page.locator("#seat-links a").first).to_be_visible()
+
+
+MAY = "Open play: May 1942 (Coral Sea)"
+
+
+def test_may_has_no_attacker_choice(open_page, site):
+    page = open_page("/")
+    scenario, attacker = page.locator("select[name=scenario]"), page.get_by_label("Attacker")
+    scenario.select_option(label=OPEN)
+    expect(page.locator("#one-attacker")).to_be_hidden()
+    attacker.select_option("allied")
+    expect(page.get_by_label("Wasp group")).to_be_visible()
+    scenario.select_option(label=MAY)
+    expect(attacker).to_be_hidden()
+    expect(page.locator("#one-attacker")).to_have_text("Japan attacks. The Allies defend.")
+    expect(page.get_by_label("12 B-25 at Port Moresby")).to_be_visible()
+    expect(page.get_by_text("Your objective")).to_have_count(0)
+    page.get_by_role("button", name="Create game").click()
+    href = page.locator("#seat-links a").first.get_attribute("href")
+    assert state(site, href.split("seat=")[1]).open.attacker is Side.JAPAN
+    scenario.select_option(label=OPEN)
+    expect(attacker).to_be_visible()
+    expect(attacker.locator("option")).to_have_text(["Japan", "Allied"])
+
+
+def test_the_allies_in_may_see_three_targets(open_page):
+    page = open_page("/")
+    page.locator("select[name=scenario]").select_option(label=MAY)
+    page.get_by_label("12 B-25 at Port Moresby").check()
+    page.get_by_role("button", name="Create game").click()
+    page.locator("#seat-links a").first.click()
+    expect(panel(page)).to_contain_text("Japan will land at one of these places.")
+    expect(page.locator(".mk.target")).to_have_text(["Target: Tulagi", "Target: Milne Bay", "Target: Port Moresby"])
+    expect(page.locator(".mk.target.own")).to_have_count(0)
+    expect(panel(page)).not_to_contain_text("objective")
+
+
+def test_two_players_set_up_may_on_their_own_links(open_page, site):
+    seats = site.new_game(mode="two_player", open={"phase": "may_1942", "attacker": "japan"})
+    a, j = open_page(f"/?seat={seats['allied']}"), open_page(f"/?seat={seats['japan']}")
+    expect(panel(a)).to_contain_text("You defend. The enemy will land at Tulagi, Milne Bay or Port Moresby.")
+    expect(panel(a)).to_contain_text("Lexington")
+    a.get_by_role("button", name="Ready").click()
+    j.get_by_label("Tulagi").check()
+    j.get_by_label("Light cruisers Tenryu").check()
+    j.get_by_role("button", name="Ready").click()
+    for page in (a, j):
+        expect(page.locator("#status")).to_contain_text("phase 1")
+    expect(panel(j)).to_contain_text("Your objective: Tulagi")
+    expect(panel(a)).not_to_contain_text("Your objective")
