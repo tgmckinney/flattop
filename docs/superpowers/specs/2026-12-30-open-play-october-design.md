@@ -61,8 +61,8 @@ A landing at Guadalcanal by the Allies is at a base that they hold. A test on 20
 | Carrier Striking Force | *Shokaku*, *Zuikaku*, *Zuiho*, *Kumano*, *Hatsukaze*, *Yukikaze*, *Maikaze*, *Hamakaze*, *Amatsukaze*, *Tokitsukaze*, *Arashi*, *Teruzuki* | *Shokaku* 20 A6M, 21 D3A, 24 B5N; *Zuikaku* 20 A6M, 23 D3A, 20 B5N; *Zuiho* 20 A6M, 9 B5N | 3°S 164°E |
 | *Junyo* group | *Junyo*, *Kuroshio*, *Hayashio* | 22 A6M, 19 D3A, 4 B5N | 2.5°S 162°E |
 | Vanguard (Abe) | *Hiei*, *Kirishima*, *Tone*, *Chikuma*, *Suzuya*, *Nagara*, *Makigumo*, *Akigumo*, *Urakaze*, *Kazagumo*, *Yugumo*, *Tanikaze*, *Isokaze* | floatplanes | 4°S 164°E |
-| Allied landing force | *McCawley*, *Zeilin* and one more transport **(call)**, 3 destroyers **(call)** | none | 18°S 161.5°E |
-| Japanese landing force | 3 transports and 4 destroyers **(call)** | none | 3.5°S 157.5°E |
+| Allied landing force | *McCawley*, *Zeilin*, *Crescent City* **(call)**, *Sterett*, *Nicholas* and *Lansdowne* **(call for the last two)** | none | 18°S 161.5°E |
+| Japanese landing force | *Sado Maru*, *Nankai Maru*, *Sakito Maru*, *Samidare*, *Yudachi*, *Harusame*, *Murasame* **(call: from the convoy of 13 to 15 October)** | none | 3.5°S 157.5°E |
 
 - Air groups are the counts of NavWeaps for 26 October. Where Wikipedia differs, it is by a few planes. One D4Y1 on *Shokaku* is left out **(call)**.
 - Each side has three transports for every target, as in August and May: the number would tell the target.
@@ -87,7 +87,7 @@ Prices are first values. All extras of a side must cost at least 1.4 times its p
 
 | Allied extra | Points |
 |---|---|
-| *Washington* with *San Francisco*, *Helena*, *Atlanta* and 6 destroyers (Task Force 64). Wikipedia gives one heavy cruiser, two light cruisers and six destroyers, without names. **The build must confirm each name** | 8 |
+| *Washington* with *San Francisco*, *Helena*, *Atlanta*, *Benham*, *Aaron Ward*, *Fletcher* and *Lardner* (Task Force 64). *Atlanta*'s page names the first four together before 26 October. The destroyers were with her off Lunga Point on 30 October. The force had six; no page read names the other two | 8 |
 | More F4F at Henderson Field **(estimate)** | 3 |
 | More SBD at Henderson Field **(estimate)** | 4 |
 | 6 more PBY at Ndeni **(estimate)** | 2 |
@@ -98,13 +98,13 @@ Prices are first values. All extras of a side must cost at least 1.4 times its p
 | *Atago*, *Takao*, *Myoko*, *Maya*, with *Isuzu*, *Makinami*, *Kawakaze*, *Suzukaze*, *Naganami*, *Umikaze* and *Takanami* | 8 |
 | More G4M at Rabaul **(estimate)** | 4 |
 | More H6K at Shortland **(estimate)** | 2 |
-| 2 more destroyers with the landing force **(call)** | 3 |
+| *Shigure* and *Shiratsuyu* with the landing force **(call)** | 3 |
 
 *Hiyo* is left out (the user's decision): she left for Truk on 22 October with engine trouble. P-38s at Milne Bay are left out: they came in November. More A6M at Buin are left out: Henderson Field is 303 nm away and they reach 250. *Wasp* (sunk on 15 September) and *Saratoga* (in repair) are left out.
 
 ## New ships and aircraft
 
-- Classes with ratings and a drawing: *South Dakota*, *Junyo*, *Helena* and *Fletcher* (the last two only if *Washington*'s group needs them). *Zuiho* uses *Shoho*'s class, *Barton* uses *Benson*'s.
+- Classes with ratings and a drawing: *South Dakota*, *Junyo*, *Helena*, *Fletcher*. *Zuiho* uses *Shoho*'s class, *Barton* uses *Benson*'s.
 - No new aircraft: the P-39 came with May.
 
 ## The bot
@@ -122,7 +122,7 @@ Prices are first values. All extras of a side must cost at least 1.4 times its p
 
 ## Sources
 
-[NavWeaps, Santa Cruz](https://www.navweaps.com/index_oob/OOB_WWII_Pacific/OOB_WWII_Santa-Cruz.php), [Santa Cruz Islands order of battle](https://en.wikipedia.org/wiki/Santa_Cruz_Islands_order_of_battle), [US Army history, chapter 6](https://ibiblio.org/hyperwar/USA/USA-P-Guadalcanal/USA-P-Guadalcanal-6.html), [AAF history, volume IV](https://www.ibiblio.org/hyperwar/AAF/IV/AAF-IV-2.html), [Battle for Henderson Field](https://en.wikipedia.org/wiki/Battle_for_Henderson_Field). Read on 2026-12-30, some parts only as a summary. The dates for *Wasp* and *Saratoga* are from memory; the build checks them.
+[NavWeaps, Santa Cruz](https://www.navweaps.com/index_oob/OOB_WWII_Pacific/OOB_WWII_Santa-Cruz.php), [Santa Cruz Islands order of battle](https://en.wikipedia.org/wiki/Santa_Cruz_Islands_order_of_battle), [US Army history, chapter 6](https://ibiblio.org/hyperwar/USA/USA-P-Guadalcanal/USA-P-Guadalcanal-6.html), [AAF history, volume IV](https://www.ibiblio.org/hyperwar/AAF/IV/AAF-IV-2.html), [Battle for Henderson Field](https://en.wikipedia.org/wiki/Battle_for_Henderson_Field). Read on 2026-12-30, some parts only as a summary. The build read the Wikipedia pages of the ships and the combinedfleet.com records of the Japanese destroyers. They confirm that *Wasp* sank on 15 September and that *Saratoga* was torpedoed on 31 August and in repair in October. The Navy's own ship histories could not be read.
 
 ## Left to the builder
 
