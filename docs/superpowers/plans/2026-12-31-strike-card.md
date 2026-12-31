@@ -35,7 +35,7 @@
 
 **Files:**
 - Modify: `src/flattop/engine.py` (`_apply_deck`, `acquire_nm`), `src/flattop/model.py` (`front_over`)
-- Test: `tests/test_deck.py`, `tests/test_weather.py` (or the file that tests `acquire_nm` now)
+- Test: `tests/test_deck.py`, `tests/test_weather.py`
 
 **Interfaces:**
 - Produces: `engine.find_nm(state: GameState, pos: Pos, at: datetime) -> float`; `GameState.front_over(p: Pos, t: datetime | None = None) -> Front | None`. `acquire_nm(state, tf)` returns `find_nm(state, tf.pos, state.time)`.
@@ -56,7 +56,7 @@
 **Files:**
 - Create: `src/flattop/strikeplan.py`
 - Modify: `src/flattop/forecast.py` (keep each strike's departure and each force's place per tick), `src/flattop/store.py` (`preview`), `src/flattop/server.py`
-- Test: `tests/test_strikeplan.py`, `tests/test_api.py` (or the file that tests `/preview` now)
+- Test: `tests/test_strikeplan.py`, `tests/test_server.py`
 
 **Interfaces:**
 - Consumes: `engine.find_nm`, `engine._aim`, `contacts.estimate`, `wind.launch_place`, `deck.move_minutes`.
