@@ -5,7 +5,7 @@ import pytest
 from test_engine import AUTO, JP, US, staged
 
 from flattop.bot import bot_orders
-from flattop.engine import advance, search_p
+from flattop.engine import advance, find_nm, search_p
 from flattop.geo import Pos, destination, distance_nm
 from flattop.model import Contact, Front, GameState
 from flattop.orders import Orders, SearchOrder, StrikeOrder
@@ -136,3 +136,15 @@ def test_weather_across_the_date_line():
     for f in generate_weather(s, 7) + generate_weather(s, 8):
         assert 177 <= abs(f.pos.lon) <= 180
         assert ("east" in f.name) <= (f.pos.lon < 0) and ("west" in f.name) <= (f.pos.lon > 0)
+
+
+def test_how_close_a_strike_must_come_to_find_a_group():
+    s = staged(load_scenario("eastern_solomons"))
+    day, kb = s.time.replace(hour=12, minute=0), s.tf("KB").pos
+    s.weather = [Front(id="WX", name="w", pos=kb, at=day, radius_nm=60, drift_deg=0, drift_kn=20, acquire_nm=10)]
+    clear = destination(kb, 90, 200)
+    assert find_nm(s, clear, day) == 30 and find_nm(s, clear, day.replace(hour=2)) == 8
+    assert find_nm(s, kb, day) == 10
+    assert find_nm(s, kb, day + timedelta(hours=4)) == 30, "the front has drifted away"
+    s.weather[0].drift_kn = 0
+    assert find_nm(s, kb, day.replace(hour=2)) == 8, "night is worse than this cloud"

@@ -466,7 +466,8 @@ def _apply_deck(state: GameState, side: Side, o: DeckOrder) -> None:
                 continue
             if o.contact_id is not None or o.aim is not None:
                 q.contact_id, q.aim = o.contact_id, o.aim
-            q.when, q.told, q.clearing = o.when or q.when, None, False
+            q.when, q.told = o.when or q.when, None
+            q.clearing = q.when == "below" and bool(q.up)
 
 
 def _depart(state: GameState, u: Unit, strike_id: str, aircraft: Planes, parts: dict[str, Planes],
@@ -705,8 +706,13 @@ def search_p(state: GameState, base: float, tf: TaskForce) -> float:
 
 def acquire_nm(state: GameState, tf: TaskForce) -> float:
     """How close a strike must come to `tf` to find it."""
-    nm = ACQUIRE_NM_DAY if state.is_day() else ACQUIRE_NM_NIGHT
-    f = state.front_over(tf.pos)
+    return find_nm(state, tf.pos, state.time)
+
+
+def find_nm(state: GameState, pos: Pos, at: datetime) -> float:
+    """How close a strike must come to a group at this place and time to find it."""
+    nm = ACQUIRE_NM_DAY if state.is_day(at) else ACQUIRE_NM_NIGHT
+    f = state.front_over(pos, at)
     return min(nm, f.acquire_nm) if f else nm
 
 
