@@ -1,6 +1,6 @@
 # Open play: October 1942 (Santa Cruz)
 
-Status: draft. Second half of project 4 of 4 for open play. It builds on the designs for August and May 1942.
+Status: approved by the user on 2026-12-30, with *Hiyo* left out. Second half of project 4 of 4 for open play. It builds on the designs for August and May 1942.
 
 ## Intent
 
@@ -87,25 +87,24 @@ Prices are first values. All extras of a side must cost at least 1.4 times its p
 
 | Allied extra | Points |
 |---|---|
-| *Washington* with cruisers and destroyers (Task Force 64). **The build must find a source for the ships** | 8 |
+| *Washington* with *San Francisco*, *Helena*, *Atlanta* and 6 destroyers (Task Force 64). Wikipedia gives one heavy cruiser, two light cruisers and six destroyers, without names. **The build must confirm each name** | 8 |
 | More F4F at Henderson Field **(estimate)** | 3 |
 | More SBD at Henderson Field **(estimate)** | 4 |
 | 6 more PBY at Ndeni **(estimate)** | 2 |
 
 | Japanese extra | Points |
 |---|---|
-| *Hiyo*, with 21 A6M, 18 D3A, 9 B5N. She left for Truk on 22 October with engine trouble | 12 |
 | *Kongo* and *Haruna*, with *Oyashio* and *Kagero* | 8 |
-| *Atago*, *Takao*, *Myoko*, *Maya*, with *Isuzu* and 6 destroyers | 8 |
+| *Atago*, *Takao*, *Myoko*, *Maya*, with *Isuzu*, *Makinami*, *Kawakaze*, *Suzukaze*, *Naganami*, *Umikaze* and *Takanami* | 8 |
 | More G4M at Rabaul **(estimate)** | 4 |
 | More H6K at Shortland **(estimate)** | 2 |
 | 2 more destroyers with the landing force **(call)** | 3 |
 
-P-38s at Milne Bay are left out: they came in November. More A6M at Buin are left out: Henderson Field is 303 nm away and they reach 250. *Wasp* (sunk on 15 September) and *Saratoga* (in repair) are left out.
+*Hiyo* is left out (the user's decision): she left for Truk on 22 October with engine trouble. P-38s at Milne Bay are left out: they came in November. More A6M at Buin are left out: Henderson Field is 303 nm away and they reach 250. *Wasp* (sunk on 15 September) and *Saratoga* (in repair) are left out.
 
 ## New ships and aircraft
 
-- Classes with ratings and a drawing: *South Dakota*, *Junyo* (also *Hiyo*). *Zuiho* uses *Shoho*'s class, *Barton* uses *Benson*'s.
+- Classes with ratings and a drawing: *South Dakota*, *Junyo*, *Helena* and *Fletcher* (the last two only if *Washington*'s group needs them). *Zuiho* uses *Shoho*'s class, *Barton* uses *Benson*'s.
 - No new aircraft: the P-39 came with May.
 
 ## The bot
