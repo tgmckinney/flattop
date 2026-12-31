@@ -31,11 +31,14 @@ def row(page: Page, name: str):
 
 def inside(page: Page, *locators) -> None:
     """Every one of these is fully in the window, and nothing is on top of its middle."""
-    size = page.viewport_size
     for x in locators:
-        b = x.bounding_box()
-        assert b and b["x"] >= 0 and b["y"] >= 0 and b["x"] + b["width"] <= size["width"] and b["y"] + b["height"] <= size["height"], (x, b)
-        assert x.evaluate("e => { const r = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }"), x
+        for tries_left in range(20, -1, -1):  # a new drawing can replace the element between the search and the look
+            found = x.evaluate("""e => { const r = e.getBoundingClientRect(), top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+                return { there: e.isConnected, box: [r.left, r.top, r.right, r.bottom], window: [innerWidth, innerHeight],
+                    fits: r.width > 0 && r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, clear: e.contains(top) }; }""")
+            if found["there"] or not tries_left:
+                break
+        assert found["there"] and found["fits"] and found["clear"], (x, found)
 
 
 def screen(page: Page, pos) -> tuple[float, float]:
