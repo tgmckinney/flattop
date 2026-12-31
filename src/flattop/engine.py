@@ -842,7 +842,10 @@ def _apply_result(state: GameState, e: Engagement, r: EngagementResult, out: lis
                  "sinking": "yes" if sunk else "no", "lost": str(lost_att)})
     for name in sunk:
         _emit(state, out, "ship_sunk", f"{name} has sunk.", defender, facts={"ship": name})
-    _turn_home(state, m)
+    if any(m.aircraft.values()):
+        _turn_home(state, m)
+    else:
+        state.strikes.remove(m)
 
 
 def _hit(ship: Ship, report: HitReport | Hit, at: datetime, rng: random.Random) -> None:

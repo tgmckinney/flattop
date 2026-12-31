@@ -120,6 +120,15 @@ def test_strike_losses_come_off_the_larger_part(s0):
     assert s.strikes[0].aircraft == {"D3A": 11}
 
 
+def test_a_strike_that_loses_every_plane_does_not_fly_home(s0):
+    s = strike_on(s0, "TF16", {"D3A": 9, "B5N": 6})
+    r = resolve_pending(s, s.pending[0].id, EngagementResult(attacker_losses={"D3A": 9, "B5N": 6}))
+    assert r.state.strikes == [] and not r.state.pending
+    assert any("15 of ours lost" in e.text for e in r.events)
+    some = resolve_pending(s, s.pending[0].id, EngagementResult(attacker_losses={"D3A": 9, "B5N": 5})).state
+    assert [k.phase for k in some.strikes] == ["inbound"]
+
+
 # --- crew work ---------------------------------------------------------------------------------
 
 
