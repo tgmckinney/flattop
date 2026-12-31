@@ -1,6 +1,7 @@
 """The column beside the map and the card of the selected force."""
 
 import json
+import sqlite3
 from datetime import timedelta
 
 import pytest
@@ -415,3 +416,75 @@ def test_a_phone_shows_what_the_player_asked_for(open_page, seat):
     page.get_by_role("button", name="Set waypoint").click()
     page.wait_for_timeout(100)
     assert in_view(page, "#map")
+
+
+# --- feedback ----------------------------------------------------------------------------------
+
+def feedback_box(page: Page):
+    page.get_by_role("button", name="Send feedback").click()
+    box = page.get_by_role("dialog", name="Send feedback")
+    expect(box).to_be_visible()
+    return box
+
+
+def kept(site) -> list[tuple]:
+    with sqlite3.connect(site.db) as c:
+        return c.execute("SELECT text, layout, width, height, role, phase FROM feedback ORDER BY id").fetchall()
+
+
+def test_feedback_goes_with_the_layout(open_page, site, seat):
+    page = open_page(f"/?seat={seat}", width=1280, height=800)
+    use(page, "tabs")
+    box = feedback_box(page)
+    expect(box.get_by_role("button", name="Send", exact=True)).to_be_disabled()
+    box.get_by_label("Your message").fill("The tabs hide <b>too</b> much.")
+    box.get_by_role("button", name="Send", exact=True).click()
+    expect(page.locator("#toast")).to_have_text("Thank you. Your message is sent.")
+    expect(box).to_be_hidden()
+    assert kept(site)[-1] == ("The tabs hide <b>too</b> much.", "tabs", 1280, 800, "allied", 1)
+    expect(feedback_box(page).get_by_label("Your message")).to_have_value("")
+
+
+def test_the_box_says_what_it_sends(open_page, seat):
+    page = open_page(f"/?seat={seat}", width=1280, height=800)
+    use(page, "sections")
+    box = feedback_box(page)
+    for part in ("Color sections", "1280 × 800", "Allied", "phase 1"):
+        expect(box).to_contain_text(part)
+    assert box.get_by_label("Your message").get_attribute("maxlength") == "1000"
+
+
+@pytest.mark.parametrize(("status", "body", "reason"), [(503, "{}", "Service Unavailable"), (429, '{"detail": "Limit reached."}', "Limit reached.")])
+def test_feedback_that_fails_keeps_the_text(open_page, site, seat, status, body, reason):
+    page = open_page(f"/?seat={seat}")
+    before = len(kept(site))
+    page.route("**/feedback", lambda r: r.fulfill(status=status, body=body, content_type="application/json"))
+    box = feedback_box(page)
+    box.get_by_label("Your message").fill("Keep me.")
+    box.get_by_role("button", name="Send", exact=True).click()
+    expect(box.get_by_role("alert")).to_contain_text(reason)
+    expect(box.get_by_label("Your message")).to_have_value("Keep me.")
+    page.unroute("**/feedback")
+    box.get_by_role("button", name="Send", exact=True).click()
+    expect(box).to_be_hidden()
+    assert len(kept(site)) == before + 1
+
+
+def test_escape_closes_the_box_and_keeps_the_text(open_page, seat):
+    page = open_page(f"/?seat={seat}")
+    select_tf16(page)
+    box = feedback_box(page)
+    box.get_by_label("Your message").fill("Half a thought")
+    page.keyboard.press("Escape")
+    expect(box).to_be_hidden()
+    expect(page.locator(CARD)).to_be_visible()  # Escape closes one thing
+    expect(feedback_box(page).get_by_label("Your message")).to_have_value("Half a thought")
+
+
+def test_the_umpire_can_send_feedback(open_page, site):
+    page = open_page(f"/?seat={site.new_game(mode='umpire')['umpire']}")
+    box = feedback_box(page)
+    box.get_by_label("Your message").fill("From the umpire")
+    box.get_by_role("button", name="Send", exact=True).click()
+    expect(box).to_be_hidden()
+    assert kept(site)[-1][1] == "umpire"

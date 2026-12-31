@@ -64,6 +64,12 @@
 #log.float .title { cursor: move; touch-action: none; } #log.float { z-index: 4; }
 .tight #card { bottom: 78px; max-height: calc(100% - 276px); }
 .deck-open > #log { visibility: hidden; }
+#feedback-open { padding: 2px 9px; font-size: 13px; background: none; white-space: nowrap; } #feedback-open[hidden] { display: none; }
+#feedback { width: min(460px, calc(100vw - 24px)); padding: 14px 18px; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-top: 4px solid var(--accent); border-radius: 5px; }
+#feedback::backdrop { background: rgba(6, 15, 24, .6); }
+#feedback h2 { margin: 0 0 8px; font-size: 16px; letter-spacing: 0; text-transform: none; color: var(--ink); }
+#feedback textarea { display: block; width: 100%; margin-top: 4px; padding: 6px 8px; font: inherit; color: var(--ink); background: #081624; border: 1px solid var(--line); border-radius: 4px; resize: vertical; }
+#feedback :focus-visible { outline: 2px solid #fff; outline-offset: 1px; } #feedback [role=alert]:empty { display: none; }
 @media (max-width: 760px) {
   #game { overflow-y: auto; }
   #column { width: 100%; border-left: none; } #scroll { overflow: visible; }

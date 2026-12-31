@@ -120,6 +120,7 @@ const Column = {
   header(layout) {
     const pick = $("#layout-pick"), sel = $("select", pick);
     pick.hidden = !(layout in LAYOUTS);
+    $("#feedback-open").hidden = layout === "setup";
     if (!sel.options.length) {
       sel.append(...Object.entries(LAYOUTS).map(([k, t]) => h("option", { value: k }, t)));
       sel.addEventListener("change", () => this.set(sel.value));

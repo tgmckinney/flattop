@@ -26,6 +26,7 @@ def log(page: Page):
 
 
 def box(page: Page, selector: str) -> dict:
+    expect(page.locator(selector)).to_be_visible()  # the game can still be loading
     return page.locator(selector).bounding_box()
 
 
