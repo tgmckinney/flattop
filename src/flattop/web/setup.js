@@ -2,7 +2,7 @@
 // Setup of an open play game: on the new game page for a solo game, and on each player's own link for a game for two.
 
 const Setup = {
-  draft: { extras: new Set(), objective: null },
+  draft: { extras: new Set(), objective: null, attacker: null },
   offers: null, // umpire: what each side can choose, for the names
 
   sideName: (side) => (side === "japan" ? "Japan" : "the Allies"),
@@ -14,7 +14,9 @@ const Setup = {
   keep(offer) {
     Setup.draft.extras = new Set(offer.extras.map((e) => e.key).filter((k) => Setup.draft.extras.has(k)));
     if (Setup.points(offer) > offer.points) Setup.draft.extras.clear(); // the points to spend depend on who attacks
-    if (offer.side !== offer.attacker || !offer.targets.some((t) => t.key === Setup.draft.objective)) Setup.draft.objective = null;
+    const other = Setup.draft.attacker !== offer.attacker; // both sides can have a target of the same name
+    Setup.draft.attacker = offer.attacker;
+    if (other || offer.side !== offer.attacker || !offer.targets.some((t) => t.key === Setup.draft.objective)) Setup.draft.objective = null;
   },
 
   /** The extras, with a running total. `changed` draws the page again. */
@@ -30,7 +32,7 @@ const Setup = {
 
   objective(offer, changed) {
     return offer.side === offer.attacker && h("fieldset", { class: "objective" }, h("legend", {}, "Your objective"),
-      h("div", { class: "small muted" }, "The enemy sees all three places and their values, and does not know which one you choose. Each transport carries 8 loads. A harder landing is worth more."),
+      h("div", { class: "small muted" }, "The enemy sees all three places and their values, and does not know which one you choose. Each transport carries 8 loads. A harder landing is usually worth more."),
       offer.targets.map((t) => h("label", { class: "extra" },
         h("input", { type: "radio", name: "objective", value: t.key, "aria-label": `${t.name}, ${Setup.worth(t)}`, checked: Setup.draft.objective === t.key, onchange: () => { Setup.draft.objective = t.key; changed(); } }),
         h("span", {}, t.name), h("span", { class: "price" }, Setup.worth(t)))));
@@ -42,6 +44,7 @@ const Setup = {
     const box = $("#open-play"), sel = form.scenario, prefix = "open:";
     const phases = await api("/api/open-play"), sides = [...form.attacker.options];
     for (const [key, { name }] of Object.entries(phases)) sel.append(h("option", { value: prefix + key }, `Open play: ${name}`));
+    const create = form.querySelector("button:not([type])");
     const isOpen = () => sel.value.startsWith(prefix), solo = () => form.mode.value === "solo";
     let turn = 0;
     const draw = (offer) => {
@@ -56,6 +59,7 @@ const Setup = {
       box.hidden = !isOpen();
       for (const el of form.querySelectorAll('[data-for="scenario"]')) el.hidden = isOpen();
       form.dispatchEvent(new Event("scenario"));
+      create.disabled = isOpen() && solo(); // until the offer arrives, the draft holds the choices for another battle or attacker
       if (!isOpen()) return;
       const { attackers } = phases[sel.value.slice(prefix.length)], was = form.attacker.value;
       form.attacker.replaceChildren(...sides.filter((o) => attackers.includes(o.value)));
@@ -69,6 +73,7 @@ const Setup = {
         if (mine !== turn) return; // a newer choice is on its way
         Setup.keep(offer);
         draw(offer);
+        create.disabled = false;
       } catch (err) { toast(err.message); }
     };
     for (const el of [sel, form.mode, form.solo_side, form.attacker]) el.addEventListener("change", sync);

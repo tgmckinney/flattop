@@ -135,6 +135,12 @@ def _forces(phase: Phase, attacker: Side) -> list[TaskForce]:
     return [*phase.forces, phase.landing[attacker]]
 
 
+def _extras(phase: Phase, attacker: Side, side: Side) -> list[Extra]:
+    """What the side can buy. Ships cannot join the landing force of the side that defends: it is not in the game."""
+    there = {t.id for t in _forces(phase, attacker)}
+    return [e for e in phase.extras[side] if e.ships.keys() <= there]
+
+
 def offer(phase: Phase, attacker: Side, side: Side) -> Offer:
     check_attacker(phase, attacker)
 
@@ -144,7 +150,7 @@ def offer(phase: Phase, attacker: Side, side: Side) -> Offer:
     return Offer(
         phase=phase.name, time=phase.time, end=phase.end, area=phase.area, attacker=attacker, side=side,
         points=phase.points[attacker][side], targets=phase.targets[attacker],
-        extras=[OfferedExtra(key=e.key, name=e.name, points=e.points) for e in phase.extras[side]],
+        extras=[OfferedExtra(key=e.key, name=e.name, points=e.points) for e in _extras(phase, attacker, side)],
         forces=[OfferedForce(name=t.name, text=", ".join(s.name for s in t.ships)) for t in _forces(phase, attacker) if t.side is side],
         bases=[OfferedForce(name=b.name, text=planes(b.air)) for b in phase.bases if b.side is side],
     )
@@ -153,7 +159,7 @@ def offer(phase: Phase, attacker: Side, side: Side) -> Offer:
 def check_choice(phase: Phase, attacker: Side, side: Side, c: Choice) -> None:
     """Raise ValueError with the reason if the player cannot make this choice."""
     check_attacker(phase, attacker)
-    price = {e.key: e.points for e in phase.extras[side]}
+    price = {e.key: e.points for e in _extras(phase, attacker, side)}
     for k in c.extras:
         if k not in price:
             raise ValueError(f"There is no extra {k!r} for {side}.")
@@ -179,7 +185,8 @@ def draw_choice(phase: Phase, attacker: Side, side: Side, seed: int) -> Choice:
     """The computer's choice: extras in random order until no more fit, and an attacker's objective."""
     check_attacker(phase, attacker)
     left, bought = phase.points[attacker][side], []
-    for e in _draw(seed, f"extras:{side}").sample(phase.extras[side], len(phase.extras[side])):
+    extras = _extras(phase, attacker, side)
+    for e in _draw(seed, f"extras:{side}").sample(extras, len(extras)):
         if e.points <= left:
             left -= e.points
             bought.append(e.key)
@@ -196,7 +203,7 @@ def _start(point: Pos, rng: random.Random) -> Pos:
 def build(phase: Phase, attacker: Side, choices: dict[Side, Choice], seed: int) -> GameState:
     """A new game. An extra that the phase file no longer has is left out. The caller checks the objective."""
     check_attacker(phase, attacker)
-    bought = [e for side in Side for e in phase.extras[side] if e.key in choices[side].extras]
+    bought = [e for side in Side for e in _extras(phase, attacker, side) if e.key in choices[side].extras]
     goal = next(t for t in phase.targets[attacker] if t.key == choices[attacker].objective)
     task_forces = [t.model_copy(deep=True) for t in [*_forces(phase, attacker), *(e.force for e in bought if e.force)]]
     airbases = [b.model_copy(deep=True) for b in phase.bases]

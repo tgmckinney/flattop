@@ -57,7 +57,7 @@ def as_old_save(s: GameState) -> dict:
 
 def test_library_covers_the_scenario(s0):
     lib = ship_classes()
-    assert len(all_ships(s0)) == 39 and len(lib) == 41
+    assert len(all_ships(s0)) == 39 and len(lib) == 45
     for sh in all_ships(s0):
         assert lib[sh.cls].type == sh.type, sh.name
 
@@ -83,6 +83,15 @@ def test_may_classes():
         "northampton": ("CA", "allied", 183, 32.5, 4), "yubari": ("CL", "japan", 139, 35.5, 2),
         "tenryu": ("CL", "japan", 143, 33, 2), "fubuki": ("DD", "japan", 118, 34, 2),
         "mutsuki": ("DD", "japan", 103, 33, 1), "sims": ("DD", "allied", 106, 37, 3), "mahan": ("DD", "allied", 104, 37, 3)}
+
+
+def test_october_classes():
+    lib = ship_classes()
+    got = {k: (lib[k].type, lib[k].side, lib[k].length_m, lib[k].speed_kn, lib[k].aa) for k in (
+        "south_dakota", "junyo", "helena", "fletcher")}
+    assert got == {
+        "south_dakota": ("BB", "allied", 207, 27.5, 10), "junyo": ("CV", "japan", 219, 25.5, 4),
+        "helena": ("CL", "allied", 185, 32.5, 6), "fletcher": ("DD", "allied", 115, 36.5, 4)}
 
 
 def test_only_aa_and_speed_differ_from_the_generic_type():
