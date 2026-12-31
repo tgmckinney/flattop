@@ -18,6 +18,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
+from flattop import recording
 from flattop.bot import WAKE_ON as BOT_WAKE_ON
 from flattop.bot import bot_orders
 from flattop.engine import (
@@ -210,7 +211,7 @@ class Store:
         self.path = str(path)
         with self._conn() as c:
             c.execute("PRAGMA journal_mode=WAL")  # stays set in the file; Litestream backup needs WAL
-            c.executescript(SCHEMA)
+            c.executescript(SCHEMA + recording.SCHEMA)
 
     @contextmanager
     def _conn(self) -> Iterator[sqlite3.Connection]:
@@ -490,6 +491,7 @@ class Store:
             except EngineError as e:
                 raise StoreError(422, str(e)) from None
             self._save(c, game_id, phase, res)
+            recording.save(c, game_id, res.state)
             self._log(c, game_id, role, "resolve", {"engagement": engagement_id,
                                                     "result": result.model_dump(mode="json")})
         return self.seat(token)[3]
@@ -514,6 +516,7 @@ class Store:
         minutes = cfg.phase_minutes if "phase" in wanted else RUN_MAX_MINUTES  # the more cautious side wins
         solo = cfg.mode is Mode.SOLO
         remaining, start = minutes, state.time
+        recording.save(c, game_id, state, replace=False)  # where the game, or an older game's recording, starts
         while True:
             if solo:
                 enemy = cfg.solo_side.enemy
@@ -521,7 +524,7 @@ class Store:
                 self._log(c, game_id, enemy.value, "bot", {"phase": phase, "at": state.time.isoformat(),
                                                            "orders": orders[enemy].model_dump(mode="json")})
             res = step(state, orders, minutes=remaining, resolver=self.resolver(cfg), stop_on=self.interrupts(cfg),
-                       surface_resolver=self.surface_resolver(cfg))
+                       surface_resolver=self.surface_resolver(cfg), on_tick=lambda s: recording.save(c, game_id, s))
             remaining -= int((res.state.time - state.time).total_seconds() // 60)
             state, orders = res.state, {}  # the player's orders are consumed by the first step
             if not (solo and res.interrupted and not state.pending and remaining > 0

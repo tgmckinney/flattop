@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import math
 import random
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from datetime import datetime, timedelta
 from typing import Literal
 
@@ -114,8 +114,8 @@ Unit = TaskForce | Airbase
 
 
 def _emit(state: GameState, out: list[Event], kind: EventKind, text: str, *sides: Side,
-          refs: dict[str, str] | None = None) -> None:
-    ev = Event(time=state.time, kind=kind, visible_to=list(sides), text=text, refs=refs or {})
+          refs: dict[str, str] | None = None, facts: dict[str, str] | None = None) -> None:
+    ev = Event(time=state.time, kind=kind, visible_to=list(sides), text=text, refs=refs or {}, facts=facts or {})
     state.log.append(ev)
     out.append(ev)
 
@@ -472,7 +472,8 @@ def _depart(state: GameState, u: Unit, strike_id: str, aircraft: Planes, parts: 
     against = f"contact {contact_id}" if contact_id else fmt_pos(aim)
     _emit(state, out, "strike_launched",
           f"Strike {m.id} launched from {u.name}: {sum(aircraft.values())} aircraft against {against}, "
-          f"{d_nm:.0f} nm.", u.side, refs={"strike": m.id, **({"contact": contact_id} if contact_id else {})})
+          f"{d_nm:.0f} nm.", u.side, refs={"strike": m.id, **({"contact": contact_id} if contact_id else {})},
+          facts={"by": u.name, "planes": str(sum(aircraft.values()))})
 
 
 WHY = {
@@ -619,13 +620,14 @@ def _report(state: GameState, m: SearchMission, tf: TaskForce, rng: random.Rando
     _emit(state, out, "sighting",
           f"Search {m.id} ({src.name if src else '?'}) reports {desc} at {fmt_pos(pos)}{where_words(pos)}, "
           f"course {course:03.0f}, speed {speed:.0f}. Contact {c.id}.{_good_look(state, m, tf, desc)}{_at_work(state, tf)}", m.side,
-          refs={"contact": c.id})
+          refs={"contact": c.id}, facts={"by": src.name if src else "?", "seen": desc})
     # Snoopers were often seen. Draw from a separate stream so the finder's luck does not change.
     if _rng(state, f"snoop:{m.id}:{tf.id}").random() < SNOOPER_SPOTTED_P:
         came_from = bearing_deg(tf.pos, m.origin)
         _emit(state, out, "snooper",
               f"{tf.name} sighted an enemy scout plane, probably from the {compass(came_from)}. "
-              f"Assume we have been reported.", tf.side, refs={"bearing": f"{came_from:.0f}", "tf": tf.id})
+              f"Assume we have been reported.", tf.side, refs={"bearing": f"{came_from:.0f}", "tf": tf.id},
+              facts={"group": tf.name})
 
 
 def _full_deck(tf: TaskForce) -> bool:
@@ -718,7 +720,8 @@ def _engage(state: GameState, m: StrikeMission, resolver: Resolver, rng: random.
     targets = [t for t in state.task_forces
                if t.side is m.side.enemy and t.afloat and distance_nm(t.pos, m.aim) <= acquire_nm(state, t)]
     if not targets:
-        _emit(state, out, "strike_missed", f"Strike {m.id} found nothing at {fmt_pos(m.aim)} and is returning.", m.side)
+        _emit(state, out, "strike_missed", f"Strike {m.id} found nothing at {fmt_pos(m.aim)} and is returning.", m.side,
+              facts={"by": _sender(state, m)})
         _turn_home(state, m)
         return
     target = min(targets, key=lambda t: distance_nm(t.pos, m.aim))
@@ -741,6 +744,12 @@ def _engage(state: GameState, m: StrikeMission, resolver: Resolver, rng: random.
               f"{target.name} is under air attack. Awaiting the umpire's result.", target.side)
         return
     _apply_result(state, e, result, out)
+
+
+def _sender(state: GameState, m: StrikeMission) -> str:
+    """The name of the force that a strike left from."""
+    src = state.unit(m.source_id)
+    return src.name if src else m.source_id
 
 
 def _turn_home(state: GameState, m: StrikeMission) -> None:
@@ -779,13 +788,17 @@ def _apply_result(state: GameState, e: Engagement, r: EngagementResult, out: lis
     _emit(state, out, "attack",
           f"{target.name} under air attack by {sum(e.attackers.values())} aircraft. "
           f"Hit: {', '.join(hit) or 'none'}. Sunk: {', '.join(sunk) or 'none'}. "
-          f"CAP lost {lost_cap}; claimed {lost_att} attackers.", defender)
+          f"CAP lost {lost_cap}; claimed {lost_att} attackers.", defender,
+          facts={"role": "defender", "group": target.name, "planes": str(sum(e.attackers.values())),
+                 "hit": ", ".join(hit), "sunk": ", ".join(sunk)})
     _emit(state, out, "attack",
           f"Strike {m.id} attacked an enemy group at {fmt_pos(e.pos)}: "
           f"{len(hit) + len(sunk)} ship{'' if len(hit) + len(sunk) == 1 else 's'} seen hit{', a ship seen sinking' if sunk else ''}. "
-          f"{lost_att} of ours lost.{' Planes seen on deck.' if full else ''}", m.side)
+          f"{lost_att} of ours lost.{' Planes seen on deck.' if full else ''}", m.side,
+          facts={"role": "attacker", "by": _sender(state, m), "hits": str(len(hit) + len(sunk)),
+                 "sinking": "yes" if sunk else "no", "lost": str(lost_att)})
     for name in sunk:
-        _emit(state, out, "ship_sunk", f"{name} has sunk.", defender)
+        _emit(state, out, "ship_sunk", f"{name} has sunk.", defender, facts={"ship": name})
     _turn_home(state, m)
 
 
@@ -822,7 +835,8 @@ def _burn(state: GameState, tf: TaskForce, ship: Ship, points: dict[str, int], b
             fire += ship.damage - before
             fires.append(f"{ship.name}: {where}. {_points(ship.damage - before)} of damage.")
     for text in fires:
-        _emit(state, out, "attack", text, *dict.fromkeys([tf.side, *([tell] if tell else [])]))
+        _emit(state, out, "attack", text, *dict.fromkeys([tf.side, *([tell] if tell else [])]),
+              facts={"role": "fire", "ship": ship.name})
     if ship.sunk:
         return  # the rest go down with her
     torpedo = points.get("torpedo", 0)
@@ -972,7 +986,7 @@ def _surface_contact(state: GameState, obs: TaskForce, tgt: TaskForce, way: str,
     rng_nm, brg = distance_nm(obs.pos, pos), bearing_deg(obs.pos, pos)
     _emit(state, out, "surface_contact",
           f"{obs.name}: {HOW[way]} enemy ships, {desc}, at {fmt_pos(pos)}{where_words(pos)}, bearing {brg:03.0f}, {rng_nm:.0f} nm. "
-          f"Contact {c.id}.{_at_work(state, tgt)}", obs.side, refs={"contact": c.id})
+          f"Contact {c.id}.{_at_work(state, tgt)}", obs.side, refs={"contact": c.id}, facts={"group": obs.name, "seen": desc})
 
 
 def _surface_action(state: GameState, a: TaskForce, b: TaskForce, seen: dict[Side, str | None],
@@ -1020,9 +1034,10 @@ def _apply_surface(state: GameState, act: SurfaceAction, res: SurfaceResult, out
         _emit(state, out, "surface_action",
               f"Surface action at {fmt_pos(act.pos)}: {tf.name} engaged enemy ships, {seen_as[side]}.{first} "
               f"Our ships hit: {', '.join(hit) or 'none'}. Sunk: {', '.join(sunk) or 'none'}. "
-              f"Enemy ships seen hit: {len(e_hit) + len(e_sunk)}{', a ship seen sinking' if e_sunk else ''}.", side)
+              f"Enemy ships seen hit: {len(e_hit) + len(e_sunk)}{', a ship seen sinking' if e_sunk else ''}.", side,
+              facts={"group": tf.name, "seen": seen_as[side]})
         for name in sunk:
-            _emit(state, out, "ship_sunk", f"{name} has sunk.", side)
+            _emit(state, out, "ship_sunk", f"{name} has sunk.", side, facts={"ship": name})
 
 
 def _surface(state: GameState, start: Mapping[str, Pos], resolver: SurfaceResolver, out: list[Event]) -> set[str]:
@@ -1054,7 +1069,8 @@ def _unload(state: GameState, fought: set[str], out: list[Event]) -> None:
         was = tf.landing is not None and state.time >= tf.landing.anchored_at + ANCHOR
         if tf.id in fought or not at_objective(tf) or not to_land(tf):
             if was:
-                _emit(state, out, "unload_stopped", f"{tf.name} stopped unloading. {_ashore(tf)}", tf.side, refs={"tf": tf.id})
+                _emit(state, out, "unload_stopped", f"{tf.name} stopped unloading. {_ashore(tf)}",
+                      tf.side, refs={"tf": tf.id}, facts={"group": tf.name})
             tf.landing = None
         elif tf.landing is None:
             tf.landing = Landing(anchored_at=state.time, next_load_at=state.time + ANCHOR + LOAD_TIME)
@@ -1064,9 +1080,11 @@ def _unload(state: GameState, fought: set[str], out: list[Event]) -> None:
             tf.landing.next_load_at += LOAD_TIME
             if not to_land(tf):
                 tf.landing = None
-                _emit(state, out, "unload_done", f"{tf.name} has unloaded. {_ashore(tf)}", tf.side, refs={"tf": tf.id})
+                _emit(state, out, "unload_done", f"{tf.name} has unloaded. {_ashore(tf)}",
+                      tf.side, refs={"tf": tf.id}, facts={"group": tf.name})
         elif state.time - timedelta(minutes=state.tick_minutes) < tf.landing.anchored_at + ANCHOR <= state.time:
-            _emit(state, out, "unload_started", f"{tf.name} started to unload.", tf.side, refs={"tf": tf.id})
+            _emit(state, out, "unload_started", f"{tf.name} started to unload.",
+                  tf.side, refs={"tf": tf.id}, facts={"group": tf.name})
 
 
 def _ashore(tf: TaskForce) -> str:
@@ -1091,7 +1109,7 @@ def _base_watch(state: GameState, out: list[Event]) -> None:
             desc = _describe(tf, rng)
             c = _close_contact(state, b.side, tf, 1.0, desc, rng)
             _emit(state, out, "sighting", f"{b.name} reports {desc} at {fmt_pos(c.reported_pos)}{where_words(c.reported_pos)}. "
-                  f"Contact {c.id}.", b.side, refs={"contact": c.id})
+                  f"Contact {c.id}.", b.side, refs={"contact": c.id}, facts={"by": b.name, "seen": desc})
 
 
 def _damage_control(state: GameState, hours: float, busy: set[str], out: list[Event]) -> None:
@@ -1124,8 +1142,12 @@ def step(
     resolver: Resolver,
     stop_on: Interrupts = frozenset(),
     surface_resolver: SurfaceResolver | None = None,
+    on_tick: Callable[[GameState], None] | None = None,
 ) -> StepResult:
-    """Apply orders, then run up to `minutes` of game time. Never mutates the input state."""
+    """Apply orders, then run up to `minutes` of game time. Never mutates the input state.
+
+    `on_tick` sees the live state after each tick. It must not keep or change it.
+    """
     if state.pending:
         raise EngineError("tabletop engagement pending; call resolve_pending first")
     from flattop.forecast import deck_warnings  # the forecast runs this module's own code
@@ -1159,6 +1181,8 @@ def step(
         _strikes(s, resolver, rng, out)
         _damage_control(s, hours, fought, out)
         _refresh_pending(s)
+        if on_tick:
+            on_tick(s)
         if s.pending or _should_stop(out[before:], stop_on):
             return StepResult(state=s, events=out, interrupted=True)
     return StepResult(state=s, events=out, interrupted=False)
