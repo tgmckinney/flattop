@@ -478,6 +478,8 @@ class Event(BaseModel):
     visible_to: list[Side]
     text: str
     refs: dict[str, str] = Field(default_factory=dict)  # ids the reader may act on; same visibility as the text
+    # What a report says, for the replay to put in a viewer's words. Only what the readers know already.
+    facts: dict[str, str] = Field(default_factory=dict)
 
 
 class Front(BaseModel):
