@@ -3,6 +3,7 @@
 import pytest
 from pages import NEXT, add_strike, fits_width, morning, next_phase, orders, select_tf16, type_in
 from playwright.sync_api import expect
+from replays import finish, ready
 from test_deck import park
 
 
@@ -169,3 +170,18 @@ def test_a_solo_game_runs_to_the_end(open_page, site, side):
         expect(status).not_to_have_text(before)
     expect(status).to_contain_text("scenario ended")
     expect(page.locator("#report-link")).to_be_visible()
+
+
+def test_the_replay_opens_from_a_finished_game(open_page, site):
+    seat = site.new_game(mode="solo", solo_side="allied")["allied"]
+    page = open_page(f"/?seat={seat}")
+    expect(page.locator("#status")).not_to_be_empty()
+    replay = page.locator("#replay-link")
+    expect(replay).to_be_hidden()
+    finish(site, seat)
+    page.reload()
+    expect(page.locator("#report-link")).to_be_visible()
+    expect(replay).to_be_visible()
+    expect(replay).to_have_attribute("href", f"/replay.html?seat={seat}")
+    page.goto(site.url + replay.get_attribute("href"))
+    ready(page)

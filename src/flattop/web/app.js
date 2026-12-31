@@ -380,7 +380,8 @@ function header() {
   }
   $("#status").textContent = msg;
   $("#report-link").href = `forces.html?seat=${encodeURIComponent(seat)}#report`;
-  $("#report-link").hidden = !st.finished || st.awaiting_umpire;
+  $("#replay-link").href = `/replay.html?seat=${encodeURIComponent(seat)}`;
+  $("#report-link").hidden = $("#replay-link").hidden = !st.finished || st.awaiting_umpire;
 }
 
 /** Draw the page again. The control in use keeps its focus, and a half-typed value stays. */
