@@ -86,7 +86,7 @@ const Log = {
   show() {
     if (!this.el || this.el.hidden) return;
     // A small map has no room for the card and an open log.
-    const tight = $("#map").clientWidth < 900 && !$("#card").hidden, open = this.state.open && !tight, { float, at } = this.state;
+    const tight = !Column.narrow.matches && $("#map").clientWidth < 900 && !$("#card").hidden, open = this.state.open && !tight, { float, at } = this.state;
     $("#game").classList.toggle("tight", tight);
     this.el.classList.toggle("shut", !open);
     this.el.classList.toggle("float", float);

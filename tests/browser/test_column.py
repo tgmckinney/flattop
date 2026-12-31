@@ -4,7 +4,7 @@ import json
 from datetime import timedelta
 
 import pytest
-from pages import NEXT, add_strike, morning, next_phase, open_force, orders, select_tf16, type_in
+from pages import NEXT, add_strike, fits_width, morning, next_phase, open_force, orders, select_tf16, type_in
 from playwright.sync_api import Page, expect
 from test_deck import arm, report, ship, strike_on
 from test_upcoming import flying, sunk
@@ -338,3 +338,80 @@ def test_a_blocked_or_broken_storage_gives_the_default(open_page, seat, script):
     expect(page.get_by_label("Layout", exact=True)).to_have_value("situation")
     use(page, "sections")
     open_force(page, "TF 16")
+
+
+# --- the umpire, the setup page and phones -----------------------------------------------------
+
+def test_the_umpire_has_one_layout(open_page, site):
+    seats = site.new_game(mode="umpire", resolver="tabletop")
+    s = strike_on(busy_morning(), "TF16", {"D3A": 18})
+    site.put(seats["umpire"], s)
+    page = open_page(f"/?seat={seats['umpire']}")
+    expect(page.get_by_label("Enterprise, bomb", exact=True)).to_be_visible()
+    expect(page.get_by_label("Layout", exact=True)).to_be_hidden()
+    heads = page.locator("#scroll > section > h2").all_text_contents()
+    assert [h.rstrip("0123456789") for h in heads] == ["Battle awaiting result", "Umpire", "Coming up", "Contacts of both sides", "Weather"]
+    dock = page.locator("#dock")
+    expect(dock.get_by_role("button", name="Advance one phase now")).to_be_disabled()
+    expect(dock.get_by_role("button", name="Run", exact=True)).to_be_disabled()
+    expect(page.locator("#log")).to_be_visible()
+    page.locator(".mk[title*='TF 16']").click()
+    expect(page.locator(CARD)).to_be_hidden()
+
+
+def test_numbers_for_a_battle_stay_while_the_umpire_waits(open_page, site):
+    seats = site.new_game(mode="umpire", resolver="tabletop")
+    site.put(seats["umpire"], strike_on(morning(), "TF16", {"D3A": 18}))
+    page = open_page(f"/?seat={seats['umpire']}")
+    box = page.get_by_label("Enterprise, bomb", exact=True)
+    box.fill("3")
+    with page.expect_response("**/api/seats/*", timeout=8000):
+        pass
+    page.evaluate("render()")
+    expect(box).to_have_value("3")
+    expect(box).to_be_focused()
+
+
+def test_the_setup_page_of_open_play_has_no_log_and_no_switch(open_page, site):
+    seats = site.new_game(mode="two_player", open={"attacker": "japan"})
+    page = open_page(f"/?seat={seats['japan']}")
+    expect(page.locator("#scroll section").first).to_be_visible()
+    expect(page.locator("#log")).to_be_hidden()
+    expect(page.locator(CARD)).to_be_hidden()
+    expect(page.locator("#dock")).to_be_hidden()
+    expect(page.get_by_label("Layout", exact=True)).to_be_hidden()
+
+
+@pytest.mark.parametrize("layout", LAYOUTS)
+def test_a_phone_has_no_sideways_scroll(open_page, site, seat, layout):
+    site.put(seat, busy_morning())
+    page = open_page(f"/?seat={seat}", width=390, height=844)
+    use(page, layout)
+    open_force(page, "TF 16")
+    page.evaluate("document.querySelector('#game').scrollTop = 0")
+    assert fits_width(page)
+    assert page.evaluate("[...document.querySelectorAll('#game, #scroll, #dock, #card, #log')].every(e => e.scrollWidth <= e.clientWidth + 1)")
+    m = page.locator("#map").bounding_box()
+    assert m["height"] >= 300
+    for part in ("#card", "#column", "#log"):
+        b = page.locator(part).bounding_box()
+        assert b is None or b["y"] >= m["y"] + m["height"] - 1, part
+
+
+def in_view(page: Page, selector: str) -> bool:
+    return page.evaluate("s => { const r = document.querySelector(s).getBoundingClientRect(), g = document.querySelector('#game').getBoundingClientRect(); return r.top >= g.top - 1 && r.top < g.bottom - 40; }", selector)
+
+
+def test_a_phone_shows_what_the_player_asked_for(open_page, seat):
+    page = open_page(f"/?seat={seat}", width=390, height=844)
+    page.evaluate("document.querySelector('#game').scrollTop = 1e5")
+    page.locator(".force-row", has_text="Espiritu").click()
+    page.evaluate("document.querySelector('#game').scrollTop = 1e5")
+    page.locator(".force-row", has_text="TF 16").click()
+    page.wait_for_timeout(100)
+    assert in_view(page, CARD)
+    expect(page.locator("#log ul")).to_be_visible()  # the card does not take its place
+    page.evaluate("document.querySelector('#game').scrollTop = 400")
+    page.get_by_role("button", name="Set waypoint").click()
+    page.wait_for_timeout(100)
+    assert in_view(page, "#map")

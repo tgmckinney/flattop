@@ -357,6 +357,7 @@ function pickOnMap(what) {
   S.picking = S.picking === what ? false : what;
   map.getCanvas().classList.toggle("picking", !!S.picking);
   render();
+  if (S.picking && Column.narrow.matches) $("#map").scrollIntoView();
 }
 function stopPicking() {
   S.picking = false;
@@ -375,6 +376,7 @@ function select(id) {
   }
   render();
   if (S.selected && Column.layout !== "situation") document.querySelector('.force-row[aria-expanded="true"]')?.scrollIntoView({ block: "nearest" });
+  else if (S.selected && Column.narrow.matches) $("#card").scrollIntoView();
 }
 /** What the player typed is for one phase. */
 function newPhase() {

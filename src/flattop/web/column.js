@@ -18,6 +18,7 @@ const LAYOUT_KEY = "flattop.layout";
 const LAYOUTS = { situation: "Situation", sections: "Color sections", tabs: "Tabs" };
 
 const Column = {
+  narrow: matchMedia("(max-width: 760px)"), // the map is on top, and the card and the log stand below it
   layout: (() => { try { const x = localStorage.getItem(LAYOUT_KEY); return x in LAYOUTS ? x : "situation"; } catch { return "situation"; } })(),
   tab: "forces",
   seen: {}, // by tab: what it held when the player last had it open
