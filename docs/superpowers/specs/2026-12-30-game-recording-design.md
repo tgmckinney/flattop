@@ -1,6 +1,6 @@
 # Game recording and replay
 
-Status: draft, waits for the user's approval. Checked once by a fresh reviewer. First of five projects that the user listed on 2026-12-30.
+Status: approved by the user on 2026-12-30. Checked once by a fresh reviewer. First of five projects that the user listed on 2026-12-30.
 
 Items marked **(call)** are the author's decisions, open to correction. Everything else was agreed in conversation or is a fact about the code.
 
