@@ -59,14 +59,17 @@ def rounded(x):
 
 
 def digest(s) -> str:
-    """Rounded, because the last digits of a sine differ between computers. A new field in the model changes it."""
-    return hashlib.sha256(json.dumps(rounded(s.model_dump(mode="json")), sort_keys=True).encode()).hexdigest()
+    """Rounded, because the last digits of a sine differ between computers. A new field in the model changes it.
+
+    The record is older than the wind."""
+    return hashlib.sha256(json.dumps(rounded(s.model_dump(mode="json", exclude={"wind": True, "usual_wind": True, "task_forces": {"__all__": {"upwind"}}})), sort_keys=True).encode()).hexdigest()
 
 
 def test_august_builds_the_same_starts():
     """A change to the phase file changes the record on purpose. Any other change must not."""
+    calm = AUGUST.model_copy(update={"usual_wind": None})  # clouds drift with the wind
     want = json.loads((Path(__file__).parent / "august_starts.json").read_text())
-    assert {f"{a} {t} {n}": digest(game(a, t, n, ALL)) for a, t in PAIRS for n in (1, 2, 3)} == want
+    assert {f"{a} {t} {n}": digest(game(a, t, n, ALL, calm)) for a, t in PAIRS for n in (1, 2, 3)} == want
 
 
 def test_phases_and_pairs():

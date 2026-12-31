@@ -3,6 +3,7 @@
  "time": "1942-10-23T04:00:00",
  "end": "1942-10-26T23:50:00",
  "area": {"west": 143, "east": 170, "south": -21, "north": 0},
+ "usual_wind": 135,
  "daylight": {"sunrise": "05:45:00", "sunset": "18:10:00"},
  "doctrine": {
   "allied": {"day_lookout_nm": 20, "night_lookout_nm": 5, "torpedo_factor": 0.5, "damage_control_p": 0.35},

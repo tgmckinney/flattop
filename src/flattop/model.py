@@ -510,6 +510,13 @@ class Front(BaseModel):
         return c is not None and distance_nm(c, p) <= self.radius_nm
 
 
+class WindShift(BaseModel):
+    """From this time the wind blows from this direction."""
+
+    at: datetime
+    from_deg: float
+
+
 class Doctrine(BaseModel):
     """Per-side training and equipment that the scenario can tune."""
 
@@ -566,6 +573,8 @@ class GameState(BaseModel):
     pending: list[Pending] = Field(default_factory=list)
     log: list[Event] = Field(default_factory=list)
     weather: list[Front] = Field(default_factory=list)
+    wind: list[WindShift] = Field(default_factory=list)  # oldest first; the later ones are secret. Empty: no wind (older games)
+    usual_wind: float | None = None  # where the wind usually blows from
     keep_score: bool = False  # points and a winner at the end (`flattop.score`)
     head_start: dict[Side, int] = Field(default_factory=dict)  # points before the first shot, to even the sides
     area: Area | None = None  # where the scenario takes place; None in older games

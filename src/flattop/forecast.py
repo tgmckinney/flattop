@@ -15,8 +15,9 @@ from datetime import datetime, timedelta
 from pydantic import BaseModel, Field
 
 from flattop import deck, engine
-from flattop.model import Block, GameState, Ship, Side, SurfaceAction, TaskForce
+from flattop.model import Block, GameState, Ship, Side, SurfaceAction, TaskForce, WindShift
 from flattop.resolve import AutoResolver
+from flattop.wind import wind_from
 
 WARN_MIN = 30  # how long before planes are due the player is warned of a closed deck
 
@@ -43,6 +44,8 @@ def _one_side(state: GameState, side: Side) -> GameState:
         "searches": [m for m in state.searches if m.side is side],
         "strikes": [m for m in state.strikes if m.side is side],
         "pending": [], "log": [],
+        # The player does not know the next shift, so the forecast must not use it.
+        "wind": [WindShift(at=state.time, from_deg=deg)] if (deg := wind_from(state)) is not None else [],
     }).model_copy(deep=True)
     fighting = {e.strike_id for e in state.pending if not isinstance(e, SurfaceAction)}
     for m in s.strikes:

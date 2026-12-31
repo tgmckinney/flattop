@@ -33,6 +33,7 @@ from flattop.model import (
 from flattop.scenario import finish
 from flattop.sea import nearest_water
 from flattop.weather import generate_weather
+from flattop.wind import generate_wind
 
 START_NM = 60  # each group starts within this distance of its fixed point
 SEEDS = 2**31
@@ -62,6 +63,7 @@ class Phase(BaseModel):
     end: datetime
     area: Area
     daylight: Daylight
+    usual_wind: float | None = None  # where the wind usually blows from; None: no wind
     doctrine: dict[Side, Doctrine]
     aircraft_types: dict[str, AircraftType]
     bases: list[Airbase]
@@ -217,12 +219,14 @@ def build(phase: Phase, attacker: Side, choices: dict[Side, Choice], seed: int) 
         b.air = add_planes(b.air, *(e.air.get(b.id, {}) for e in bought))
     state = GameState(
         scenario=f"Open play, {phase.name}", seed=_draw(seed, "battle").randrange(SEEDS), time=phase.time, end=phase.end,
-        daylight=phase.daylight, doctrine=phase.doctrine, aircraft_types=phase.aircraft_types, area=phase.area,
+        daylight=phase.daylight, usual_wind=phase.usual_wind, doctrine=phase.doctrine, aircraft_types=phase.aircraft_types, area=phase.area,
         task_forces=task_forces, airbases=airbases, keep_score=True, head_start=phase.head_start[attacker],
         open=OpenRecord(attacker=attacker, targets=phase.targets[attacker], objective=goal.name,
                         extras={side: [e.name for e in bought if e in phase.extras[side]] for side in Side}),
     )
     state.weather = generate_weather(state, _draw(seed, "weather").randrange(SEEDS), area=phase.area)
+    if phase.usual_wind is not None:
+        state.wind = generate_wind(state.time, state.end, phase.usual_wind, _draw(seed, "wind").randrange(SEEDS))
     finish(state)
     plot(state)
     return state
