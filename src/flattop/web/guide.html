@@ -41,6 +41,7 @@
   <li><a href="#open">Open play</a></li>
   <li><a href="#map">Read the map</a></li>
   <li><a href="#orders">Give orders</a></li>
+  <li><a href="#strike">Order a strike</a></li>
   <li><a href="#deck">Run the flight decks</a></li>
   <li><a href="#wind">Launch into the wind</a></li>
   <li><a href="#landing">Land troops</a></li>
@@ -111,11 +112,33 @@
   <li><b>Land:</b> ships go around land by themselves, by the shortest way. The map shows the route before you send the order, and the panel shows its length, its time and the arrival. If you click a point on land, the force stops at the nearest water. To choose a strait, send the force to a point in it first, then give a new order.</li>
   <li><b>CAP:</b> type the number of fighters that each carrier or base keeps up by day, then click <b>Set</b>. CAP fighters meet enemy strikes before they reach your ships. Only fighters in the air can do this.</li>
   <li><b>Search:</b> by day, pick an aircraft type and a count. Click <b>Aim on map</b>, then click the place, contact or base to look toward. Each plane covers 10° of arc, so the count sets the width. <b>Wider</b> covers more sea, but makes each ship harder to find: the panel shows the coverage. You can also type the bearings. Then click <b>Add search</b>. Later, <b>Repeat last searches</b> adds the last searches of each force again, from the past 24 hours of game time, with the planes that are there. Check the bearings if a force has moved. Floatplanes do not need a flight deck, so use them first. The map shows the sector before you send it.</li>
-  <li><b>Target:</b> the button beside a contact puts it in the strike of the selected force. With no force selected, it waits for the next force that you select and that can launch.</li>
-  <li><b>Strike from a base:</b> by day, and only when you have a contact. It leaves at once.</li>
-  <li><b>Strike from a carrier:</b> by day or night. Pick a target: a contact, a point on the map, or no target yet. Type the number of each aircraft type for each carrier. Then choose what the strike does when it is armed. The panel shows the intercept range and bearing, and turns red if the target is past the strike radius. Click <b>Add strike</b>.</li>
+  <li><b>Strike:</b> click an enemy contact on the map, or <b>Target</b> beside it in the column. See <a href="#strike">Order a strike</a>.</li>
 </ul>
 <p>A carrier with a damaged flight deck cannot launch or recover aircraft. Its panel says so.</p>
+
+<h3 id="strike">Order a strike</h3>
+<p>Click an enemy contact. The strike card opens at the bottom left:</p>
+<ol>
+  <li><b>Who launches?</b> The list shows each carrier and airfield that has planes to strike with, the nearest first, with its range and why it cannot launch. Two carriers of one force can launch together. The card picks the nearest one that can reach the target.</li>
+  <li><b>Planes:</b> the card suggests dive bombers, then torpedo bombers, up to the deck limit. Change the numbers as you like, for example to add an escort of fighters.</li>
+  <li><b>When ready:</b> <b>Launch</b>, <b>Hold on deck</b> or <b>Hold below</b>. The card shows when the strike is away, when it is over the target, and each step before that.</li>
+  <li>Click <b>Ready strike</b>. An airfield has <b>Launch strike</b>, because its planes leave at once. An airfield launches by day only.</li>
+</ol>
+<p>You can also start from a force or a flight deck with <b>Ready a strike</b>. With no contact, the card starts with a point on the map. A carrier can also prepare a strike with no target yet.</p>
+<p><b>How good is the aim?</b> The strike flies to where the report says the enemy will be. The map shows two circles:</p>
+<ul>
+  <li><b>Yellow, solid:</b> what the strike can see from the target point. It is 30 nm by day and 8 nm at night, and less under cloud. The strike attacks the nearest enemy group in this circle, which is not always the group that you want. If nobody is there, it comes home.</li>
+  <li><b>Red, dashed:</b> where the enemy may be when the strike arrives. It grows as the report gets older.</li>
+</ul>
+<p>The card compares the circles. For a report that was exact to 10 nm, and a strike that arrives by day in clear weather:</p>
+<table id="ages">
+  <tr><th>Age of the report when the strike arrives</th><th>Chance to find them</th></tr>
+  <tr><td>up to 1 h 40 min</td><td>Good</td></tr>
+  <tr><td>up to 3 h 10 min</td><td>Fair</td></tr>
+  <tr><td>more</td><td>Poor</td></tr>
+</table>
+<p>A new sighting moves the aim until the first planes leave. After that the target point is fixed.</p>
+<p><b>After the order</b>, click the strike in <b>Coming up</b> to open its card. There you can change the target, launch or hold, use <b>Launch now</b> for the planes that are on deck, or stand the strike down. When the strike is in the air, the card shows if the newest report puts the enemy inside its circle.</p>
 
 <h3 id="deck">Run the flight decks</h3>
 <p>A carrier strike takes time, and planes on deck are a danger to their own ship. Select a carrier force to see each deck. A filled box is an armed plane on deck. An outlined box is a plane still to come up. A striped box is a plane that has just landed.</p>
@@ -136,9 +159,9 @@
 </ul>
 <p>When it is armed, a strike can do one of three things:</p>
 <ul>
-  <li><b>Bring up and launch:</b> it leaves as soon as it can. If the target is out of reach, it waits below. The target point is fixed when the first planes leave. Later reports do not change it.</li>
-  <li><b>Bring up and wait on deck:</b> it can leave in 10 to 30 minutes, but the deck is closed and the ship is in danger.</li>
-  <li><b>Wait below:</b> it can leave in 20 to 60 minutes, and the deck stays open.</li>
+  <li><b>Launch:</b> it leaves as soon as it can. If the target is out of reach, it waits below. The target point is fixed when the first planes leave. Later reports do not change it.</li>
+  <li><b>Hold on deck:</b> it comes up, also when the target is out of reach. It can leave in 10 to 30 minutes, but the deck is closed and the ship is in danger.</li>
+  <li><b>Hold below:</b> it can leave in 20 to 60 minutes, and the deck stays open. Planes that are on deck go below.</li>
 </ul>
 <p>The <b>standing order</b> says who goes first when a strike and returning planes both need the deck. With <b>Strike first</b>, planes that come home can run out of fuel. With <b>Landings first</b>, the strike waits, or goes back below. You can change it at any time.</p>
 <p>When a carrier is hit from the air, the planes that are caught aboard burn. Bombs burn planes on deck. Torpedoes burn planes that are armed below. The table shows the extra damage points:</p>
@@ -157,8 +180,8 @@
 <ul>
   <li><b>Turn:</b> when the strike is ready to leave, the whole force turns into the wind. This takes 10 minutes. It takes no time if the course is already within 45° of the wind, so a course into the wind gets a strike away sooner.</li>
   <li><b>Run:</b> the force sails into the wind at 25 knots or more until the last plane is up. A strike of 36 takes it about 17 nm from its course. Then it goes on to its waypoint. A force that was stopped stays where the run ends.</li>
-  <li><b>Range:</b> the strike form gives the range from where the last plane leaves. A run toward the target can bring it into reach. A run away from it can put it out of reach. The dashed line on the map shows the run.</li>
-  <li><b>No way back:</b> after the turn starts, you cannot clear the deck or change the target.</li>
+  <li><b>Range:</b> the strike card gives the range from where the last plane leaves. A run toward the target can bring it into reach. A run away from it can put it out of reach. The dashed line on the map shows the run.</li>
+  <li><b>No way back:</b> after the turn starts, you cannot hold the strike or change its target.</li>
   <li><b>Seen from the air:</b> a scout that finds the force during the run reports the course of the run.</li>
   <li><b>Changes:</b> the wind can shift by 45° at 00:00, 06:00, 12:00 and 18:00. Both sides have the same wind. In the Solomons it usually blows from the southeast.</li>
 </ul>

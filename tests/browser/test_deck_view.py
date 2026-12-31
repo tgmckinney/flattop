@@ -6,20 +6,23 @@ import pytest
 from pages import (
     NEXT,
     add_strike,
+    aim_on_map,
     drawn,
+    fill_strike,
     fits_width,
     focused,
     morning,
     next_phase,
     on_top,
+    open_strike,
     orders,
     select_tf16,
-    type_in,
 )
 from playwright.sync_api import Page, expect
 from test_deck import park, planes, ship, strike_on
 
 from flattop import deck
+from flattop.geo import destination
 
 ENTERPRISE = "#deck/TF16/Enterprise"
 
@@ -108,16 +111,15 @@ def test_back_and_forward_keep_the_draft(open_page, seat):
     expect(page.locator("#deck-view")).to_be_visible()
 
 
-def test_picking_a_point_goes_to_the_map_and_keeps_the_planes(open_page, seat):
+def test_picking_a_point_from_the_deck_view_keeps_the_planes(open_page, seat):
     page = open_page(f"/?seat={seat}{ENTERPRISE}")
+    open_strike(page)
+    fill_strike(page, "Enterprise", SBD=12)
     page.get_by_label("Target", exact=True).select_option("point")
-    type_in(page, "Enterprise, SBD", 12)
-    page.get_by_role("button", name="Pick the point").click()
     expect(page.locator("#panel")).to_be_visible()
-    box = page.locator("#map").bounding_box()
-    page.mouse.click(box["x"] + box["width"] * 0.6, box["y"] + box["height"] * 0.45)
+    aim_on_map(page, destination(morning().tf("TF16").pos, 40, 90))
     expect(page.get_by_label("Enterprise, SBD")).to_have_value("12")
-    expect(page.get_by_role("button", name="Add strike")).to_be_enabled()
+    expect(page.get_by_role("button", name="Ready strike")).to_be_enabled()
 
 
 def test_a_redraw_keeps_focus_and_scroll(open_page, seat):
@@ -128,21 +130,9 @@ def test_a_redraw_keeps_focus_and_scroll(open_page, seat):
         y = view.evaluate("e => e.scrollTop")
         page.keyboard.press("Enter")
         assert focused(page) == name and view.evaluate("e => e.scrollTop") == y, name
-    page.get_by_label("When armed").select_option("deck")
-    page.get_by_label("When armed").focus()
-    page.get_by_label("When armed").select_option("launch")
-    assert focused(page) == "When armed"
-    type_in(page, "Enterprise, SBD", 12)
-    page.get_by_role("button", name="Add strike").focus()
-    with page.expect_response("**/preview"):
-        page.keyboard.press("Enter")
-    expect(page.locator(".hangar")).to_contain_text("Arming: 12 SBD")
+    view.get_by_role("button", name="Set the patrol of Enterprise").focus()
+    page.evaluate("location.hash = '#deck/TF11/Saratoga'")
     expect(page.locator("#deck-view h2").first).to_be_focused()  # the button is gone: the view keeps the focus
-    page.get_by_role("button", name=NEXT).focus()
-    clock = page.locator("#clock").inner_text()
-    page.keyboard.press("Enter")
-    expect(page.locator("#clock")).not_to_have_text(clock)
-    assert NEXT.match(focused(page))
 
 
 def test_the_keyboard_reaches_every_order(open_page, seat):
@@ -236,33 +226,18 @@ def test_phone_width_and_reduced_motion(open_page, site, seat):
     assert plan.evaluate("e => e.scrollLeft") == 120
 
 
-def test_add_strike_keeps_the_numbers_typed_for_a_sister(open_page, site):
-    token = site.new_game(mode="solo", solo_side="japan", phase_minutes=10)["japan"]
-    site.put(token, morning())
-    page = open_page(f"/?seat={token}")
-    page.locator(".force-row", has_text="Kido Butai").click()
-    type_in(page, "Zuikaku, D3A", 9)
-    page.get_by_role("link", name="Open the deck of Shokaku").click()
-    page.get_by_label("Target", exact=True).select_option("none")
-    add_strike(page, "Shokaku", D3A=12)
-    expect(orders(page)).to_contain_text("12 D3A from Shokaku")
-    page.go_back()
-    expect(page.get_by_label("Zuikaku, D3A")).to_have_value("9")
-    page.get_by_role("button", name="Add strike").click()
-    expect(orders(page)).to_contain_text("9 D3A from Zuikaku")
-    expect(page.get_by_label("Zuikaku, D3A")).to_have_count(0)
-
-
-def test_back_stops_picking_a_point(open_page, seat):
-    page = open_page(f"/?seat={seat}{ENTERPRISE}")
+def test_a_visit_to_a_deck_stops_picking_a_point(open_page, seat):
+    page = open_page(f"/?seat={seat}")
+    open_strike(page)
     page.get_by_label("Target", exact=True).select_option("point")
-    pick = page.get_by_role("button", name="Pick the point")
-    pick.click()
     expect(page.get_by_role("button", name="Click the map…")).to_be_visible()
-    page.go_back()
+    page.evaluate("location.hash = '#deck/TF16/Enterprise'")
     expect(page.locator("#deck-view")).to_be_visible()
-    pick.click()
-    expect(page.locator("#panel").get_by_role("button", name="Click the map…")).to_be_visible()
+    page.go_back()
+    expect(page.locator("#panel")).to_be_visible()
+    expect(page.get_by_role("button", name="Click the map…")).to_have_count(0)
+    page.locator(".mk.contact").click()
+    expect(page.get_by_role("button", name="Ready strike")).to_be_visible()
 
 
 @pytest.mark.parametrize("mode,role,says", [("solo", "allied", "Enter it on the map page"),

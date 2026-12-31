@@ -56,15 +56,15 @@ const Column = {
         h("span", { class: "age" }, ago(age(c))),
         h("span", { class: "sub" }, c.reported_speed_kn >= 1 ? `${capital(COMPASS[Math.round(c.reported_course / 45) % 8])} at ${Math.round(c.reported_speed_kn)} kn` : "Stopped",
           `, give or take ${Math.round(c.uncertainty_nm)} nm`, c.near && `, ${c.near}`, c.target_id && ` (${c.target_id})`),
-        S.d.side ? h("button", { class: `aim ${S.target === c.id ? "active" : ""}`, disabled: S.body.status.finished, onclick: () => targetContact(c.id) }, `Target ${c.id}`)
+        S.d.side ? h("button", { class: `aim ${Strike.at?.form?.target === c.id ? "active" : ""}`, disabled: S.body.status.finished, onclick: () => targetContact(c.id) }, `Target ${c.id}`)
           : h("b", { class: enemyOf(c.side) }, c.id));
       return part("foe", S.d.side ? "Enemy contacts" : "Contacts of both sides", cs.length || null,
         cs.length ? h("ul", { class: "plain-list" }, firstOf(n, cs.map(row), "contacts")) : h("div", { class: "muted small" }, "None. Send searches out at dawn."));
     },
     coming(n = 6) {
       const es = Upcoming.events();
-      const row = (e) => h("li", { class: `event ${e.subject} ${e.sent ? "" : "draft"}` }, h("time", {}, e.at ? fmtTime(e.at, false) : "Now"),
-        h("span", {}, !S.d.side && e.side && h("b", { class: e.side }, e.side === "japan" ? "Japan: " : "Allies: "), e.text, " ", h("small", {}, e.detail), !e.sent && h("small", { class: "mark" }, " Not sent")));
+      const row = (e) => h("li", { class: `event ${e.subject} ${e.sent ? "" : "draft"} ${e.strike && S.d.side ? "click" : ""}`, onclick: () => e.strike && S.d.side && Strike.openId(e.strike) }, h("time", {}, e.at ? fmtTime(e.at, false) : "Now"),
+        h("span", {}, !S.d.side && e.side && h("b", { class: e.side }, e.side === "japan" ? "Japan: " : "Allies: "), e.strike && S.d.side ? h("button", { class: "plain-link", title: "Open the strike card" }, e.text) : e.text, " ", h("small", {}, e.detail), !e.sent && h("small", { class: "mark" }, " Not sent")));
       return part("strike", "Coming up", null, es.length ? h("ul", { class: "plain-list" }, firstOf(n, es.map(row), "events")) : h("div", { class: "muted small" }, "Nothing before the end."));
     },
     /** `inline`: the selected force opens in its place in the list. */
@@ -121,7 +121,7 @@ const Column = {
     scroll.replaceChildren(...show.filter(Boolean));
     $("#dock").replaceChildren(...(S.body.setup ? [] : [P.dock()]));
     scroll.scrollTop = y;
-    this.card(layout === "situation" ? open : null);
+    if (Strike.at && S.d.side) this.strike(); else this.card(layout === "situation" ? open : null);
     Log.draw();
   },
 
@@ -182,6 +182,7 @@ const Column = {
     if (card.dataset.id !== u?.id) this.place = 0;
     else if (!card.classList.contains("small")) this.place = $(".body", card)?.scrollTop ?? this.place; // a small card has no place
     card.hidden = !u;
+    card.classList.remove("strike");
     card.dataset.id = u?.id ?? "";
     card.classList.toggle("small", !!S.picking);
     if (!u) return card.replaceChildren();
@@ -192,7 +193,18 @@ const Column = {
       h("div", { class: "body" }, unitPanel(u)));
     $(".body", card).scrollTop = this.place;
   },
+  /** The strike card takes the place of the force card, in every layout. */
+  strike() {
+    const card = $("#card"), id = Strike.at.id ?? "new";
+    this.place = card.dataset.id !== id ? 0 : card.classList.contains("small") ? this.place : $(".body", card)?.scrollTop ?? 0;
+    card.hidden = false;
+    card.dataset.id = id;
+    card.className = `strike ${S.picking ? "small" : ""}`;
+    card.replaceChildren(...Strike.panel());
+    $(".body", card).scrollTop = this.place;
+  },
   close() {
+    if (Strike.at) return Strike.close();
     const id = S.selected;
     select(id);
     document.querySelector(`.force-row[data-id="${CSS.escape(id)}"]`)?.focus();

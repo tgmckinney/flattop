@@ -1,6 +1,7 @@
 """The plan of a strike for the strike card: it must be what the engine then does."""
 
 from datetime import datetime, timedelta
+from importlib.resources import files
 
 import pytest
 
@@ -302,3 +303,15 @@ def test_a_move_in_the_draft_counts(s):
     here = plan(s, order(24))
     engine.apply_orders(s, US, Orders(moves=[MoveOrder(tf_id="TF16", waypoint=destination(SEA, 135, 100), speed_kn=20)]), [])
     assert plan(s, order(24)).away_at == here.away_at - timedelta(minutes=10), "the course is into the wind: no turn"
+
+
+@pytest.mark.parametrize("age,chance", [(100, "good"), (110, "fair"), (190, "fair"), (200, "poor")])
+def test_the_ages_in_the_guide(s, age, chance):
+    """The guide says: a report exact to 10 nm is good up to 1 h 40 min, and fair up to 3 h 10 min."""
+    c = s.contacts[0]
+    c.reported_speed_kn, c.error_nm = 0, 10
+    c.reported_at -= timedelta(minutes=age - plan(s, order()).report_age_minutes)
+    p = plan(s, order())
+    assert (p.report_age_minutes, p.chance) == (age, chance)
+    text = files("flattop.web").joinpath("guide.html").read_text(encoding="utf-8")
+    assert "up to 1 h 40 min" in text and "up to 3 h 10 min" in text

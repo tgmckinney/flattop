@@ -5,7 +5,19 @@ import sqlite3
 from datetime import timedelta
 
 import pytest
-from pages import NEXT, add_strike, fits_width, morning, next_phase, open_force, orders, select_tf16, type_in
+from pages import (
+    NEXT,
+    add_strike,
+    fill_strike,
+    fits_width,
+    morning,
+    next_phase,
+    open_force,
+    open_strike,
+    orders,
+    select_tf16,
+    type_in,
+)
 from playwright.sync_api import Page, expect
 from test_deck import arm, report, ship, strike_on
 from test_upcoming import flying, sunk
@@ -111,7 +123,7 @@ def test_picking_a_point_shrinks_the_card(open_page, seat):
     assert card.bounding_box()["height"] > 60
 
 
-def test_target_fills_the_strike_of_the_open_force(open_page, site, seat):
+def test_target_opens_the_strike_card_for_each_contact(open_page, site, seat):
     s = morning()
     report(s, "KB", off=30, id_="A-C10")
     site.put(seat, s)
@@ -122,48 +134,19 @@ def test_target_fills_the_strike_of_the_open_force(open_page, site, seat):
         expect(page.get_by_label("Target", exact=True)).to_have_value(id_)
 
 
-def test_target_with_no_force_waits_for_one(open_page, site, seat):
-    s = morning()
-    report(s, "KB", off=30, id_="A-C10")
-    weak = next(b for b in s.airbases if b.name == "Ndeni")
-    assert not any(s.aircraft_types[k].strike_radius_nm for k in weak.air)
-    site.put(seat, s)
-    page = open_page(f"/?seat={seat}")
-    page.get_by_role("button", name="Target A-C10").click()
-    expect(page.locator("#toast")).to_have_text("Select a force to launch.")
-    row(page, "Ndeni").click()
-    assert page.evaluate("S.target") == "A-C10"
-    row(page, "TF 16").click()
-    expect(page.get_by_label("Target", exact=True)).to_have_value("A-C10")
-    assert page.evaluate("S.target") is None
-
-
-def test_a_half_filled_strike_stays_until_the_phase_ends(open_page, seat):
-    page = open_page(f"/?seat={seat}")
-    select_tf16(page)
-    type_in(page, "Enterprise, SBD", 9)
-    page.keyboard.press("Escape")
-    row(page, "TF 11").click()
-    expect(page.get_by_label("Saratoga, SBD", exact=True)).to_have_value("0")
-    row(page, "TF 16").click()
-    expect(page.get_by_label("Enterprise, SBD", exact=True)).to_have_value("9")
-    next_phase(page)
-    expect(page.get_by_label("Enterprise, SBD", exact=True)).to_have_value("0")
-
-
 def test_a_new_drawing_keeps_the_place(open_page, site, seat):
     site.put(seat, busy_morning())
     page = open_page(f"/?seat={seat}", height=600)
     select_tf16(page)
     page.evaluate("document.querySelector('#scroll').scrollTop = 60")
-    type_in(page, "Enterprise, SBD", 9)
+    type_in(page, "Search planes", 3)
     places = "[document.querySelector('#scroll').scrollTop, document.querySelector('#card .body').scrollTop]"
     before = page.evaluate(places)
     assert before[0] == 60 and before[1] > 0
     page.evaluate("render()")
     assert page.evaluate(places) == before
-    expect(page.get_by_label("Enterprise, SBD", exact=True)).to_be_focused()
-    expect(page.get_by_label("Enterprise, SBD", exact=True)).to_have_value("9")
+    expect(page.get_by_label("Search planes", exact=True)).to_be_focused()
+    expect(page.get_by_label("Search planes", exact=True)).to_have_value("3")
 
 
 def test_the_card_of_a_sunk_force(open_page, site, seat):
@@ -264,7 +247,8 @@ def test_a_change_of_layout_keeps_the_work(open_page, seat):
     page = open_page(f"/?seat={seat}")
     select_tf16(page)
     page.get_by_role("button", name="Stop", exact=True).click()
-    type_in(page, "Enterprise, SBD", 9)
+    open_strike(page, by="Enterprise")
+    fill_strike(page, "Enterprise", SBD=9)
     for layout in ("sections", "tabs", "situation", "tabs"):
         use(page, layout)
         expect(page.get_by_label("Enterprise, SBD", exact=True)).to_have_count(1)
@@ -279,16 +263,12 @@ def tab(page: Page, name: str):
     return page.get_by_role("tab", name=name)
 
 
-@pytest.mark.parametrize("first", ["TF 16", None])
-def test_target_in_tabs_goes_to_the_forces_tab(open_page, seat, first):
+def test_target_in_tabs_keeps_the_enemy_tab(open_page, seat):
     page = open_page(f"/?seat={seat}")
     use(page, "tabs")
-    if first:
-        open_force(page, first)
     tab(page, "Enemy").click()
     page.get_by_role("button", name="Target A-C9").click()
-    expect(tab(page, "Forces")).to_have_attribute("aria-selected", "true")
-    open_force(page, "TF 16")
+    expect(tab(page, "Enemy")).to_have_attribute("aria-selected", "true")
     expect(page.get_by_label("Target", exact=True)).to_have_value("A-C9")
 
 
@@ -623,7 +603,7 @@ def test_a_wide_font_does_not_push_anything_out(open_page, site, seat, layout, w
     inside(page, page.get_by_role("button", name=NEXT), page.get_by_role("button", name="Run until something happens"))
 
 
-@pytest.mark.parametrize("label", ["Search planes", "Enterprise, SBD", "Fighters to keep up"])
+@pytest.mark.parametrize("label", ["Search planes", "Fighters to keep up"])
 def test_a_redraw_while_the_player_types_keeps_the_place(open_page, site, seat, label):
     """The preview of draft orders can arrive between two keys, and the page draws itself again."""
     site.put(seat, morning())

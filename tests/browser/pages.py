@@ -7,7 +7,7 @@ from datetime import datetime
 from playwright.sync_api import Locator, Page, expect
 from test_deck import report
 
-from flattop.geo import destination
+from flattop.geo import Pos, destination
 from flattop.model import GameState
 from flattop.scenario import load_scenario
 
@@ -47,10 +47,57 @@ def type_in(page: Page, label: str, value: object) -> None:
     page.keyboard.type(str(value))
 
 
-def add_strike(page: Page, ship: str = "Enterprise", **planes: int) -> None:
-    for k, n in planes.items():
-        type_in(page, f"{ship}, {k}", n)
-    page.get_by_role("button", name="Add strike").click()
+def card(page: Page) -> Locator:
+    return page.locator("#card.strike")
+
+
+def settled(page: Page) -> None:
+    """Wait until the server has answered for what the strike card shows."""
+    page.wait_for_function("Strike.at && !Strike.stale && Strike.answer")
+
+
+def open_strike(page: Page, contact: str = "A-C9", by: str | None = None) -> Locator:
+    """Click a contact in the column, or, where the column shows none, the button on the deck or the force. Pick who launches."""
+    target, own = page.get_by_role("button", name=f"Target {contact}"), page.get_by_role("button", name="Ready a strike")
+    expect(target.or_(own).first).to_be_attached()
+    (target if target.is_visible() else own).click()
+    settled(page)
+    if by:
+        row = card(page).locator(".who", has_text=by)
+        if row.get_attribute("aria-checked") != "true":
+            row.click()
+        settled(page)
+    return card(page)
+
+
+def fill_strike(page: Page, ship: str, **planes: int) -> None:
+    """Set the load of one carrier or airfield: these planes and no others."""
+    for box in card(page).locator(f"input[aria-label^='{ship}, ']").all():
+        kind = box.get_attribute("aria-label").split(", ")[1]
+        type_in(page, f"{ship}, {kind}", planes.get(kind, 0))
+    settled(page)
+
+
+def add_strike(page: Page, ship: str = "Enterprise", contact: str = "A-C9", **planes: int) -> None:
+    """Order a strike from the contact, and go back to the force or the deck that was open."""
+    page.wait_for_function("S.d && S.body")
+    before, deck = page.evaluate("[S.selected, deckRoute() && location.hash]")
+    open_strike(page, contact, ship)
+    fill_strike(page, ship, **planes)
+    page.get_by_role("button", name="Ready strike").click()
+    page.get_by_role("button", name="Close", exact=True).click()
+    if deck:
+        page.evaluate("(hash) => { location.hash = hash; }", deck)
+        expect(page.locator("#deck-view")).to_be_visible()
+    elif before:
+        page.locator(f".force-row[data-id='{before}']").click()
+
+
+def aim_on_map(page: Page, at: Pos) -> None:
+    """Click this place on the map."""
+    page.evaluate("([lon, lat]) => map.jumpTo({ center: [lon - 2, lat], zoom: 6 })", [at.lon, at.lat])
+    page.mouse.click(*page.evaluate("""([lon, lat]) => { const p = map.project([lon, lat]), b = map.getContainer().getBoundingClientRect();
+        return [p.x + b.left, p.y + b.top]; }""", [at.lon, at.lat]))
 
 
 def next_phase(page: Page, times: int = 1) -> None:

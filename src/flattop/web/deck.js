@@ -155,25 +155,13 @@ function giveDeckOrder(tf, ship, order) {
 
 function deckOrders(tf, ship) {
   const p = ship.deck.strike; // the strike the crew has, not one that is only in the draft
-  const act = (text, order) => h("button", { class: "deck-button", onclick: () => giveDeckOrder(tf, ship, order) }, text);
-  const buttons = [];
-  if (p && !p.launching) {
-    const up = count(p.up), target = p.contact_id || p.aim;
-    if (up && target && S.d.isDay) buttons.push(act(`Launch ${up} now`, { action: "launch_now" }));
-    if (!p.standing_down) {
-      if (p.when !== "launch" && target) buttons.push(act("Launch when ready", { action: "retarget", when: "launch" }));
-      if (p.when !== "deck") buttons.push(act("Wait on deck", { action: "retarget", when: "deck" }));
-      if (up) buttons.push(act("Clear the deck", { action: "clear" }));
-      buttons.push(act("Stand down", { action: "stand_down" }));
-    }
-  }
   const drafted = S.draft.decks.findLast((o) => o.ship === ship.name && STANDING.includes(o.action));
   const landings = drafted ? drafted.action === "landings_first" : ship.deck.landings_first;
   const rule = (text, on, action) => h("button", { class: `deck-button ${on ? "on" : ""}`, "aria-pressed": String(on), onclick: () => giveDeckOrder(tf, ship, { action }) }, text);
-  const retarget = p && !p.launching && !p.standing_down && S.d.contacts.length > 0 && h("label", { class: "small" }, p.contact_id || p.aim ? "Change the target " : "Give it a target ",
-    h("select", { "aria-label": `${ship.name}, new target`, onchange: (e) => e.target.value && giveDeckOrder(tf, ship, { action: "retarget", contact_id: e.target.value, when: p.when }) },
-      h("option", { value: "" }, "Choose a contact"), S.d.contacts.map((c) => h("option", { value: c.id }, `${c.id}: ${c.description}`))));
-  return h("div", { class: "deck-orders" }, buttons.length > 0 && h("div", { class: "row" }, buttons), retarget,
+  const now = Decks.of(ship.name).deck.strike, can = p && !p.launching && !p.standing_down;
+  return h("div", { class: "deck-orders" }, can && [launchNow(p.id), h("div", { class: "small" }, "When ready"),
+      launchControl((now ?? p).when, (when) => giveStrikeOrder(p.id, { when }), { launch: !(now ?? p).contact_id && !(now ?? p).aim }),
+      h("div", { class: "row" }, h("button", { class: "deck-button", onclick: () => giveStrikeOrder(p.id, { action: "stand_down" }, ship.name) }, `Stand down ${ship.name}`))],
     h("div", { class: "row" }, h("span", { class: "small" }, "If both need the deck"), h("span", { class: "deck-pair", role: "group", "aria-label": `${ship.name}, standing order` },
       rule("Strike first", !landings, "strike_first"), rule("Landings first", landings, "landings_first"))));
 }

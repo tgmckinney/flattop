@@ -1,19 +1,17 @@
 """The wind on the pages: the arrow, the launch in the strike form, the run on the map and in the schedule, the replay."""
 
 import re
-from datetime import timedelta
 
 import pytest
-from pages import add_strike, fits_width, morning, next_phase, select_tf16, type_in
+from pages import add_strike, fill_strike, fits_width, morning, next_phase, open_strike, select_tf16, settled
 from playwright.sync_api import Page, expect
 from replays import finish, ready
 
-from flattop.engine import _aim, step
-from flattop.geo import Pos, destination, distance_nm
+from flattop.engine import step
+from flattop.geo import destination, distance_nm
 from flattop.model import GameState, Side, WindShift
 from flattop.orders import Orders, StrikeOrder
 from flattop.resolve import AutoResolver
-from flattop.wind import launch_place
 
 SE = 135
 
@@ -66,10 +64,7 @@ def test_the_umpire_sees_the_wind(start):
 def test_a_game_with_no_wind_has_no_arrow_and_no_launch_line(start):
     page = start(morning())
     expect(arrow(page)).to_be_hidden()
-    select_tf16(page)
-    type_in(page, "Enterprise, SBD", 12)
-    expect(page.get_by_text("strike radius")).to_be_visible()
-    expect(page.locator(".launch-line")).to_have_count(0)
+    assert legs(page, 12).keys() == {"arm", "up", "launch", "fly"}
     expect(page.get_by_text("Wind from")).to_have_count(0)
 
 
@@ -78,44 +73,47 @@ def test_the_weather_part_says_when_it_can_change(start):
     expect(page.get_by_text("Wind from the southeast. It can change at 12:00.")).to_be_visible()
 
 
-@pytest.mark.parametrize("course,planes,want", [
-    (None, 36, "Launch: turn 10 min, then 30 min into the wind (SE), about 17 nm."),
-    (0, 12, "Launch: turn 10 min, then 10 min into the wind (SE), about 8 nm."),
-    (SE, 36, "Launch: 30 min into the wind (SE), about 13 nm. No turn needed.")])
-def test_the_strike_form_shows_the_launch(start, course, planes, want):
-    page = start(windy(course))
-    select_tf16(page)
-    type_in(page, "Enterprise, SBD", planes)
-    expect(page.locator(".launch-line")).to_have_text(want)
+def legs(page: Page, planes: int) -> dict[str, float]:
+    """The minutes of each step on the strike card, for this many dive bombers from Enterprise."""
+    open_strike(page, by="Enterprise")
+    fill_strike(page, "Enterprise", SBD=planes)
+    return dict(page.locator(".leg").evaluate_all("(e) => e.map((x) => [x.dataset.kind, +x.style.flexGrow])"))
+
+
+@pytest.mark.parametrize("course,planes,turn,launch", [(None, 36, 10, 30), (0, 12, 10, 10), (SE, 36, None, 30)])
+def test_the_strike_card_shows_the_launch(start, course, planes, turn, launch):
+    got = legs(start(windy(course)), planes)
+    assert (got.get("turn"), got["launch"]) == (turn, launch)
 
 
 def test_a_new_course_changes_the_launch(start):
     page = start(windy())
-    select_tf16(page)
-    type_in(page, "Enterprise, SBD", 12)
-    expect(page.locator(".launch-line")).to_contain_text("turn 10 min")
-    p = windy().tf("TF16").pos
-    goal = destination(p, SE, 40)
+    assert "turn" in legs(page, 12)
+    goal = destination(windy().tf("TF16").pos, SE, 40)
     page.evaluate("([lat, lon]) => { S.draft.moves = [{ tf_id: 'TF16', waypoint: { lat, lon }, speed_kn: 15 }]; render(); }", [goal.lat, goal.lon])
-    expect(page.locator(".launch-line")).to_contain_text("No turn needed.")
+    settled(page)
+    expect(page.locator(".leg.turn")).to_have_count(0)
 
 
-def test_the_range_in_the_form_is_the_range_of_the_engine(start):
-    """The point is 150 nm to the north. The form must give the distance from where the last plane leaves."""
+def said(page: Page) -> float:
+    return float(re.search(r"(\d+) nm", page.locator(".who[aria-checked=true]").inner_text())[1])
+
+
+def test_the_range_on_the_card_is_the_range_of_the_engine(start):
+    """The point is 150 nm to the north. The card must give the distance from where the last plane leaves."""
     s = windy()
     tf = s.tf("TF16")
     aim = destination(tf.pos, 0, 150)
     page = start(s)
-    select_tf16(page)
-    page.evaluate("([lat, lon]) => { S.form.strike.target = 'point'; S.form.strike.aim = { lat, lon }; render(); }", [aim.lat, aim.lon])
-    type_in(page, "Enterprise, SBD", 36)
-    said = float(re.search(r"([\d.]+) nm", page.get_by_text("strike radius").inner_text())[1])
+    legs(page, 36)
+    page.evaluate("([lat, lon]) => { Strike.at.form.target = 'point'; Strike.aimAt({ lat, lon }); }", [aim.lat, aim.lon])
+    settled(page)
     order = Orders(strikes=[StrikeOrder(source_id="TF16", parts={"Enterprise": {"SBD": 36}}, aim=aim)])
     s.task_forces = [tf]
     r = step(s, {Side.ALLIED: order}, minutes=120, resolver=AutoResolver())
     text = next(e.text for e in r.events if e.kind == "strike_launched")
-    assert said == pytest.approx(float(re.search(r"([\d.]+) nm", text)[1]), abs=1)
-    assert said > distance_nm(tf.pos, aim) + 5
+    assert said(page) == pytest.approx(float(re.search(r"([\d.]+) nm", text)[1]), abs=1)
+    assert said(page) > distance_nm(tf.pos, aim) + 5
 
 
 def test_the_map_shows_the_run_of_a_draft_strike_and_of_a_sent_one(start):
@@ -179,14 +177,8 @@ def test_the_range_to_a_moving_contact_is_the_range_of_the_engine(start, course)
     c = s.contacts[0]
     c.reported_course, c.reported_speed_kn = course, 20
     page = start(s)
-    select_tf16(page)
-    type_in(page, "Enterprise, SBD", 36)
-    said = float(re.search(r"([\d.]+) nm", page.get_by_text("strike radius").inner_text())[1])
-    tf = s.tf("TF16")
-    place, minutes = launch_place(s, tf, 30)
-    _, nm, _ = _aim(s, Side.ALLIED, place, {"SBD": 36}, c.id, None, timedelta(minutes=minutes))
-    assert said == pytest.approx(nm, abs=1)
-    page.get_by_role("button", name="Add strike").click()
-    line = page.evaluate("() => map.getSource('lines').serialize().data.features.filter((f) => !f.properties.run).at(-1).geometry.coordinates")
-    assert distance_nm(Pos(lon=line[0][0], lat=line[0][1]), place) < 1
-    assert distance_nm(Pos(lon=line[1][0], lat=line[1][1]), place) == pytest.approx(nm, abs=1)
+    legs(page, 36)
+    order = Orders(strikes=[StrikeOrder(source_id="TF16", parts={"Enterprise": {"SBD": 36}}, contact_id=c.id)])
+    s.task_forces = [s.tf("TF16")]
+    text = next(e.text for e in step(s, {Side.ALLIED: order}, minutes=120, resolver=AutoResolver()).events if e.kind == "strike_launched")
+    assert said(page) == pytest.approx(float(re.search(r"([\d.]+) nm", text)[1]), abs=1)
