@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import math
 import random
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from datetime import datetime, timedelta
 from typing import Literal
 
@@ -1124,8 +1124,12 @@ def step(
     resolver: Resolver,
     stop_on: Interrupts = frozenset(),
     surface_resolver: SurfaceResolver | None = None,
+    on_tick: Callable[[GameState], None] | None = None,
 ) -> StepResult:
-    """Apply orders, then run up to `minutes` of game time. Never mutates the input state."""
+    """Apply orders, then run up to `minutes` of game time. Never mutates the input state.
+
+    `on_tick` sees the live state after each tick. It must not keep or change it.
+    """
     if state.pending:
         raise EngineError("tabletop engagement pending; call resolve_pending first")
     from flattop.forecast import deck_warnings  # the forecast runs this module's own code
@@ -1159,6 +1163,8 @@ def step(
         _strikes(s, resolver, rng, out)
         _damage_control(s, hours, fought, out)
         _refresh_pending(s)
+        if on_tick:
+            on_tick(s)
         if s.pending or _should_stop(out[before:], stop_on):
             return StepResult(state=s, events=out, interrupted=True)
     return StepResult(state=s, events=out, interrupted=False)
