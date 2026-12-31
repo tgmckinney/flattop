@@ -1,0 +1,46 @@
+/* The replay page. The picture (#stage) is always laid out at its video size and scaled to the window. */
+.replay { --plate: #07131e; --cond: "Avenir Next Condensed", "Roboto Condensed", "Arial Narrow", sans-serif; background: #000; overflow: hidden; }
+#message { margin: auto; max-width: 34em; text-align: center; font-size: 17px; }
+#message a { color: var(--accent); }
+#fit { flex: 1; min-height: 0; position: relative; overflow: hidden; }
+#fit[hidden] { display: none; }
+#stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; background: #000; overflow: hidden; }
+
+.pane { position: absolute; overflow: hidden; }
+.pane.away { visibility: hidden; opacity: 0; pointer-events: none; } /* opacity: a shown label inside sets its own visibility */
+.pane .rmap { position: absolute; inset: 0; background: #0e2233; }
+.pane .name { position: absolute; left: 28px; top: 24px; z-index: 5; padding: 10px 18px 11px; background: var(--plate); border-left: 10px solid var(--c); font: 600 44px/1 var(--cond); pointer-events: none; }
+.pane .note { position: absolute; left: 28px; top: 98px; z-index: 5; max-width: calc(100% - 56px); padding: 8px 16px; background: rgba(7, 19, 30, .85); font: 500 28px/1.25 var(--cond); pointer-events: none; }
+.pane .note:empty { display: none; }
+.pane.small .name { font-size: 36px; } .pane.small .note { top: 90px; font-size: 25px; }
+#clock { position: absolute; z-index: 8; width: 300px; padding: 15px 0 13px; background: var(--plate); text-align: center; font-family: var(--cond); font-variant-numeric: tabular-nums; pointer-events: none; }
+#clock .t { font-size: 80px; font-weight: 600; line-height: 1; color: var(--accent); }
+#clock .d { font-size: 28px; line-height: 1.2; }
+
+.rm { width: 0; height: 0; pointer-events: none; }
+.rm .sym { position: absolute; width: auto; height: auto; border: none; background: none; transform: translate(-50%, -50%); }
+.rm .sym i { display: block; box-sizing: border-box; }
+.rm.group i { width: 26px; height: 26px; transform: rotate(45deg); border: 3px solid #fff; background: var(--c); }
+.rm.group.carriers i { width: 34px; height: 34px; }
+.rm.base i { width: 18px; height: 18px; border: 2px solid #fff; background: var(--c); }
+.rm.contact i { width: 42px; height: 42px; border: 4px dashed var(--c); border-radius: 50%; }
+.pane[data-kind="true"] .rm.contact i { width: 30px; height: 30px; }
+.rm.old { opacity: .55; }
+.rm.outline i { width: 30px; height: 30px; transform: rotate(45deg); border: 3px solid var(--c); background: none; }
+.rm.wreck i, .rm.flight i { font: 700 40px/1 var(--cond); color: var(--c); text-shadow: 0 0 5px #000; }
+.rm .lab { position: absolute; left: 0; top: 0; white-space: nowrap; font: 600 26px/30px var(--cond); color: #fff; text-shadow: 0 0 4px #000, 0 0 4px #000, 0 0 8px #000; visibility: hidden; }
+.rm .lab.on { visibility: visible; }
+.rm.base .lab { font-size: 24px; font-weight: 500; }
+.replay .place, .replay .place.r1, .replay .place.r3 { font: 500 24px/28px var(--cond); }
+
+#controls { background: var(--panel); border-top: 1px solid var(--line); padding: 10px 14px; display: grid; gap: 8px; }
+#controls[hidden] { display: none; }
+#controls label { margin: 0; display: inline-flex; gap: 6px; align-items: center; }
+#controls a { color: var(--accent); }
+#controls .row { margin: 0; gap: 8px 18px; }
+#controls input[type=range] { flex: 1; min-width: 200px; accent-color: var(--accent); }
+#controls .now { font: 600 14px ui-monospace, Menlo, monospace; min-width: 11em; }
+.seg { display: inline-flex; }
+.seg button { border-radius: 0; margin-left: -1px; }
+.seg button:first-child { border-radius: 4px 0 0 4px; } .seg button:last-child { border-radius: 0 4px 4px 0; }
+#controls button[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: #1a1a1a; font-weight: 600; }
