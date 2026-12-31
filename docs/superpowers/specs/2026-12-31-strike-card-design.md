@@ -1,6 +1,6 @@
 # The strike card
 
-Date: 2026-12-31. Status: draft, waits for approval.
+Date: 2026-12-31. Status: approved by the user on 2026-12-31.
 Mockup: `.superpowers/brainstorm/11770-1798719949/content/strike-card-2.html` (on the user's computer only; this text is enough to build from).
 
 ## Why
@@ -21,7 +21,7 @@ Today "Add strike" sounds like a launch, but it starts 50 to 100 minutes of work
 
 ## Not in this version
 
-- No change to the rules or the balance, except one fault that is fixed (see "The engine"). The computer player does not change.
+- No change to the rules or the balance, except one fault that is fixed (see "The engine"). The computer player gets no new rules.
 - No joint attack of two forces that arrives at one time.
 - No new target for a strike in the air.
 - No percentage for the chance to find the target. The game cannot know if the enemy will turn.
@@ -121,7 +121,7 @@ Until the answer comes, the card says "Not current", as the deck view does. The 
 ## The engine
 
 - The preview has the new figures. Today it gives only the ready and away times of carriers.
-- **A fault to fix:** a new target for a strike that is going below stops it: its planes stay on deck and keep the deck closed. After the fix, "below" always takes planes on deck below. One order can then carry a new target and Hold below.
+- **A fault to fix:** a new target for a strike that is going below stops it: its planes stay on deck and keep the deck closed. After the fix, "below" always takes planes on deck below. One order can then carry a new target and Hold below. The computer player has the same fault when it takes a strike with an old report below, so the fix changes its play. The balance is measured again, and a figure that goes over a limit goes to the user.
 
 ## Calls I made
 
