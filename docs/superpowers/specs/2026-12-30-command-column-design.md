@@ -1,6 +1,6 @@
 # Command column and log: design
 
-Status: draft, not yet approved.
+Status: approved 2026-12-30.
 
 ## Why
 
