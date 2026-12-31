@@ -240,7 +240,7 @@ def test_add_strike_keeps_the_numbers_typed_for_a_sister(open_page, site):
     token = site.new_game(mode="solo", solo_side="japan", phase_minutes=10)["japan"]
     site.put(token, morning())
     page = open_page(f"/?seat={token}")
-    page.locator("#panel li.click", has_text="Kido Butai").first.click()
+    page.locator(".force-row", has_text="Kido Butai").click()
     type_in(page, "Zuikaku, D3A", 9)
     page.get_by_role("link", name="Open the deck of Shokaku").click()
     page.get_by_label("Target", exact=True).select_option("none")

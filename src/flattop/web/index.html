@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.css">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="deck.css">
+<link rel="stylesheet" href="column.css">
 </head>
 <body>
 <header>
@@ -61,7 +62,10 @@
 </main>
 <main id="game" hidden>
   <div id="map"></div>
-  <aside id="panel"></aside>
+  <div id="panel">
+    <section id="card" aria-label="Selected force" hidden></section>
+    <aside id="column"><div id="scroll"></div><div id="dock"></div></aside>
+  </div>
   <div id="deck-view" hidden></div>
 </main>
 <div id="toast" hidden></div>
@@ -74,6 +78,7 @@
 <script src="setup.js"></script>
 <script src="deck.js"></script>
 <script src="upcoming.js"></script>
+<script src="column.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

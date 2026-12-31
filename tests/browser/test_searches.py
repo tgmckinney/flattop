@@ -15,7 +15,7 @@ def page(open_page, site) -> Page:
     site.put(token, morning())
     page = open_page(f"/?seat={token}")
     page.wait_for_function("map?.getSource('lines') && S.d && S.markers.length")
-    page.locator("#panel li.click", has_text="Ndeni").first.click()
+    page.locator(".force-row", has_text="Ndeni").click()
     type_in(page, "Search planes", 4)
     return page
 
@@ -126,7 +126,7 @@ REPEAT = re.compile("^Repeat last searches")
 
 def add_search(page: Page, unit: str, planes: int) -> None:
     if not page.locator("#panel h3", has_text=unit).count():
-        page.locator("#panel li.click", has_text=unit).first.click()
+        page.locator(".force-row", has_text=unit).click()
     type_in(page, "Search planes", planes)
     page.get_by_role("button", name="Add search").click()
 

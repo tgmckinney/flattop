@@ -87,7 +87,7 @@ function forceState(u) {
   if (carriers.some(({ deck }) => deck.strike && strikeWaits(deck.strike))) return say("Strike waits for your order", true);
   if (carriers.some(({ forecast }) => forecast.conflicts.length)) return say(CLOSE_WARNING, true);
   const busy = carriers.find(({ deck }) => deck.strike);
-  if (busy) { const text = strikePhase(busy.s, busy.deck); return say(text[0].toUpperCase() + text.slice(1)); }
+  if (busy) return say(capital(strikePhase(busy.s, busy.deck)));
   if (air) return air;
   if (u.landing) return say("Unloading");
   if (afloat.length < u.ships.length || afloat.some((s) => s.damage)) return say("Damaged");

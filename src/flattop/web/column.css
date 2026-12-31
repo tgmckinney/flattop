@@ -1,0 +1,55 @@
+/* The column beside the map, and the card of the selected force. */
+:root { --foe: #ef6f66; --own: #5aa9e6; --strike: #f2a154; --search: #63c7b2; --wx: #b9c4d6; --deep: #0c1d2c; --col: 380px; }
+#panel { display: contents; }
+#column { order: 1; width: var(--col); flex: none; display: flex; flex-direction: column; min-height: 0; background: var(--panel); border-left: 1px solid var(--line); }
+#scroll { flex: 1; min-height: 0; overflow-y: auto; }
+#scroll > section:not(.part) { padding: 10px 14px; }
+#dock { background: #0a1a28; border-top: 1px solid var(--line); padding: 0 12px; }
+#dock:empty { display: none; }
+#dock section { border: none; padding: 8px 0 10px; }
+#dock h2 { font-size: 13px; letter-spacing: 0; text-transform: none; margin: 0 0 4px; }
+#dock .list { max-height: 118px; overflow-y: auto; }
+#dock .row:last-child { flex-wrap: nowrap; gap: 6px; } #dock .row:last-child button { white-space: nowrap; padding: 6px 7px; font-size: 13px; } #dock .primary { flex: 1; }
+
+.part { --c: var(--own); border: none; border-left: 5px solid var(--c); margin: 0 0 9px; padding: 0; }
+.part.foe { --c: var(--foe); } .part.strike { --c: var(--strike); } .part.wx { --c: var(--wx); }
+.part > h2 { display: flex; gap: 8px; margin: 0; padding: 5px 12px; font-size: 14px; letter-spacing: 0; text-transform: none; color: var(--c); background: color-mix(in srgb, var(--c) 15%, var(--panel)); }
+.part > h2 span { margin-left: auto; font-weight: 400; color: var(--dim); }
+.part > .in { padding: 5px 12px 6px; }
+.plain-list { list-style: none; margin: 0; padding: 0; }
+.plain { padding: 0; border: none; background: none; text-align: left; font-weight: 600; font-size: 15px; } .plain:hover { background: none; color: var(--accent); }
+.more { margin-top: 4px; padding: 2px 9px; background: none; font-size: 12.5px; }
+.sub { color: var(--dim); font-size: 12.5px; }
+.contact-row { display: grid; grid-template-columns: 1fr auto; gap: 0 10px; padding: 5px 0; align-items: baseline; }
+.contact + .contact-row { border-top: 1px solid var(--line); }
+.age { font-weight: 600; text-align: right; font-size: 13px; }
+.aim { padding: 2px 9px; font-size: 12.5px; background: none; border-color: var(--foe); color: #ffc9c4; }
+.event { --c: var(--strike); display: grid; grid-template-columns: 46px 1fr; gap: 8px; padding: 2.5px 0; align-items: baseline; }
+.event.search { --c: var(--search); } .event.own { --c: var(--own); } .event.day { --c: var(--dim); }
+.event time { font: 600 13px ui-monospace, Menlo, monospace; color: var(--c); }
+.event small { color: var(--dim); font-size: 12.5px; } .event .mark { color: var(--accent); }
+.front + .front { margin-top: 5px; } .front { display: grid; } .front + .muted { margin-top: 6px; }
+.score-note { padding: 4px 16px 12px; }
+.dia, .sq { flex: none; width: 10px; height: 10px; background: currentColor; } .dia { transform: rotate(45deg); }
+.force + .force { border-top: 1px solid var(--line); }
+.force-row { display: flex; gap: 9px; align-items: center; width: 100%; padding: 6px 0; border: none; background: none; text-align: left; font-weight: 600; }
+.force-row:hover { background: none; color: var(--accent); }
+.force-row[aria-expanded=true] { box-shadow: inset 3px 0 var(--accent); padding-left: 9px; }
+.state { margin-left: auto; font-weight: 400; font-size: 12.5px; color: var(--dim); text-align: right; } .state.urgent { color: var(--bad); font-weight: 600; } .state.urgent::before { content: "▲ "; }
+.det { margin: 0 -12px; padding: 2px 12px 8px; background: var(--deep); }
+
+#card { position: absolute; z-index: 3; left: 12px; bottom: 12px; width: min(440px, calc(100% - var(--col) - 24px)); max-height: calc(100% - 210px); display: flex; flex-direction: column; padding: 0; background: rgba(12, 29, 44, .96); border: 1px solid var(--line); border-top: 4px solid var(--own); border-radius: 5px; }
+#card[hidden] { display: none; }
+#card .title { display: flex; gap: 10px; align-items: center; padding: 7px 8px 7px 14px; }
+#card .title h3 { margin: 0; font-size: 16px; } #card .title .x { margin-left: auto; font-size: 16px; }
+#card .body { overflow-y: auto; padding: 0 14px 8px; }
+#card.small .body { display: none; }
+#card section { padding: 6px 0 8px; } #card section:last-child { border: none; }
+.deck-open > #panel > * { visibility: hidden; }
+
+#game :is(button, input, select, a, [tabindex]):focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+@media (max-width: 760px) {
+  #game { overflow-y: auto; }
+  #column { width: 100%; border-left: none; } #scroll { overflow: visible; }
+  #card { position: static; width: 100%; max-height: none; border-radius: 0; }
+}
