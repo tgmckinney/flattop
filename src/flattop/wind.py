@@ -8,11 +8,16 @@ from __future__ import annotations
 import random
 from datetime import datetime, timedelta
 
-from flattop.model import GameState, WindShift
+from flattop.geo import Area, Pos, bearing_deg, destination, distance_nm
+from flattop.model import GameState, TaskForce, WindShift
+from flattop.sea import reach
 
 SHIFT_HOURS = 6  # the wind can shift at 00:00, 06:00, 12:00 and 18:00
 SHIFT_P = 0.5
 SHIFT_DEG = 45
+RUN_KN = 25.0  # least speed of a force that launches a strike
+NEAR_WIND_DEG = 45  # a course this close to the wind needs no turn
+POINTS = ("N", "NE", "E", "SE", "S", "SW", "W", "NW")
 
 
 def next_check(t: datetime) -> datetime:
@@ -35,3 +40,56 @@ def generate_wind(start: datetime, end: datetime, usual: float, seed: int) -> li
 def wind_from(state: GameState) -> float | None:
     """Where the wind blows from now. None: a game with no wind."""
     return next((w.from_deg for w in reversed(state.wind) if w.at <= state.time), state.wind[0].from_deg if state.wind else None)
+
+
+# --- the run -----------------------------------------------------------------------------------
+
+
+def words(from_deg: float) -> str:
+    """SE"""
+    return POINTS[round(from_deg / 45) % 8]
+
+
+def running(tf: TaskForce, at: datetime) -> bool:
+    """True if the force ran into the wind in the step that ended at `at`."""
+    return tf.upwind is not None and tf.upwind.until == at
+
+
+def heading(tf: TaskForce) -> float | None:
+    """The course that the player ordered, or None for a force that is stopped."""
+    if tf.waypoint is None or tf.speed_kn == 0:
+        return None
+    return bearing_deg(tf.pos, tf.route[0] if tf.route else tf.waypoint)
+
+
+def needs_turn(tf: TaskForce, from_deg: float, at: datetime) -> bool:
+    """Whether a launch that starts at `at` has to turn the force first."""
+    if running(tf, at):
+        return False
+    course = heading(tf)
+    return course is None or abs((course - from_deg + 180) % 360 - 180) > NEAR_WIND_DEG
+
+
+def run_speed(tf: TaskForce) -> float:
+    """Not more than the slowest ship can do."""
+    return min(max(tf.speed_kn, RUN_KN), *(s.ratings.speed_kn for s in tf.afloat))
+
+
+def run(start: Pos, from_deg: float, nm: float, area: Area | None = None) -> Pos:
+    """Straight into the wind, as far as there is water and the game area goes."""
+    end = reach(start, destination(start, from_deg, nm))
+    if area is None or area.contains(end) or not area.contains(start):
+        return end
+    inside, outside = 0.0, distance_nm(start, end)
+    while outside - inside > 0.05:
+        half = (inside + outside) / 2
+        inside, outside = (half, outside) if area.contains(destination(start, from_deg, half)) else (inside, half)
+    return destination(start, from_deg, inside) if inside else start
+
+
+def launch_place(state: GameState, tf: TaskForce, launch_minutes: int, at: datetime | None = None) -> tuple[Pos, int]:
+    """Where the force is when the last plane of a strike leaves, and in how many minutes, if the crew starts at `at` (now)."""
+    if (deg := wind_from(state)) is None:
+        return tf.pos, launch_minutes
+    minutes = launch_minutes + (state.tick_minutes if needs_turn(tf, deg, at or state.time) else 0)
+    return run(tf.pos, deg, run_speed(tf) * minutes / 60, state.area), minutes

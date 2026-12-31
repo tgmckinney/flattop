@@ -46,6 +46,7 @@ EventKind = Literal[
     "snooper",  # your group spotted the enemy scout that found it
     "search_returned",
     "strike_launched",
+    "into_wind",  # your group leaves its course to launch a strike (private)
     "strike_missed",
     "attack",
     "engagement_pending",
@@ -179,7 +180,7 @@ class Block(BaseModel):
     """One bar on the deck schedule."""
 
     lane: Literal["strike", "scouts", "patrol", "deck"]
-    kind: Literal["arm", "up", "ready", "launch", "down", "flying", "circle", "land", "refuel", "strike", "open"]
+    kind: Literal["arm", "up", "ready", "turn", "launch", "down", "flying", "circle", "land", "refuel", "strike", "open"]
     start: datetime
     end: datetime
     planes: int = 0
@@ -298,6 +299,15 @@ class Landing(BaseModel):
     next_load_at: datetime
 
 
+class Upwind(BaseModel):
+    """The last step in which a force ran into the wind to launch a strike."""
+
+    deg: float
+    speed_kn: float
+    turning: bool  # the turn: no plane leaves yet
+    until: datetime  # the end of that step
+
+
 class TaskForce(BaseModel):
     id: str
     side: Side
@@ -308,6 +318,7 @@ class TaskForce(BaseModel):
     route: list[Pos] = Field(default_factory=list)  # the turns on the way there by sea, then `waypoint`
     objective: Pos | None = None  # scenario mission (e.g. a landing); transports unload here; the bot steers here
     landing: Landing | None = None  # while it is at anchor there
+    upwind: Upwind | None = None
     ships: list[Ship]
     air: Planes = Field(default_factory=dict)  # floatplanes that ride on cruisers; carrier aircraft are on `Ship.deck`
     cap: int = 0  # only in games saved before carriers had decks

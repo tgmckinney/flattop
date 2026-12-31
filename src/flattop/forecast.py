@@ -73,6 +73,7 @@ def _run(state: GameState, side: Side, minutes: int) -> dict[str, _Track]:
         out: list = []
         for _, c in _carriers(s):
             deck.deck_of(c).recent = []
+        engine._upwind(s, out)
         engine._move(s, s.tick_minutes / 60, out)
         engine._decks(s, out)
         for _, c in _carriers(s):

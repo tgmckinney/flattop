@@ -208,11 +208,13 @@ def join_blocks(old: list[Block], new: list[Block]) -> list[Block]:
 class _Tick:
     """The state of one tick for one task force. `start` and `now` are its two ends."""
 
-    def __init__(self, state: GameState, tf: TaskForce, due: Mapping[str, datetime], can_launch: CanLaunch):
-        self.state, self.tf, self.due, self.can_launch = state, tf, due, can_launch
+    def __init__(self, state: GameState, tf: TaskForce, due: Mapping[str, datetime], can_launch: CanLaunch,
+                 turn_minutes: int = 0):
+        self.state, self.tf, self.due, self.can_launch, self.turn_minutes = state, tf, due, can_launch, turn_minutes
         self.now = state.time
         self.tick = timedelta(minutes=state.tick_minutes)
         self.start = self.now - self.tick
+        self.turning = tf.upwind is not None and tf.upwind.until == self.now and tf.upwind.turning
         self.out = Outcome()
         self.left = {c.name: rate(c) for c in tf.carriers}
         self.moved: dict[tuple[str, str, str], int] = {}  # (ship, lane, kind) -> planes, for the schedule
@@ -232,12 +234,16 @@ class _Tick:
         p = deck_of(c).strike
         return not rate(c) or bool(p and p.up) or c.name in self.held
 
-    def run(self) -> Outcome:
+    def begin(self) -> None:
         for c in self.tf.carriers:
             self._drop_empty(deck_of(c))
             if not rate(c):
                 self._close(c)
         self._start_launches()
+
+    def run(self) -> Outcome:
+        if not self.state.wind:  # with a wind, the engine has called `begin` before the ships moved
+            self.begin()
         for c in self.tf.carriers:
             self._checks(c)
             self._launch(c)
@@ -303,7 +309,7 @@ class _Tick:
         elif p.when == "launch" and (why := self.can_launch(self.tf, p)) is not None:
             p.clearing = True
             self.out.waiting.append((c.name, why))
-        elif d.landings_first and self._due_within(c, move_minutes(c, count(p.up))):
+        elif d.landings_first and self._due_within(c, move_minutes(c, count(p.up)) + self.turn_minutes):
             p.clearing = True
 
     def _due_within(self, c: Ship, minutes: int) -> bool:
@@ -315,7 +321,7 @@ class _Tick:
     def _launch(self, c: Ship) -> None:
         d = deck_of(c)
         p = d.strike
-        if not p or not p.launching:
+        if not p or not p.launching or self.turning:
             return
         gone = _pick(p.up, self.left[c.name], self._up_keys(p.up))
         take_planes(p.aircraft, gone)
@@ -384,7 +390,7 @@ class _Tick:
                 return "daylight"
         elif self.state.is_day(self.start) and not self.state.is_day(up_at - self._minutes(1)):
             return "daylight"
-        if deck_of(c).landings_first and self._due_within(c, strike_minutes(c, n) - 1):
+        if deck_of(c).landings_first and self._due_within(c, strike_minutes(c, n) + self.turn_minutes - 1):
             return "landings"
         return "room" if on_deck(c) + n > limit(c) else None
 
@@ -488,7 +494,7 @@ class _Tick:
         moving = {kind for lane, kind, _ in now if lane == "strike"}
         if p and not moving and not p.standing_down:
             if p.up:
-                now.append(("strike", "ready", count(p.up)))
+                now.append(("strike", "turn" if p.launching and self.turning else "ready", count(p.up)))
             elif p.armed_at > self.start:
                 now.append(("strike", "arm", count(p.aircraft)))
         out = sum(count(m.parts.get(c.name, {})) for m in self.state.strikes if m.source_id == self.tf.id)
@@ -523,10 +529,18 @@ class _Tick:
             d.strike = None
 
 
-def work(state: GameState, tf: TaskForce, *, due: Mapping[str, datetime], can_launch: CanLaunch) -> Outcome:
+def begin(state: GameState, tf: TaskForce, can_launch: CanLaunch) -> bool:
+    """In a game with wind, before the ships move: start the launches of this tick. True if a strike leaves or is leaving."""
+    _Tick(state, tf, {}, can_launch).begin()
+    return any(p.launching and p.up for c in tf.carriers if (p := deck_of(c).strike))
+
+
+def work(state: GameState, tf: TaskForce, *, due: Mapping[str, datetime], can_launch: CanLaunch,
+         turn_minutes: int = 0) -> Outcome:
     """Do the crew work of the tick that ends at `state.time`, in place.
 
     `due` says when each carrier's next strike or scouts arrive. `can_launch` says why a strike
     has no target it can reach, or None. The caller takes departed strikes out of `tf.forming`.
+    `turn_minutes` is what a launch would need now to turn the force into the wind.
     """
-    return _Tick(state, tf, due, can_launch).run()
+    return _Tick(state, tf, due, can_launch, turn_minutes).run()

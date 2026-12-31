@@ -5,13 +5,14 @@ from datetime import timedelta
 import pytest
 from test_engine import AUTO, US
 
-from flattop.engine import _course, step
+from flattop.engine import step
 from flattop.geo import Pos, bearing_deg, distance_nm
 from flattop.model import GameState, TaskForce
 from flattop.orders import MoveOrder, OrderError, Orders
 from flattop.scenario import check, load_scenario
 from flattop.sea import clear, is_land, length_nm, nearest_water, route
 from flattop.store import Store
+from flattop.wind import heading
 
 NORTH, SOUTH = Pos(lat=-9.0, lon=160.55), Pos(lat=-10.4, lon=160.2)  # of Guadalcanal
 INLAND = Pos(lat=-9.6, lon=160.2)
@@ -96,7 +97,7 @@ def test_a_force_on_land_sails_off_it_and_does_not_jump():
 def test_the_course_is_the_course_of_the_present_leg():
     s, _ = alone()
     tf = go(s, SOUTH).tf("TF16")
-    assert _course(tf) == bearing_deg(tf.pos, tf.route[0]) != bearing_deg(tf.pos, SOUTH)
+    assert heading(tf) == bearing_deg(tf.pos, tf.route[0]) != bearing_deg(tf.pos, SOUTH)
 
 
 def test_routes_stay_in_the_game_area():
