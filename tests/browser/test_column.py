@@ -602,3 +602,19 @@ def test_a_surface_action_keeps_its_numbers_and_takes_a_result(open_page, site):
     expect(page.get_by_label(name, exact=True)).to_have_value("1")
     page.get_by_role("button", name="Enter result").click()
     expect(page.get_by_text("Battle awaiting result")).to_have_count(0)
+
+
+@pytest.mark.parametrize("layout", LAYOUTS)
+@pytest.mark.parametrize("width", [390, 1280])
+def test_a_wide_font_does_not_push_anything_out(open_page, site, seat, layout, width):
+    """Windows and Linux have wider system fonts than a Mac."""
+    site.put(seat, busy_morning())
+    page = open_page(f"/?seat={seat}", width=width, height=720)
+    use(page, layout)
+    page.add_style_tag(content="body, button, input, select { font-family: Verdana, 'DejaVu Sans', sans-serif !important; }")
+    open_force(page, "TF 16")
+    assert fits_width(page)
+    wide = page.evaluate("['#scroll', '#dock', '#tabs', '#card .body', '#log'].filter(s => { const e = document.querySelector(s); return e && e.scrollWidth > e.clientWidth + 1; })")
+    assert wide == []
+    page.get_by_role("button", name="Run until something happens").scroll_into_view_if_needed()
+    inside(page, page.get_by_role("button", name=NEXT), page.get_by_role("button", name="Run until something happens"))
