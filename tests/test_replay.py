@@ -9,7 +9,7 @@ from flattop import recording
 from flattop.engine import step
 from flattop.geo import destination, distance_nm
 from flattop.model import Event, GameState, Side, StrikeMission
-from flattop.replay import moment, sentence
+from flattop.replay import info, moment, sentence
 from flattop.resolve import AutoResolver
 from flattop.scenario import load_scenario
 from flattop.server import create_app
@@ -127,6 +127,54 @@ def test_a_strike_moves_out_and_back():
     assert not flight(s, back, 90).outbound
     held = strike(s, phase="inbound", return_at=None)
     assert distance_nm(flight(s, held, 90).pos, m.aim) < 0.5
+
+
+def test_a_strike_with_no_planes_left_is_not_drawn():
+    """Games recorded before the engine dropped such a strike still hold it."""
+    s = load_scenario("eastern_solomons")
+    s.strikes = [strike(s, phase="inbound", return_at=s.time + timedelta(hours=1), aircraft={"SBD": 0, "TBF": 0})]
+    assert moment(s, lambda m: m.aim).sides[Side.ALLIED].flights == []
+
+
+def names(s: GameState, side: Side) -> dict[str, str]:
+    return {g.id: g.name for g in moment(s, lambda m: m.aim).sides[side].groups}
+
+
+def test_a_group_does_not_keep_the_name_of_a_ship_that_sank():
+    s = load_scenario("eastern_solomons")
+    sink = lambda tf, *ships: [setattr(x, "damage", x.ratings.capacity) for x in s.tf(tf).ships if x.name in ships]
+    assert names(s, Side.ALLIED)["TF16"] == "TF 16 (Enterprise)"
+    sink("TF16", "Enterprise")
+    sink("RYU", "Tone")
+    sink("KB", "Shokaku")
+    assert names(s, Side.ALLIED) == {"TF11": "TF 11 (Saratoga)", "TF16": "TF 16"}
+    assert names(s, Side.JAPAN)["RYU"] == "Detached group (Ryujo)"
+    assert names(s, Side.JAPAN)["KB"] == "Kido Butai (Shokaku, Zuikaku)"
+    sink("RYU", *(x.name for x in s.tf("RYU").ships))
+    assert names(s, Side.JAPAN)["RYU"] == "Detached group (Ryujo)"  # nobody is left: the wreck keeps the name
+
+
+def test_reports_do_not_use_the_name_of_a_ship_that_sank():
+    s = load_scenario("eastern_solomons")
+
+    def said(kind, minutes, **facts):
+        s.log.append(Event(time=s.time + timedelta(minutes=minutes), kind=kind, visible_to=["allied"], text="", facts=facts))
+
+    tf16, ryu = "TF 16 (Enterprise)", "Detached group (Ryujo)"
+    said("surface_action", 10, group=tf16, seen="5 warships")
+    said("attack", 20, role="defender", group=tf16, planes="36", hit="", sunk="Enterprise")
+    said("ship_sunk", 20, ship="Enterprise")
+    said("surface_action", 30, group=tf16, seen="5 warships")
+    said("ship_sunk", 40, ship="Ryujo")
+    said("strike_missed", 50, by=ryu)
+    assert [r.text for r in info(s, s).reports] == [
+        "The Enterprise group fights 5 warships.",
+        "36 planes attack the Enterprise group. Sunk: Enterprise.",
+        "Enterprise sinks.",
+        "TF 16 fights 5 warships.",
+        "Ryujo sinks.",
+        "The strike from the detached group finds nothing.",
+    ]
 
 
 def test_a_strike_from_before_the_recording_or_from_a_sunk_carrier(api, db):

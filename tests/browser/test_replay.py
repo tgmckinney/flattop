@@ -166,6 +166,18 @@ def test_the_newest_report_of_each_side_shows(open_page, over):
     assert page.locator('.pane[data-kind="allied"] .note').text_content() == ""
 
 
+def test_a_group_is_not_labelled_with_a_carrier_that_sank(open_page, site):
+    def sink(s):
+        ship = next(x for x in s.tf("TF16").ships if x.name == "Enterprise")
+        ship.damage = ship.ratings.capacity
+
+    page = ready(open_page(f"/replay.html?seat={staged_end(site, sink)}"))
+    page.evaluate("Replay.set({ layout: 'truth' })")
+    for kind in ("true", "allied"):
+        assert {"TF 16", "Saratoga"} <= labels(page, kind)
+        assert not any("Enterprise" in x for x in labels(page, kind))
+
+
 def test_a_sunk_group_is_a_wreck_on_the_true_map(open_page, site):
     def sink(s):
         for ship in s.tf("DET").ships if s.tf("DET") else next(t for t in s.task_forces if "Ryujo" in t.name).ships:

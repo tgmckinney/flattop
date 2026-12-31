@@ -6,13 +6,14 @@ A side's part of a moment comes only from `flattop.view`, so it holds no more th
 from __future__ import annotations
 
 from collections.abc import Callable
+from collections.abc import Set as AbstractSet
 from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, Field
 
 from flattop.geo import Area, Pos, bearing_deg, destination, distance_nm
-from flattop.model import Event, GameState, Side, StrikeMission
+from flattop.model import Event, GameState, Side, StrikeMission, TaskForce
 from flattop.view import WeatherView, WindView, view, weather_now, wind_now
 
 MAX_SHOTS = 200
@@ -136,16 +137,21 @@ def _flight(state: GameState, m: StrikeMission, launched_from: Callable[[StrikeM
                   outbound=m.phase == "outbound")
 
 
+def _group_name(t: TaskForce) -> str:
+    """A group that is still afloat does not keep the name of a ship that sank. A wreck does."""
+    return without_sunk(t.name, {s.name for s in t.ships if s.sunk}) if t.afloat else t.name
+
+
 def moment(state: GameState, launched_from: Callable[[StrikeMission], Pos]) -> Moment:
     """`launched_from` gives the place where a strike's source was when the strike left."""
     sides = {}
     for side in Side:
         v = view(state, side, with_forecast=False)
         sides[side] = SideMoment(
-            groups=[Group(id=t.id, name=t.name, pos=t.pos, carriers=bool(t.carriers), afloat=bool(t.afloat)) for t in v.task_forces],
+            groups=[Group(id=t.id, name=_group_name(t), pos=t.pos, carriers=bool(t.carriers), afloat=bool(t.afloat)) for t in v.task_forces],
             contacts=[Sighted(id=c.id, pos=c.estimated_pos, uncertainty_nm=c.uncertainty_nm, age_minutes=c.age_minutes,
                               description=c.description) for c in v.contacts],
-            flights=[_flight(state, m, launched_from) for m in v.strikes],
+            flights=[_flight(state, m, launched_from) for m in v.strikes if any(m.aircraft.values())],
             arcs=[Arc(origin=m.origin, bearing_from=m.bearing_from, bearing_to=m.bearing_to, radius_nm=m.radius_nm) for m in v.searches],
         )
     return Moment(tick=state.tick, time=state.time, is_day=state.is_day(), sides=sides,
@@ -154,8 +160,12 @@ def moment(state: GameState, launched_from: Callable[[StrikeMission], Pos]) -> M
 
 def info(first: GameState, newest: GameState) -> ReplayInfo:
     """`newest` has the log of the whole game."""
-    reports = [Report(time=e.time, sides=e.visible_to, kind=e.kind, text=text) for e in newest.log
-               if e.time >= first.time and (text := sentence(e))]
+    reports, sunk = [], set()
+    for e in newest.log:
+        if e.time >= first.time and (text := sentence(e, sunk)):
+            reports.append(Report(time=e.time, sides=e.visible_to, kind=e.kind, text=text))
+        if e.kind == "ship_sunk" and "ship" in e.facts:
+            sunk.add(e.facts["ship"])
     return ReplayInfo(scenario=newest.scenario, start=first.time, end=newest.time, from_start=first.tick == 0, area=newest.area,
                       bases=[Base(name=b.name, side=b.side, pos=b.pos) for b in newest.airbases], reports=reports)
 
@@ -163,10 +173,18 @@ def info(first: GameState, newest: GameState) -> ReplayInfo:
 # --- reports in a viewer's words -----------------------------------------------------------------
 
 
-def short(name: str) -> str:
-    """ "TF 11 (Saratoga)" is "the Saratoga group"; "Kido Butai (Shokaku, Zuikaku)" is "Kido Butai"."""
+def without_sunk(name: str, sunk: AbstractSet[str]) -> str:
+    """ "TF 16 (Enterprise)" is "TF 16" after Enterprise sank."""
     head, _, inside = name.rstrip(")").partition(" (")
-    return f"the {inside} group" if inside and "," not in inside else head
+    return head if inside in sunk else name
+
+
+def short(name: str) -> str:
+    """ "TF 11 (Saratoga)" is "the Saratoga group"; "Kido Butai (Shokaku, Zuikaku)" is "Kido Butai"; "Detached group" is "the detached group"."""
+    head, _, inside = name.rstrip(")").partition(" (")
+    if inside and "," not in inside:
+        return f"the {inside} group"
+    return f"the {head.lower()}" if head.lower().endswith(" group") else head
 
 
 def _planes(n: str, one: str, more: str) -> str:
@@ -200,13 +218,15 @@ _SENTENCES: dict[str, Callable[[dict[str, str]], str]] = {
 }
 
 
-def sentence(e: Event) -> str | None:
-    """The report in a viewer's words. None for an event that is not a report. An old event has no facts: its text stays."""
+def sentence(e: Event, sunk: AbstractSet[str] = frozenset()) -> str | None:
+    """The report in a viewer's words. None for an event that is not a report. An old event has no facts: its text stays.
+
+    `sunk` has the ships that sank before it: no group is named after one of them."""
     if e.kind not in _SENTENCES:
         return None
     if not e.facts:
         return e.text
-    text = _SENTENCES[e.kind](e.facts)
+    text = _SENTENCES[e.kind]({k: without_sunk(v, sunk) if k in ("by", "group") else v for k, v in e.facts.items()})
     if e.kind == "sighting" and e.text.startswith("Search "):  # planes saw them, not the base or the ships
         text = f"Search from {text}"
     return text[0].upper() + text[1:]
