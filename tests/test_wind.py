@@ -8,7 +8,7 @@ import pytest
 
 from flattop import deck, engine, wind
 from flattop.engine import step
-from flattop.forecast import _one_side
+from flattop.forecast import one_side
 from flattop.geo import Area, Pos, bearing_deg, destination, distance_nm
 from flattop.model import Contact, GameState, Side, WindShift, add_planes
 from flattop.openplay import list_phases, load_phase
@@ -95,7 +95,7 @@ def test_a_game_with_no_wind_says_so(s0):
 
 
 def test_the_forecast_keeps_the_wind_of_now(s0):
-    s = _one_side(shifting(s0), US)
+    s = one_side(shifting(s0), US)
     s.time += timedelta(hours=2)
     assert wind.wind_from(s) == 135
     assert len(s0.wind) == 2

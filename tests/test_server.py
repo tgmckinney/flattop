@@ -477,3 +477,22 @@ def test_orders_stored_before_the_flight_decks_do_not_stop_the_game(api, db, old
     assert body["status"]["phase"] == 2
     tf = next(t for t in api.get(f"/api/seats/{seats['allied']}").json()["view"]["task_forces"] if t["id"] == "TF16")
     assert tf["speed_kn"] == 0, "the orders that are still valid stay"
+
+
+def test_the_preview_answers_for_the_strike_card(api, db):
+    seats = new_game(api)
+    s = staged(load_scenario("eastern_solomons"))
+    cid = report(s, "KB")
+    put_state(db, seats["allied"], s)
+    url = f"/api/seats/{seats['allied']}"
+    good = deck_strike(cid).model_dump(mode="json")["strikes"][0]
+    bad = {**good, "parts": {"Enterprise": {"SBD": 37}}}
+    before = api.get(url).json()
+    r = api.post(f"{url}/preview", json={"card": {"order": good, "contact_id": cid}})
+    assert r.status_code == 200 and r.json()["card"]["plan"]["error"] is None and r.json()["card"]["launchers"]
+    assert not any(d["strike"] for d in r.json()["decks"].values()), "the strike on the card is not an order yet"
+    r = api.post(f"{url}/preview", json={"strikes": [], "card": {"order": bad}})
+    assert r.status_code == 200 and "fit on deck" in r.json()["card"]["plan"]["error"], "a bad card does not refuse the draft"
+    assert api.post(f"{url}/preview", json={"strikes": [bad], "card": {"order": good}}).status_code == 422
+    assert api.post(f"{url}/preview", json={}).json()["card"] is None
+    assert api.get(url).json() == before

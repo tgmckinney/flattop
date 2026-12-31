@@ -49,6 +49,7 @@ from flattop.resolve import (
 )
 from flattop.scenario import load_scenario
 from flattop.sea import length_nm
+from flattop.strikeplan import CardAnswer, CardQuery, answer
 from flattop.view import view
 from flattop.weather import generate_weather
 from flattop.wind import generate_wind
@@ -194,6 +195,7 @@ class Preview(BaseModel):
     forecast: dict[str, DeckForecast]
     decks: dict[str, Deck]  # as the draft orders leave them, before any time passes
     routes: dict[str, RoutePreview] = {}  # by force, for each move with a waypoint
+    card: CardAnswer | None = None  # for the strike card
 
 
 def _routes(state: GameState, orders: Orders) -> dict[str, RoutePreview]:
@@ -518,7 +520,7 @@ class Store:
                 self._run(c, game_id, cfg, phase, state, role)
         return self.seat(token)[3]
 
-    def preview(self, token: str, orders: Orders) -> Preview:
+    def preview(self, token: str, orders: Orders, card: CardQuery | None = None) -> Preview:
         """What a draft would do on this player's own decks. Records nothing and changes nothing."""
         with self._conn() as c:
             _, role, _, _, state = self._load(c, token)
@@ -528,7 +530,7 @@ class Store:
             apply_orders(state, Side(role), orders, [])  # `state` is this call's own copy
         except ValueError as e:  # OrderError
             raise StoreError(422, str(e)) from None
-        return Preview(forecast=forecast(state, Side(role)), routes=_routes(state, orders),
+        return Preview(card=answer(state, Side(role), card) if card else None, forecast=forecast(state, Side(role)), routes=_routes(state, orders),
                        decks={s.name: s.deck for t in state.task_forces if t.side == role for s in t.carriers if s.deck})
 
     def force_advance(self, token: str, advance: Advance) -> SeatStatus:
