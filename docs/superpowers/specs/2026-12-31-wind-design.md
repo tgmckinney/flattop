@@ -37,9 +37,9 @@ The usual wind in the Solomons is from the southeast. The Navy's account of 24 A
 ## The wind
 
 - One direction for the whole map, given as where it blows from. It is one of eight compass points. Both sides and the umpire see the current wind.
-- It can change at 00:00, 06:00, 12:00 and 18:00: half of the time it stays, and otherwise it moves 45° to one side or the other. It is never more than 45° from the usual direction. (Claude's call.)
+- It can change at 00:00, 06:00, 12:00 and 18:00: half of the time it stays, and otherwise it moves 45° to one side or the other. It is never more than 45° from the usual direction, so from there a change goes back to the usual. (Claude's call.)
 - Each scenario file and each open play phase file names its usual direction. All four start as southeast. August has a source (above). For October, one account has the Japanese fleet steaming southeast into the wind. For May it is the trade wind, with no source for the day.
-- The game seed sets all changes when the game is created. The game state holds the list. The player's view holds only the current direction.
+- Each new game draws its own wind seed when it is created, and the action log keeps it, as for random weather. The seed of the battle dice does not set the wind: in Eastern Solomons that seed is always the same, so a returning player would know the wind. The balance tool sets the wind from the number of each game, so that a run can be repeated. The game state holds the list. The player's view holds only the current direction.
 - Generated clouds drift with the usual wind, with the spread of 40° that they have now. The clouds written into the Eastern Solomons file stay as they are.
 - A game saved before this change has no wind. It continues with the old rules to its end.
 
@@ -48,17 +48,21 @@ The usual wind in the Solomons is from the southeast. The Navy's account of 24 A
 All of this is for a strike from a carrier. A strike of any size turns the force. Scouts and patrols do not: they are few planes, and the user cares about strikes. (Claude's call.)
 
 1. **When the turn starts.** A strike turns the force in the step in which it would start to launch today: it is on deck, it has its order, it is day, the target is in reach, and the other carriers of the strike are ready or have been waited for.
-2. **The turn.** If the course of the force is more than 45° from the wind, or the force is stopped, that step is the turn. No plane of the strike leaves. The first planes leave in the next step. If the course is within 45°, or the force already runs into the wind for another strike, planes leave in that same step.
+2. **The turn.** If the course of the force is more than 45° from the wind, or the force is stopped, that step is the turn. No plane of the strike leaves. The first planes leave in the next step. If the course is within 45°, planes leave in that same step. This is also true if the force runs into the wind for another strike, or did so in the step before.
+   From the turn on, the strike is launching: the player and the crew cannot cancel it, send it below or change its target, as for a launch today.
 3. **The run.** In the turn step and in each step in which planes of a strike leave, the whole force runs straight into the wind. Its speed is its ordered speed or 25 knots, whichever is higher, but not more than the rated speed of its slowest ship afloat.
 4. **After the run.** The force goes to its waypoint from where it is, at its ordered speed, by a new route around land. A force that was stopped stays where the run ended. The run cannot reach a waypoint.
 5. **New orders.** A new course that arrives during the run applies when the run ends.
-6. **Land.** The run stops at the last water before land. The launch goes on. No run steps on land.
+6. **Land and the edge.** The run stops at the last water before land, and at the edge of the game area. The launch goes on. No run steps on land or leaves the area.
 7. **The wind changes during a run.** The run follows the new wind. There is no second turn.
 8. **Damage.** If every deck of the strike closes during the turn or the launch, the run ends.
 9. **During the turn**, the planes are on deck. The deck stays closed and an attack finds them there, as it does today for a strike that waits.
 10. **Sunset.** The turn must start in daylight, as a launch must today. A strike that has turned launches. A strike is brought up only if it can be on deck by day, as today.
+11. **Planes that come home.** With landings first, the crew counts the turn as part of the time that the strike needs the deck.
 
-**Reach.** The strike radius does not change. The distance is measured from where the force will be when the last plane leaves, not from where it is now. This applies to every check that asks if the crew can start, and to the point where the strike flies. The time in that estimate includes the turn.
+**Reach.** The strike radius does not change. The distance is measured from where the force will be when the last plane leaves, not from where it is now. This applies to each check of the crew, to an order for a point on the map, to the range in the strike form, and to the point where the strike flies. The time in the estimate includes the turn. A check before the turn takes the present place and course, as if the run started now. It does not add the distance that the force sails while planes are armed and brought up. Today's check leaves that out too.
+
+**The target point** is fixed when the first planes leave, as today. A report that arrives during the turn still counts.
 
 **What the enemy sees.** A sighting during the run reports the course and speed of the run. So a scout can report a course that the force leaves a few minutes later.
 
@@ -68,10 +72,10 @@ Example: 36 planes from one fleet carrier, course not into the wind. Turn 10 min
 
 - **Map:** a small wind arrow in a corner, with words: "Wind from SE". The arrow points where the wind blows to. It stays visible when clouds are off.
 - **Weather panel in the column:** the first line is the wind, for example "Wind from the southeast. It can change at 12:00."
-- **Strike form for a carrier force:** a line below the range, for example "Launch: turn 10 min, then 30 min into the wind (SE), about 17 nm." With a course into the wind: "Launch: 30 min into the wind (SE), about 13 nm. No turn needed." It changes with the numbers of planes and with a new course in the draft orders.
+- **Strike form for a carrier force:** the range from the launch place, and a line below it, for example "Launch: turn 10 min, then 30 min into the wind (SE), about 17 nm." With a course into the wind: "Launch: 30 min into the wind (SE), about 13 nm. No turn needed." It changes with the numbers of planes and with a new course in the draft orders. The page does not know about land, so near a coast the engine's own check can differ.
 - **Map, after the order is given:** a dashed line for the run that the forecast expects, from its start to its end. It appears only when the forecast (two hours) holds the launch.
 - **Deck schedule:** a new bar, "Turn into wind", between "Ready on deck" and "Launch".
-- **Log, own side only:** "TF 16 turns into the wind (SE) to launch strike A-K1." It does not stop the clock.
+- **Log, own side only:** "TF 16 turns into the wind (SE) to launch strike A-K1." If no turn is needed: "TF 16 runs into the wind (SE) to launch strike A-K1." Each run writes one line. It does not stop the clock.
 - **Force card:** during a run, "Runs into the wind to launch" in place of the course line.
 - **Replay page:** the wind arrow of the moment, on each map. Recorded games with no wind show no arrow.
 - **Guide:** a short part on wind, and new times in the launch table.
