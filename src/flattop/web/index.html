@@ -8,15 +8,18 @@
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.css">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="deck.css">
+<link rel="stylesheet" href="column.css">
 </head>
 <body>
 <header>
   <h1>Flattop</h1>
   <div id="clock"></div>
   <div id="status"></div>
+  <label id="layout-pick" hidden>Layout <select aria-label="Layout"></select></label>
   <a id="report-link" target="_blank" hidden>After the battle</a>
   <a id="replay-link" target="_blank" hidden>Replay</a>
   <a id="forces-link" target="_blank" hidden>Forces</a>
+  <button id="feedback-open" hidden>Send feedback</button>
   <a id="guide-link" href="guide.html" target="_blank">How to play</a>
 </header>
 <main id="setup" hidden>
@@ -61,10 +64,23 @@
 </main>
 <main id="game" hidden>
   <div id="map"></div>
-  <aside id="panel"></aside>
+  <div id="panel">
+    <section id="card" aria-label="Selected force" hidden></section>
+    <aside id="column"><div id="tabs" role="tablist" aria-label="Column" hidden></div><div id="scroll"></div><div id="dock"></div></aside>
+  </div>
+  <section id="log" aria-label="Log" hidden></section>
   <div id="deck-view" hidden></div>
 </main>
 <div id="toast" hidden></div>
+<dialog id="feedback" aria-labelledby="feedback-title">
+  <form>
+    <h2 id="feedback-title">Send feedback</h2>
+    <label>Your message <textarea name="text" rows="5" maxlength="1000" placeholder="What helps you in this layout? What is in the way?"></textarea></label>
+    <p class="muted small" id="feedback-with"></p>
+    <p class="deck-warn" role="alert"></p>
+    <div class="row"><button class="primary" type="submit">Send</button><button type="button" name="cancel">Cancel</button></div>
+  </form>
+</dialog>
 <script src="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.js"></script>
 <script src="https://unpkg.com/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
 <script src="common.js"></script>
@@ -73,6 +89,10 @@
 <script src="ships.js"></script>
 <script src="setup.js"></script>
 <script src="deck.js"></script>
+<script src="upcoming.js"></script>
+<script src="log.js"></script>
+<script src="column.js"></script>
+<script src="feedback.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

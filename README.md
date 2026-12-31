@@ -63,6 +63,17 @@ When the scenario ends and no battle awaits a result, `/replay.html?seat=<token>
 
 A game that was in progress before recording began starts its replay at its first recorded step.
 
+### Feedback from players
+
+"Send feedback" on the map page sends `POST /api/seats/{token}/feedback` with the text (1 to 1,000 characters), the layout in use and the size of the window. The server adds the game, the side, the phase and the time in the table `feedback`. It does not keep the seat token. The limit is 20 messages from one seat in 24 hours.
+
+To read the messages, newest first:
+
+```sh
+FLATTOP_DB=flattop.db uv run python -m flattop.feedback                       # local
+flyctl machine exec <machine-id> 'python -m flattop.feedback' -a flattop     # live
+```
+
 ### Deploy and backup
 
 Merges to `main` deploy to Fly (app `flattop`, one machine, `iad`) from GitHub Actions. The site is https://flattop.georgewyrd.com.

@@ -18,7 +18,7 @@ def seat(site):
 
 
 def landing(page):
-    page.locator("#panel li.click", has_text="Reinforcement").first.click()
+    page.locator(".force-row", has_text="Reinforcement").click()
     return page.locator("#panel .landing")
 
 

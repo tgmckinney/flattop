@@ -41,10 +41,13 @@ def test_the_maps_follow_one_camera(open_page, over, layout, kinds, shape):
         page.wait_for_function("!Replay.shown().some((m) => m.map.isMoving())")
         assert cameras(page)[0]["lon"] < before["lon"]
         for turn, limit in ((-600, 11), (600, 3)):
-            for _ in range(12):
-                page.mouse.wheel(0, turn)
-                page.wait_for_timeout(20)
-            page.wait_for_function("!Replay.shown().some((m) => m.map.isMoving())")
+            for _ in range(5):  # a slow computer joins some turns of the wheel into one
+                for _ in range(12):
+                    page.mouse.wheel(0, turn)
+                    page.wait_for_timeout(20)
+                page.wait_for_function("!Replay.shown().some((m) => m.map.isMoving())")
+                if abs(cameras(page)[0]["zoom"] - limit) <= 0.6:
+                    break
             agree(page)
             assert cameras(page)[0]["zoom"] == pytest.approx(limit, abs=0.6)
         page.evaluate("Replay.set({ camera: { center: [161, -8], zoom: 6.5 } })")

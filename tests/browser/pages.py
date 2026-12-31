@@ -25,9 +25,17 @@ def morning() -> GameState:
     return s
 
 
+def open_force(page: Page, name: str) -> None:
+    """Open a force from the list, if it is not open."""
+    row = page.locator(".force-row", has_text=name)
+    if row.get_attribute("aria-expanded") != "true":
+        row.click()
+    expect(row).to_have_attribute("aria-expanded", "true")
+
+
 def select_tf16(page: Page) -> Locator:
     """Select TF 16 in the list and return the deck panel of Enterprise."""
-    page.locator("#panel li.click", has_text="TF 16").first.click()
+    open_force(page, "TF 16")
     panel = page.locator(".deck-panel[data-ship=Enterprise]")
     expect(panel).to_be_visible()
     return panel

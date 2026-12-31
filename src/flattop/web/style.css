@@ -15,7 +15,6 @@ main { flex: 1; min-height: 0; }
 #game { display: flex; }
 #game[hidden], #setup[hidden] { display: none; }
 #map { flex: 1; min-width: 0; }
-aside { width: 380px; overflow-y: auto; background: var(--panel); border-left: 1px solid var(--line); padding: 12px 14px 40px; }
 section { border-bottom: 1px solid var(--line); padding: 10px 0; }
 h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--dim); margin: 0 0 6px; }
 h3 { font-size: 15px; margin: 0 0 4px; }
@@ -38,8 +37,6 @@ label { display: block; margin: 4px 0; }
 .allied { color: var(--allied); } .japan { color: var(--japan); }
 .hit { color: var(--bad); }
 .cloud { color: var(--cloud); }
-.log li { display: block; font-size: 12px; }
-.log time { color: var(--dim); font-family: ui-monospace, Menlo, monospace; margin-right: 6px; }
 pre { white-space: pre-wrap; font-size: 12px; background: #0c1d2c; padding: 8px; border-radius: 4px; }
 #setup { display: grid; place-items: start center; padding: 32px 16px; overflow-y: auto; }
 #new-game { width: min(420px, 100%); background: var(--panel); padding: 16px 20px; border: 1px solid var(--line); border-radius: 6px; }
@@ -112,7 +109,6 @@ legend { padding: 0; font-weight: 600; }
 @media (max-width: 760px) {
   #game { flex-direction: column; }
   #map { height: 55vh; flex: none; }
-  aside { width: 100%; border-left: none; }
   header { flex-wrap: wrap; gap: 8px 16px; }
 }
 .ships { margin: 4px 0 6px; }

@@ -18,7 +18,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
-from flattop import recording
+from flattop import feedback, recording
 from flattop.bot import WAKE_ON as BOT_WAKE_ON
 from flattop.bot import bot_orders
 from flattop.engine import (
@@ -217,7 +217,7 @@ class Store:
         self.path = str(path)
         with self._conn() as c:
             c.execute("PRAGMA journal_mode=WAL")  # stays set in the file; Litestream backup needs WAL
-            c.executescript(SCHEMA + recording.SCHEMA)
+            c.executescript(SCHEMA + recording.SCHEMA + feedback.SCHEMA)
 
     @contextmanager
     def _conn(self) -> Iterator[sqlite3.Connection]:
@@ -401,6 +401,14 @@ class Store:
             c.execute("INSERT OR REPLACE INTO shots (game_id, version, shots_json) VALUES (?, ?, ?)",
                       (game_id, kept.version, json.dumps(kept.model_dump(mode="json")["shots"])))
         return kept
+
+    def feedback(self, token: str, message: feedback.Feedback) -> None:
+        with self._tx() as c:
+            game_id, role, _, phase = self._seat_row(c, token)
+            now = _now()
+            if feedback.sent_today(c, game_id, role, now) >= feedback.DAY_LIMIT:
+                raise StoreError(429, f"You sent {feedback.DAY_LIMIT} messages in the last 24 hours. Try again tomorrow.")
+            feedback.keep(c, game_id, role, phase, now, message)
 
     def create(self, cfg: GameConfig) -> tuple[str, dict[Role, str]]:
         if cfg.mode is Mode.TWO_PLAYER and cfg.any_tabletop:
