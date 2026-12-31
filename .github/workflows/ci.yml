@@ -16,11 +16,27 @@ jobs:
   browser:
     runs-on: ubuntu-latest # has Chrome
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix: # every file runs once: a new file goes to the last part
+        include:
+          - part: replay
+            files: tests/browser/test_replay.py
+          - part: decks-and-shots
+            files: tests/browser/test_deck_view.py tests/browser/test_replay_shots.py
+          - part: open-play
+            files: tests/browser/test_open_play.py tests/browser/test_map_page.py
+          - part: rest
+            files: >-
+              tests/browser
+              --ignore=tests/browser/test_replay.py --ignore=tests/browser/test_replay_shots.py
+              --ignore=tests/browser/test_deck_view.py
+              --ignore=tests/browser/test_open_play.py --ignore=tests/browser/test_map_page.py
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
       - run: uv sync --locked
-      - run: uv run pytest -q tests/browser
+      - run: uv run pytest -q --durations=5 ${{ matrix.files }}
 
   image:
     runs-on: ubuntu-latest

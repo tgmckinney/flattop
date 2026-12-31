@@ -1,37 +1,8 @@
 "use strict";
 // Flattop plotting table. Talks only to /api; a player seat only ever receives its own side's view.
 
-// --- geo (matches flattop.geo) ---------------------------------------------------------------
-const R_NM = 3440.065, rad = (d) => (d * Math.PI) / 180, deg = (r) => (r * 180) / Math.PI;
-function dest(p, brg, nm) {
-  const d = nm / R_NM, b = rad(brg), la = rad(p.lat), lo = rad(p.lon);
-  const la2 = Math.asin(Math.sin(la) * Math.cos(d) + Math.cos(la) * Math.sin(d) * Math.cos(b));
-  const lo2 = lo + Math.atan2(Math.sin(b) * Math.sin(d) * Math.cos(la), Math.cos(d) - Math.sin(la) * Math.sin(la2));
-  return { lat: deg(la2), lon: deg(lo2) };
-}
-function dist(a, b) {
-  const dla = rad(b.lat - a.lat), dlo = rad(b.lon - a.lon);
-  const x = Math.sin(dla / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dlo / 2) ** 2;
-  return 2 * R_NM * Math.asin(Math.sqrt(x));
-}
-function bearing(a, b) {
-  const y = Math.sin(rad(b.lon - a.lon)) * Math.cos(rad(b.lat));
-  const x = Math.cos(rad(a.lat)) * Math.sin(rad(b.lat)) - Math.sin(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.cos(rad(b.lon - a.lon));
-  return (deg(Math.atan2(y, x)) + 360) % 360;
-}
-const wrapLon = (lon) => (lon >= -180 && lon <= 180 ? lon : ((((lon + 180) % 360) + 360) % 360) - 180);
-// The map draws longitudes without a jump at 180°: each point goes to the copy of the world nearest the middle of the game.
-let midLon = 161;
-const ll = (p) => [Math.abs(p.lon - midLon) <= 180 ? p.lon : midLon + wrapLon(p.lon - midLon), p.lat];
-/** Where a position is on the screen. The map renumbers its own middle past 180°, so go by where it is now. */
-function px(p) {
-  const mid = map.getCenter().lng;
-  return map.project([mid + wrapLon(p.lon - mid), p.lat]);
-}
+const px = (p) => pointOn(map, p);
 const inArea = (p, a = S.d.area) => !a || (p.lat >= a.south && p.lat <= a.north && (((p.lon - a.west) % 360) + 360) % 360 <= areaWidth(a));
-const areaWidth = (a) => (((a.east - a.west) % 360) + 360) % 360 || 360;
-/** West, south, east, north for the map. East can pass 180. */
-const areaBox = (a) => [a.west, a.south, a.west + areaWidth(a), a.north];
 // Where a strike will meet a moving contact; mirrors the aim in engine._apply_strike.
 function intercept(from, c, aircraft, types) {
   const ks = Object.entries(aircraft).filter(([, n]) => n > 0).map(([k]) => k);
@@ -40,16 +11,6 @@ function intercept(from, c, aircraft, types) {
   let aim = c.estimated_pos;
   for (let i = 0; i < 2; i++) aim = dest(c.estimated_pos, c.reported_course, (c.reported_speed_kn * dist(from, aim)) / speed);
   return aim;
-}
-function circle(p, nm, n = 72) {
-  return Array.from({ length: n + 1 }, (_, i) => ll(dest(p, (i * 360) / n, nm)));
-}
-function sector(o, from, to, nm) {
-  let w = (((to - from) % 360) + 360) % 360;
-  if (w === 0) w = 360;
-  const n = Math.max(8, Math.ceil(w / 3));
-  const arc = Array.from({ length: n + 1 }, (_, i) => ll(dest(o, from + (w * i) / n, nm)));
-  return [ll(o), ...arc, ll(o)];
 }
 // --- state -----------------------------------------------------------------------------------
 const emptyDraft = () => ({ moves: [], cap: [], decks: [], searches: [], strikes: [] });
@@ -86,13 +47,6 @@ const operational = (u) => (isTf(u) ? u.ships.some(deckOpen) : u.operational);
 
 // --- map -------------------------------------------------------------------------------------
 let map;
-const GRID = { west: 90, east: 230, south: -50, north: 65 }; // the theatre: 90°E to 130°W
-function graticule() {
-  const f = [], { west, east, south, north } = GRID;
-  for (let lon = west; lon <= east; lon += 1) f.push({ type: "Feature", properties: { major: lon % 5 === 0 }, geometry: { type: "LineString", coordinates: [[lon, south], [lon, north]] } });
-  for (let lat = south; lat <= north; lat += 1) f.push({ type: "Feature", properties: { major: lat % 5 === 0 }, geometry: { type: "LineString", coordinates: [[west, lat], [east, lat]] } });
-  return { type: "FeatureCollection", features: f };
-}
 // Degree scale along the top and left edges, like a chart border. HTML, so no glyph server is needed.
 const GRID_LABEL_MIN_PX = 44; // closer than this, label fewer lines
 function fmtDeg(v, pos, neg) { return `${Math.abs(v)}°${v < 0 ? neg : v > 0 ? pos : ""}`; }
@@ -118,38 +72,9 @@ function gridLabels() {
 }
 const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 
-// Shaded relief from open elevation tiles: a height tint on land, depth bands at sea, hillshade over both.
-// The flat land fill sits under it, so the map keeps its coastlines if the tiles cannot load.
-const RELIEF_TILES = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png";
-const RELIEF_CREDIT = '<a href="https://registry.opendata.aws/terrain-tiles/" target="_blank">Elevation: Terrain Tiles (AWS Open Data)</a>';
-const PLACES_CREDIT = '<a href="https://www.geonames.org/" target="_blank">Places: GeoNames (CC BY 4.0)</a>';
-// Two map looks the player can switch between. Only the map changes; the panels stay dark.
 const SEA_KEY = "flattop.sea";
-const SEA_THEMES = {
-  dark: {
-    sea: "#0e2233", land: "#3b4a3a", landEdge: "#6b7d68", coast: "#b9c9a8", gridGroove: "#050f18", gridLip: "#4d7ea6", outside: "#03080d", edge: "#8fb3cf",
-    relief: [-8000, "#06121c", -4000, "#0a1c2b", -2000, "#0e2537", -200, "#16354d", -20, "#24506b", 0, "#2f5f78",
-             1, "#3b4a3a", 300, "#4d5a3f", 800, "#6b6a48", 1500, "#857a5a", 2500, "#a49a86"],
-    shadow: "#02080e", highlight: "#6f8fa8", shade: [0.2, 0.3, 0.5],
-  },
-  light: {
-    sea: "#9fd3ef", land: "#e6e0b8", landEdge: "#b8b088", coast: "#8f8a64", gridGroove: "#7ea7c6", gridLip: "#e8f6fd", outside: "#46657d", edge: "#2c4d68",
-    relief: [-8000, "#5fadde", -5000, "#7cbde6", -3000, "#93c9ec", -1500, "#a9d5f0", -200, "#c0e2f4", -20, "#d8eff8", 0, "#e6f5fa",
-             1, "#e9e4be", 300, "#ddd6a6", 800, "#cfc490", 1500, "#bfb17c", 2500, "#d9d1bf"],
-    shadow: "#6b6f52", highlight: "#ffffff", shade: [0.1, 0.18, 0.4],
-    courses: { "--accent": "#7a4300", "--allied": "#17548a", "--japan": "#a3241c" },
-  },
-};
 const Sea = { name: (() => { try { return localStorage.getItem(SEA_KEY) === "light" ? "light" : "dark"; } catch { return "dark"; } })() };
 const seaTheme = () => SEA_THEMES[Sea.name];
-const shadeAmount = (t) => ["interpolate", ["linear"], ["zoom"], 4, t.shade[0], 6, t.shade[1], 8, t.shade[2]];
-const reliefColor = (t) => ["interpolate", ["linear"], ["elevation"], ...t.relief];
-
-/** Courses and search arcs keep their color on the dark map. The light one needs darker ones. */
-const courseColor = (t) => (t.courses
-  ? ["match", ["get", "color"], ...Object.entries(t.courses).flatMap(([name, dark]) => [css(name), dark]), ["get", "color"]]
-  : ["get", "color"]);
-
 function setSea(name) {
   Sea.name = name;
   try { localStorage.setItem(SEA_KEY, name); } catch { /* private window: just don't remember */ }
@@ -181,70 +106,31 @@ class SeaToggle {
   }
   onRemove() { this.el.remove(); }
 }
-function addRelief() {
-  map.addSource("land", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
-  const t = seaTheme();
-  map.addLayer({ id: "land", type: "fill", source: "land", paint: { "fill-color": t.land, "fill-outline-color": t.landEdge } });
-  map.addSource("dem", { type: "raster-dem", tiles: [RELIEF_TILES], encoding: "terrarium", tileSize: 256, maxzoom: 12 });
-  map.addLayer({ id: "relief", type: "color-relief", source: "dem",
-    paint: { "color-relief-color": reliefColor(t) } });
-  map.addLayer({ id: "hillshade", type: "hillshade", source: "dem",
-    paint: { "hillshade-exaggeration": shadeAmount(t),
-             "hillshade-shadow-color": t.shadow, "hillshade-highlight-color": t.highlight, "hillshade-illumination-direction": 315 } });
-  // Zoomed out, the tiles blur small islands into the sea: a faint coastline picks them out, then fades as the relief sharpens.
-  map.addLayer({ id: "coast", type: "line", source: "land",
-    paint: { "line-color": t.coast, "line-width": 0.8, "line-opacity": ["interpolate", ["linear"], ["zoom"], 5, 0.7, 7, 0] } });
-}
-
-/** Dim everything outside the game area, and draw its edge. */
-function addArea(area) {
-  const t = seaTheme(), rings = [];
-  if (area) {
-    const [w, s, e, n] = areaBox(area), far = midLon - 180;
-    rings.push([[far, -85], [far + 360, -85], [far + 360, 85], [far, 85], [far, -85]], [[w, s], [w, n], [e, n], [e, s], [w, s]]);
-  }
-  const shape = (geometry) => ({ type: "geojson", data: { type: "FeatureCollection", features: area ? [{ type: "Feature", properties: {}, geometry }] : [] } });
-  map.addSource("outside", shape({ type: "Polygon", coordinates: rings }));
-  map.addSource("area-edge", shape({ type: "LineString", coordinates: rings[1] }));
-  map.addLayer({ id: "outside", type: "fill", source: "outside", paint: { "fill-color": t.outside, "fill-opacity": 0.5, "fill-antialias": false } });
-  map.addLayer({ id: "area-edge", type: "line", source: "area-edge", paint: { "line-color": t.edge, "line-width": 1.2, "line-opacity": 0.8 } });
-}
-
 function initMap() {
   const area = norm(S.body).area;
-  if (area) midLon = area.west + areaWidth(area) / 2;
+  if (area) setMiddle(area.west + areaWidth(area) / 2);
   map = new maplibregl.Map({
     container: "map",
     style: { version: 8, sources: {}, layers: [{ id: "sea", type: "background", paint: { "background-color": seaTheme().sea } }] },
     ...(area ? { bounds: areaBox(area), fitBoundsOptions: { padding: 12 } } : { center: [161, -9], zoom: 5.2 }), attributionControl: false,
   });
-  if (area) Places.opening = map.getZoom();
   map.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: [RELIEF_CREDIT, PLACES_CREDIT] }), "bottom-right");
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-left");
   map.addControl(new maplibregl.ScaleControl({ unit: "nautical" }), "bottom-left");
   map.addControl(new CloudToggle(), "top-left");
   map.addControl(new PlaceToggle(), "top-left");
   map.addControl(new SeaToggle(), "top-left");
-  Places.layer = h("div", { class: "places" });
-  map.getCanvasContainer().append(Places.layer);
-  map.on("move", drawPlaces);
-  map.on("resize", () => { Places.size = null; drawPlaces(); });
-  loadPlaces();
-  Clouds.layer = h("div", { id: "clouds", class: Clouds.on ? "" : "off", "aria-hidden": "true" });
-  map.getContainer().append(Clouds.layer);
-  map.on("move", placeClouds);
-  map.on("resize", placeClouds);
+  Places.layer = new PlaceLayer(map, { taken: takenBoxes, inside: (p) => !!S.d && inArea(p), // the map can move before the game is there
+    skip: () => new Set([...(S.d?.bases ?? []), ...(S.d?.targets ?? [])].map((b) => b.name)) });
+  if (area) Places.layer.opening = map.getZoom();
+  Places.layer.show(Places.on);
+  Places.layer.load().catch(() => toast("Place names could not be loaded; the plot still works."));
+  Clouds.layer = new CloudLayer(map);
+  Clouds.layer.show(Clouds.on);
   map.on("load", async () => {
-    addRelief();
-    map.addSource("grid", { type: "geojson", data: graticule() });
-    // Etched graticule: a light lip offset down-right of a dark groove, as if cut into a plate lit from the top-left.
-    const major = (a, b) => ["case", ["get", "major"], a, b];
-    const fadeMinor = (opacity) => ["interpolate", ["linear"], ["zoom"], 4, major(opacity[0], 0), 5, major(...opacity)]; // 1° lines go when zoomed out
-    map.addLayer({ id: "grid-lip", type: "line", source: "grid",
-      paint: { "line-color": seaTheme().gridLip, "line-width": major(1, 0.8), "line-opacity": fadeMinor([0.55, 0.5]), "line-translate": [0.9, 0.9] } });
-    map.addLayer({ id: "grid", type: "line", source: "grid",
-      paint: { "line-color": seaTheme().gridGroove, "line-width": major(1.6, 1.1), "line-opacity": fadeMinor([1, 1]) } });
-    addArea(area);
+    addRelief(map, seaTheme());
+    addGrid(map, seaTheme());
+    addArea(map, area, seaTheme());
     map.addSource("weather", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
     // The clouds themselves are an HTML overlay (see clouds below); this outline only shows while they are hidden.
     map.addLayer({ id: "weather-line", type: "line", source: "weather", layout: { visibility: Clouds.on ? "none" : "visible" },
@@ -261,29 +147,25 @@ function initMap() {
     gridLabels();
     setSea(Sea.name);
     try {
-      const topo = await (await fetch("https://unpkg.com/world-atlas@2.0.2/land-50m.json")).json();
-      map.getSource("land").setData(topojson.feature(topo, topo.objects.land));
+      await loadLand(map);
     } catch { toast("Coastlines could not be loaded; the plot still works."); }
     drawMap();
   });
 }
 
 // --- places ----------------------------------------------------------------------------------
-// Names of real places, quieter than any unit. They are HTML, so no glyph server is needed, and they sit under
-// the markers in the map's own container, so a click or a drag on a name still reaches the map.
 const PLACES_KEY = "flattop.places";
-const RANK_ZOOM = { 1: 0, 2: 5.5, 3: 6.8 }; // the zoom at which each rank appears; on a large screen, not before the opening view is closer
-const PLACE_KINDS = ["airfield", "anchorage", "port", "town", "island"]; // the first that fits gives the mark
 const Places = {
   on: (() => { try { return localStorage.getItem(PLACES_KEY) !== "off"; } catch { return true; } })(),
-  opening: 0, all: [], layer: null, els: new Map(), // place id -> { el, w, hgt }
+  layer: null,
+  get all() { return this.layer?.all ?? []; },
 };
 
 function setPlaces(on) {
   Places.on = on;
   try { localStorage.setItem(PLACES_KEY, on ? "on" : "off"); } catch { /* private window: just don't remember */ }
   PlaceToggle.show();
-  drawPlaces();
+  Places.layer.show(on);
 }
 
 class PlaceToggle {
@@ -301,80 +183,27 @@ class PlaceToggle {
   onRemove() { this.el.remove(); }
 }
 
-async function loadPlaces() {
-  try { Places.all = await api("/api/places"); } // major places come first, so they get their room first
-  catch { return toast("Place names could not be loaded; the plot still works."); }
-  Places.all.sort((a, b) => a.rank - b.rank);
-  drawPlaces();
-}
-
-function placeEl(p) {
-  if (!Places.els.has(p.id)) {
-    const kind = PLACE_KINDS.find((k) => p.kinds.includes(k)) ?? "water";
-    const el = h("div", { class: `place r${p.rank} is-${kind}`, title: p.modern ? `${p.name} (now ${p.modern})` : p.name, "data-place": p.id },
-      kind !== "water" && h("i", {}), h("span", {}, p.name));
-    Places.layer.append(el);
-    const name = el.querySelector("span");
-    Places.els.set(p.id, { el, water: kind === "water", w: name.offsetWidth, hgt: name.offsetHeight });
-  }
-  return Places.els.get(p.id);
-}
-
-/** The size of the map, and the box at the top left that its buttons cover. */
-function mapSize() {
+/** The boxes on the map that place names must not cover: each marker with its label, and the buttons at the top left. */
+function takenBoxes() {
   const m = map.getContainer().getBoundingClientRect(), b = map.getContainer().querySelector(".maplibregl-ctrl-top-left").getBoundingClientRect();
-  return { width: m.width, height: m.height, buttons: [0, 0, b.right - m.left, b.bottom - m.top] };
-}
-
-/** Put a name on each place that this zoom calls for, where no unit and no more important name is in the way. */
-function drawPlaces() {
-  if (!Places.layer || !S.d) return;
-  Places.layer.hidden = !Places.on;
-  if (!Places.on) return;
-  const zoom = map.getZoom(), bases = new Set([...S.d.bases, ...S.d.targets].map((b) => b.name)); // names that a marker shows
-  const { width, height, buttons } = Places.size ??= mapSize();
-  const taken = S.markers.flatMap((m) => {
-    const p = px(m.at), t = m.tagBox;
+  return [...S.markers.flatMap((k) => {
+    const p = px(k.at), t = k.tagBox;
     return [[p.x - 10, p.y - 10, p.x + 10, p.y + 10], ...(t ? [[p.x + t.x, p.y + t.y, p.x + t.x + t.w, p.y + t.y + t.h]] : [])];
-  });
-  taken.push(buttons);
-  const onMap = (b) => b[0] >= 0 && b[1] >= 0 && b[2] <= width && b[3] <= height;
-  const free = (boxes) => boxes.every((a) => taken.every((b) => a[2] < b[0] || a[0] > b[2] || a[3] < b[1] || a[1] > b[3]));
-  const shown = new Set();
-  for (const p of Places.all) {
-    if (zoom < Math.max(RANK_ZOOM[p.rank], p.rank > 1 ? Places.opening + 0.6 * (p.rank - 1) : 0) || bases.has(p.name) || !inArea(p.pos)) continue;
-    const { x, y } = px(p.pos);
-    if (x < 0 || y < 0 || x > width || y > height) continue;
-    const { el, water, w, hgt } = placeEl(p), half = hgt / 2, mark = [x - 4, y - 4, x + 4, y + 4];
-    const spots = water ? [[-w / 2, -half]] : [[7, -half], [-7 - w, -half], [-w / 2, 5], [-w / 2, -5 - hgt]]; // right, left, below, above
-    const box = ([dx, dy]) => [x + dx, y + dy, x + dx + w, y + dy + hgt];
-    const spot = spots.find((s) => onMap(box(s)) && free(water ? [box(s)] : [mark, box(s)]));
-    if (!spot) continue;
-    taken.push(box(spot), ...(water ? [] : [mark]));
-    shown.add(p.id);
-    el.style.transform = `translate(${x}px, ${y}px)`;
-    el.lastChild.style.transform = `translate(${spot[0]}px, ${spot[1]}px)`;
-  }
-  for (const [id, { el }] of Places.els) el.classList.toggle("shown", shown.has(id));
+  }), [0, 0, b.right - m.left, b.bottom - m.top]];
 }
 
 // --- clouds ----------------------------------------------------------------------------------
-// Each front is drawn as cumulus above everything on the map (markers included), so the player can
-// click it away to see what is underneath. The cloud art is rendered once per front to a bitmap and
-// then only moved and scaled, which keeps panning and zooming cheap.
+// They cover everything on the map, markers included, so the player can click them away to see what is underneath.
 const CLOUD_KEY = "flattop.clouds";
 const Clouds = {
   on: (() => { try { return localStorage.getItem(CLOUD_KEY) !== "off"; } catch { return true; } })(),
   layer: null,
-  els: new Map(), // front id -> <img>
 };
-// In the cloud art's own units the front's radius is 62 of the 200-wide image (ragged edges spill past it).
-const CLOUD_R = 62, CLOUD_PX = 640;
 
 function setClouds(on) {
   Clouds.on = on;
   try { localStorage.setItem(CLOUD_KEY, on ? "on" : "off"); } catch { /* private window: just don't remember */ }
-  Clouds.layer.classList.toggle("off", !on);
+  Clouds.layer.show(on);
   if (map.getLayer("weather-line")) map.setLayoutProperty("weather-line", "visibility", on ? "none" : "visible");
   CloudToggle.btn.classList.toggle("off", !on);
   CloudToggle.btn.setAttribute("aria-pressed", String(on));
@@ -390,95 +219,6 @@ class CloudToggle {
     return this.el;
   }
   onRemove() { this.el.remove(); }
-}
-
-function seeded(str) {
-  let a = 0;
-  for (const ch of str) a = (Math.imul(a, 31) + ch.charCodeAt(0)) | 0;
-  return () => { // mulberry32
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-// SVG for one front: a core blob ringed by lobes, roughened with fractal noise, plus a soft shadow on the sea.
-function cloudSvg(id) {
-  const rnd = seeded(id), seed = 1 + Math.floor(rnd() * 900);
-  const blobs = [[0, 0, 48]];
-  const n = 5 + Math.floor(rnd() * 3);
-  for (let i = 0; i < n; i++) {
-    const a = ((i + rnd() * 0.6) / n) * 2 * Math.PI, d = 26 + rnd() * 12;
-    blobs.push([Math.cos(a) * d, Math.sin(a) * d, 22 + rnd() * 10]);
-  }
-  const circles = blobs.map(([x, y, r]) => `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.toFixed(1)}"/>`).join("");
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${CLOUD_PX}" height="${CLOUD_PX}" viewBox="-100 -100 200 200">
-<defs>
-<filter id="c" x="-100" y="-100" width="200" height="200" filterUnits="userSpaceOnUse">
-<feTurbulence type="fractalNoise" baseFrequency="0.022" numOctaves="4" seed="${seed}" result="n"/>
-<feDisplacementMap in="SourceGraphic" in2="n" scale="50" xChannelSelector="R" yChannelSelector="G" result="d"/>
-<feGaussianBlur in="d" stdDeviation="2.2" result="b"/>
-<feTurbulence type="fractalNoise" baseFrequency="0.045" numOctaves="5" seed="${seed + 7}" result="t"/>
-<feColorMatrix in="t" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 1.8 -0.55" result="ta"/>
-<feComposite in="ta" in2="b" operator="in" result="p"/>
-<feMerge><feMergeNode in="b"/><feMergeNode in="p"/></feMerge>
-</filter>
-<filter id="s" x="-100" y="-100" width="200" height="200" filterUnits="userSpaceOnUse">
-<feTurbulence type="fractalNoise" baseFrequency="0.022" numOctaves="4" seed="${seed}" result="n"/>
-<feDisplacementMap in="SourceGraphic" in2="n" scale="50" xChannelSelector="R" yChannelSelector="G" result="d"/>
-<feGaussianBlur in="d" stdDeviation="6"/>
-</filter>
-<radialGradient id="g"><stop offset="0" stop-color="#fff" stop-opacity=".85"/><stop offset=".7" stop-color="#eef2f6" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
-</defs>
-<g filter="url(#s)" fill="#000" opacity=".35" transform="translate(6 8)">${circles}</g>
-<g filter="url(#c)" fill="url(#g)">${circles}</g>
-</svg>`;
-}
-
-// Rasterise the SVG once; if the browser won't let us read it back, use the SVG itself.
-async function cloudSrc(id) {
-  const svgUrl = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(cloudSvg(id));
-  try {
-    const img = new Image();
-    img.src = svgUrl;
-    await img.decode();
-    const cv = document.createElement("canvas");
-    cv.width = cv.height = CLOUD_PX;
-    cv.getContext("2d").drawImage(img, 0, 0);
-    const blob = await new Promise((res, rej) => cv.toBlob((b) => (b ? res(b) : rej(new Error("no blob")))));
-    return URL.createObjectURL(blob);
-  } catch { return svgUrl; }
-}
-
-function drawClouds() {
-  if (!Clouds.layer) return;
-  const live = new Set(S.d.weather.map((w) => w.id));
-  for (const [id, el] of Clouds.els) if (!live.has(id)) { el.remove(); Clouds.els.delete(id); }
-  for (const w of S.d.weather) {
-    if (Clouds.els.has(w.id)) continue;
-    const el = h("img", { alt: "", draggable: "false" });
-    el.hidden = true; // until its art is ready and it has been placed
-    Clouds.els.set(w.id, el);
-    Clouds.layer.append(el);
-    cloudSrc(w.id).then((src) => { el.src = src; el.hidden = false; placeClouds(); });
-  }
-  placeClouds();
-}
-
-function placeClouds() {
-  if (!S.d || !Clouds.layer) return;
-  for (const w of S.d.weather) {
-    const el = Clouds.els.get(w.id);
-    if (!el) continue;
-    const c = px(w.centre);
-    const e = px(dest(w.centre, 90, w.radius_nm));
-    const nn = px(dest(w.centre, 0, w.radius_nm));
-    const sx = (Math.hypot(e.x - c.x, e.y - c.y) * 100) / CLOUD_R, sy = (Math.hypot(nn.x - c.x, nn.y - c.y) * 100) / CLOUD_R;
-    el.style.width = `${2 * sx}px`;
-    el.style.height = `${2 * sy}px`;
-    el.style.transform = `translate(${c.x - sx}px, ${c.y - sy}px)`;
-  }
 }
 
 function sideColor(side) { return css(side === "japan" ? "--japan" : "--allied"); }
@@ -517,7 +257,7 @@ function drawMap() {
   }
   map.getSource("weather").setData({ type: "FeatureCollection", features: S.d.weather.map((w) => ({
     type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [circle(w.centre, w.radius_nm)] } })) });
-  drawClouds();
+  Clouds.layer.draw(S.d.weather);
   map.getSource("areas").setData({ type: "FeatureCollection", features: areas });
   map.getSource("lines").setData({ type: "FeatureCollection", features: lines });
 
@@ -566,7 +306,7 @@ function declutter() {
     Object.assign(tag.style, { top: `${-1 + n * 14}px`, left: `${18 + push}px` });
     m.tagBox = { x: 11 + push, y: -8 + n * 14, w: tag.offsetWidth, h: tag.offsetHeight }; // from the middle of the marker
   });
-  drawPlaces();
+  Places.layer.draw();
 }
 
 function targetContact(id) {
@@ -640,7 +380,8 @@ function header() {
   }
   $("#status").textContent = msg;
   $("#report-link").href = `forces.html?seat=${encodeURIComponent(seat)}#report`;
-  $("#report-link").hidden = !st.finished || st.awaiting_umpire;
+  $("#replay-link").href = `/replay.html?seat=${encodeURIComponent(seat)}`;
+  $("#report-link").hidden = $("#replay-link").hidden = !st.finished || st.awaiting_umpire;
 }
 
 /** Draw the page again. The control in use keeps its focus, and a half-typed value stays. */

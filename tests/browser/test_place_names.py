@@ -191,6 +191,7 @@ def test_a_game_across_the_date_line(open_page, game, site):
     widths = page.evaluate(spans)
     assert len(widths) >= 2 and max(widths) < 25
     page.get_by_role("button", name="Set waypoint").click()
+    page.wait_for_function("!map.isMoving()")  # selecting TF 16 set it gliding
     x, y = page.evaluate("(() => { const p = px({ lon: -175, lat: 30 }), r = map.getContainer().getBoundingClientRect(); return [p.x + r.x, p.y + r.y]; })()")
     page.mouse.click(x, y)
     p = page.evaluate("S.draft.moves[0].waypoint")
@@ -206,7 +207,7 @@ def test_names_and_clouds_stay_when_the_map_goes_past_the_date_line(open_page, g
     page = ready(open_page(game(s)))
     look(page, 178, -9, 3)
     before = names(page)
-    cloud = page.locator("#clouds img")
+    cloud = page.locator(".clouds img")
     expect(cloud).to_be_visible()
     x = cloud.bounding_box()["x"]
     page.mouse.move(700, 500)  # drag the map to the left, as a player does

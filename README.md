@@ -24,6 +24,8 @@ WW2 Pacific carrier campaign aid. The engine runs in phases, with simultaneous o
 | `weather.py` | Generated weather: random fronts for a game, from a seed |
 | `ships.py` | The ship library (`data/ship_classes.json`): classes with ratings and outlines |
 | `repair.py` | Time out of action for a damaged ship |
+| `recording.py` | The recording: the compressed state after each 10-minute step, in the table `moments` |
+| `replay.py` | What the replay draws from a recording: each side's view and the truth, the reports, and the prepared shots |
 | `report.py` | End-of-battle report: losses, return dates, carriers available by week |
 | `sheet.py` | Markdown sheets for tabletop play: air engagements and surface actions |
 | `scenarios/` | Scenario JSON (Eastern Solomons, approximate) |
@@ -47,6 +49,19 @@ FLATTOP_DB=flattop.db uv run flattop-server   # map: http://127.0.0.1:8000/  API
 Each submission asks for `phase` (fixed minutes) or `run` (until an interrupt). The more cautious request wins.
 Only events a player can see stop their clock. With two hidden players that means public events only; in solo the bot re-plans on its own events without stopping yours.
 
+
+### Recording and replay
+
+The server records each 10-minute step of each game. It keeps the recording for as long as the game. A full Eastern Solomons game is about 1.5 MB.
+When the scenario ends and no battle awaits a result, `/replay.html?seat=<token>` shows the game from both sides. Before that, the endpoints below refuse, so that no player can see the other side.
+
+| Endpoint | Gives |
+|---|---|
+| `GET /api/seats/{token}/replay` | The game area, the bases and all reports |
+| `GET /api/seats/{token}/replay/moments?after=-1` | The next part of the recording after a step. An empty part is the end |
+| `GET`, `PUT /api/seats/{token}/shots` | The prepared shots, one list for each game. A `PUT` names the version that it changes, and an old version gets 409 |
+
+A game that was in progress before recording began starts its replay at its first recorded step.
 
 ### Deploy and backup
 

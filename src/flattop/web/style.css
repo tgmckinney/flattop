@@ -10,7 +10,7 @@ header { display: flex; gap: 24px; align-items: baseline; padding: 8px 16px; bac
 header h1 { font-size: 18px; margin: 0; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
 #clock { font: 600 16px ui-monospace, Menlo, monospace; }
 #status { color: var(--dim); margin-left: auto; }
-#guide-link, #forces-link, #report-link, .print-link { color: var(--accent); font-size: 13px; white-space: nowrap; }
+#guide-link, #forces-link, #report-link, #replay-link, .print-link { color: var(--accent); font-size: 13px; white-space: nowrap; }
 main { flex: 1; min-height: 0; }
 #game { display: flex; }
 #game[hidden], #setup[hidden] { display: none; }
@@ -103,9 +103,9 @@ legend { padding: 0; font-weight: 600; }
 .maplibregl-canvas.picking ~ .places .place { cursor: crosshair; }
 
 /* Clouds float above every marker but under the map controls, and never catch clicks. */
-#clouds { position: absolute; inset: 0; z-index: 1; overflow: hidden; pointer-events: none; transition: opacity .4s ease; }
-#clouds.off { opacity: 0; }
-#clouds img { position: absolute; left: 0; top: 0; max-width: none; user-select: none; }
+.clouds { position: absolute; inset: 0; z-index: 1; overflow: hidden; pointer-events: none; transition: opacity .4s ease; }
+.clouds.off { opacity: 0; }
+.clouds img { position: absolute; left: 0; top: 0; max-width: none; user-select: none; }
 .wx-toggle button { width: auto; padding: 0 9px; font: 600 12px system-ui, sans-serif; color: #1a1a1a; white-space: nowrap; }
 .wx-toggle button.off { color: #777; text-decoration: line-through; }
 
