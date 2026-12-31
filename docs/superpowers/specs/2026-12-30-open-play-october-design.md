@@ -122,6 +122,25 @@ Prices are first values. All extras of a side must cost at least 1.4 times its p
 - August and May build the same games as before from the same choices and seeds.
 - Balance: 100 bot games for each pair on seeds that tuning did not use. Neither side wins more than 65%, and no force goes on land. Landings should complete in 15% to 60%; the results state each target that is outside. A pair near a limit is tuned again. If the wins cannot be met, the work stops and the user decides.
 
+## Balance results
+
+Measured on 2026-12-30 with 100 bot games for each pair, on seeds that tuning did not use.
+
+| Attacker and target | Points a load | Allies win | Japan wins | Landings complete |
+|---|---|---|---|---|
+| Allies, Guadalcanal | 8 | 52% | 48% | 30% |
+| Allies, Ndeni | 3 | 43% | 57% | 100% |
+| Allies, Shortland | 4 | 43% | 57% | 21% |
+| Japan, Guadalcanal | 9 | 55% | 45% | 20% |
+| Japan, Ndeni | 5 | 48% | 52% | 37% |
+| Japan, Milne Bay | 1 | 46% | 54% | 85% |
+
+Wins meet the target for every pair, and no force went on land. Landings complete more often than the 60% limit at two targets: Ndeni for the Allies, which Japan cannot reach from a base, and Milne Bay.
+
+When the Allies attack, each side has 12 points to spend and there is no head start. When Japan attacks, the Allies have 8 points and a head start of 25, and Japan has 16 points.
+
+A side is not offered an extra whose ships would join a landing force that is not in the game: Japan can buy *Shigure* and *Shiratsuyu* only when it attacks.
+
 ## Sources
 
 [NavWeaps, Santa Cruz](https://www.navweaps.com/index_oob/OOB_WWII_Pacific/OOB_WWII_Santa-Cruz.php), [Santa Cruz Islands order of battle](https://en.wikipedia.org/wiki/Santa_Cruz_Islands_order_of_battle), [US Army history, chapter 6](https://ibiblio.org/hyperwar/USA/USA-P-Guadalcanal/USA-P-Guadalcanal-6.html), [AAF history, volume IV](https://www.ibiblio.org/hyperwar/AAF/IV/AAF-IV-2.html), [Battle for Henderson Field](https://en.wikipedia.org/wiki/Battle_for_Henderson_Field). Read on 2026-12-30, some parts only as a summary. The build read the Wikipedia pages of the ships and the combinedfleet.com records of the Japanese destroyers. They confirm that *Wasp* sank on 15 September and that *Saratoga* was torpedoed on 31 August and in repair in October. The Navy's own ship histories could not be read.

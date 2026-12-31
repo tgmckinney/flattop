@@ -32,7 +32,7 @@ const Setup = {
 
   objective(offer, changed) {
     return offer.side === offer.attacker && h("fieldset", { class: "objective" }, h("legend", {}, "Your objective"),
-      h("div", { class: "small muted" }, "The enemy sees all three places and their values, and does not know which one you choose. Each transport carries 8 loads. A harder landing is worth more."),
+      h("div", { class: "small muted" }, "The enemy sees all three places and their values, and does not know which one you choose. Each transport carries 8 loads. A harder landing is usually worth more."),
       offer.targets.map((t) => h("label", { class: "extra" },
         h("input", { type: "radio", name: "objective", value: t.key, "aria-label": `${t.name}, ${Setup.worth(t)}`, checked: Setup.draft.objective === t.key, onchange: () => { Setup.draft.objective = t.key; changed(); } }),
         h("span", {}, t.name), h("span", { class: "price" }, Setup.worth(t)))));

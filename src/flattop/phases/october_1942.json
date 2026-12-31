@@ -176,13 +176,13 @@
  "targets": {
   "japan": [
    {"key": "guadalcanal", "name": "Guadalcanal", "pos": {"lat": -9.3, "lon": 160.0}, "load_points": 9},
-   {"key": "ndeni", "name": "Ndeni", "pos": {"lat": -10.7, "lon": 165.75}, "load_points": 7},
+   {"key": "ndeni", "name": "Ndeni", "pos": {"lat": -10.7, "lon": 165.75}, "load_points": 5},
    {"key": "milne_bay", "name": "Milne Bay", "pos": {"lat": -10.38, "lon": 150.524}, "load_points": 1}
   ],
   "allied": [
-   {"key": "guadalcanal", "name": "Guadalcanal", "pos": {"lat": -9.3, "lon": 160.0}, "load_points": 7},
-   {"key": "ndeni", "name": "Ndeni", "pos": {"lat": -10.7, "lon": 165.75}, "load_points": 5},
-   {"key": "shortland", "name": "Shortland", "pos": {"lat": -7.15, "lon": 155.8}, "load_points": 6}
+   {"key": "guadalcanal", "name": "Guadalcanal", "pos": {"lat": -9.3, "lon": 160.0}, "load_points": 8},
+   {"key": "ndeni", "name": "Ndeni", "pos": {"lat": -10.7, "lon": 165.75}, "load_points": 3},
+   {"key": "shortland", "name": "Shortland", "pos": {"lat": -7.15, "lon": 155.8}, "load_points": 4}
   ]
  },
  "extras": {
@@ -268,5 +268,5 @@
   ]
  },
  "points": {"allied": {"allied": 12, "japan": 12}, "japan": {"allied": 8, "japan": 16}},
- "head_start": {"allied": {"allied": 0, "japan": 30}, "japan": {"allied": 40, "japan": 0}}
+ "head_start": {"allied": {"allied": 0, "japan": 0}, "japan": {"allied": 25, "japan": 0}}
 }
