@@ -86,9 +86,9 @@ A scenario has an optional `area`: `west`, `east`, `south` and `north` in degree
 
 ## Open play
 
-Open play builds a new battle from a phase of the war, the choices of the players and a seed. There are two phases: May 1942 (Coral Sea) and August 1942. The designs are in `docs/superpowers/specs/2026-12-30-open-play-august-design.md` and `2026-12-30-open-play-may-design.md`.
+Open play builds a new battle from a phase of the war, the choices of the players and a seed. There are three phases: May 1942 (Coral Sea), August 1942 and October 1942 (Santa Cruz). The designs are in `docs/superpowers/specs/`: `2026-12-30-open-play-august-design.md`, `2026-12-30-open-play-may-design.md` and `2026-12-30-open-play-october-design.md`.
 
-- `phases/<key>.json` holds everything that belongs to a phase: time, area, forces, bases, possible targets, extras with prices, points to spend, head start and start points. A new phase is a new file. A side can attack only if the file has `targets` for it: in May 1942 only Japan attacks.
+- `phases/<key>.json` holds everything that belongs to a phase: time, area, forces, bases, possible targets, extras with prices, points to spend, head start and start points. A new phase is a new file. A side can attack only if the file has `targets` for it: in May 1942 only Japan attacks. A target can be a base that the attacker holds, such as Guadalcanal for the Allies in October.
 - `openplay.py` checks a choice and builds the start. The same phase, choices and seed give the same start. Weather, start points, the target and the extras of the bot each use their own random draw.
 - Nothing that the defender can see at the start depends on the target. Points to spend, head start, start points and speed can depend on the attacker, never on the target. The exception is `load_points`, the attacker's points for each load that lands: it is different for each target, and both sides see all three. Keep this rule when you edit a phase file: `tests/test_openplay.py` checks it.
 

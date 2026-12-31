@@ -261,3 +261,47 @@ def test_two_players_set_up_may_on_their_own_links(open_page, site):
         expect(page.locator("#status")).to_contain_text("phase 1")
     expect(panel(j)).to_contain_text("Your objective: Tulagi")
     expect(panel(a)).not_to_contain_text("Your objective")
+
+
+OCTOBER = "Open play: October 1942 (Santa Cruz)"
+
+
+def test_october_lets_either_side_attack(open_page, site):
+    """Guadalcanal and Ndeni are targets for both sides: a choice made as one attacker is not kept for the other."""
+    page = open_page("/")
+    page.locator("select[name=scenario]").select_option(label=OCTOBER)
+    attacker, side = page.get_by_label("Attacker"), page.get_by_label("Your side")
+    expect(attacker.locator("option")).to_have_text(["Japan", "Allied"])
+    side.select_option("japan")
+    attacker.select_option("japan")
+    goals = page.locator("fieldset.objective")
+    for name in ("Guadalcanal", "Ndeni", "Milne Bay"):
+        expect(goals.get_by_label(name)).to_be_visible()
+    goals.get_by_label("Ndeni").check()
+    page.get_by_label("Battleships Kongo and Haruna").check()
+    side.select_option("allied")
+    attacker.select_option("allied")
+    expect(goals.get_by_label("Shortland")).to_be_visible()
+    expect(page.get_by_label("Task Force 64")).to_be_visible()
+    expect(page.get_by_label("Battleships Kongo and Haruna")).to_have_count(0)
+    expect(goals.locator("input:checked")).to_have_count(0)
+    goals.get_by_label("Guadalcanal").check()
+    page.get_by_role("button", name="Create game").click()
+    href = page.locator("#seat-links a").first.get_attribute("href")
+    game = state(site, href.split("seat=")[1]).open
+    assert game.attacker is Side.ALLIED and game.objective == "Guadalcanal"
+
+
+def test_two_players_set_up_october_on_their_own_links(open_page, site):
+    seats = site.new_game(mode="two_player", open={"phase": "october_1942", "attacker": "allied"})
+    a, j = open_page(f"/?seat={seats['allied']}"), open_page(f"/?seat={seats['japan']}")
+    expect(panel(j)).to_contain_text("You defend. The enemy will land at Guadalcanal, Ndeni or Shortland.")
+    j.get_by_label("Battleships Kongo and Haruna").check()
+    j.get_by_role("button", name="Ready").click()
+    a.get_by_label("Guadalcanal").check()
+    a.get_by_role("button", name="Ready").click()
+    for page in (a, j):
+        expect(page.locator("#status")).to_contain_text("phase 1")
+    expect(panel(a)).to_contain_text("Your objective: Guadalcanal")
+    expect(panel(j)).not_to_contain_text("Your objective")
+    expect(j.locator(".mk.target.own")).to_have_count(0)
