@@ -102,13 +102,13 @@ const Column = {
       sections: () => [P.battle(), P.contacts(), P.coming(), P.forces(true), P.targets(), P.weather(), P.score()],
       tabs: () => [P.battle(), ...{ forces: () => [P.forces(true), P.score()], enemy: () => [P.contacts(Infinity), P.targets()], air: () => [P.coming(Infinity)], weather: () => [P.weather()] }[this.tab]()],
     }[layout]();
-    if (layout !== "setup") show.push(logPanel());
     this.header(layout);
     this.tabs(layout === "tabs");
     scroll.replaceChildren(...show.filter(Boolean));
     $("#dock").replaceChildren(...(S.body.setup ? [] : [P.dock()]));
     scroll.scrollTop = y;
     this.card(layout === "situation" ? open : null);
+    Log.draw();
   },
 
   set(layout) {
@@ -153,7 +153,7 @@ const Column = {
     }));
   },
 
-  clear() { for (const id of ["#card", "#tabs", "#scroll", "#dock"]) $(id).replaceChildren(); },
+  clear() { for (const id of ["#card", "#tabs", "#scroll", "#dock"]) $(id).replaceChildren(); Log.draw(); },
 
   /** The card of the selected force. While the player picks a point, only its title stays. */
   card(u) {

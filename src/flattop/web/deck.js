@@ -344,7 +344,7 @@ function deckView({ tf, ship }) {
     others.length > 0 && h("nav", { "aria-label": "Other carriers" }, others));
   const waits = S.body.status.awaiting_umpire && h("p", { class: "deck-warn" }, `A battle waits for its result. ${S.body.status.can_resolve ? "Enter it on the map page." : "The umpire enters it."}`);
   const phase = h("div", { class: "orders-now" }, ordersPanel());
-  if (sunk) return [top, h("p", {}, `${ship.name} has sunk. Her planes in the air look for another deck.`), waits, h("div", { class: "deck-columns" }, phase, logPanel())];
+  if (sunk) return [top, h("p", {}, `${ship.name} has sunk. Her planes in the air look for another deck.`), waits, h("div", { class: "deck-columns" }, phase, h("section", {}, h("h2", {}, "Log"), Log.list()))];
   return [top, waits,
     h("section", {}, h("div", { class: "deck-head" }, h("h3", {}, `On deck: ${onDeck(d)} of ${DECK_LIMIT[ship.type]}`), planeKey(d)), deckDrawing(ship, d), hangar(d)),
     h("div", { class: "deck-columns" },
@@ -353,7 +353,7 @@ function deckView({ tf, ship }) {
       h("section", {}, h("h2", {}, "Deck orders"), open ? [patrolOrder(tf, ship), deckOrders(tf, ship)] : h("p", { class: "small" }, "She cannot launch or land planes until damage control opens the deck.")),
       phase),
     schedule(ship, d, f),
-    h("div", { class: "deck-columns" }, open && airOrders(tf, [ship]), logPanel())];
+    h("div", { class: "deck-columns" }, open && airOrders(tf, [ship]), h("section", {}, h("h2", {}, "Log"), Log.list()))];
 }
 
 const notCurrent = () => Decks.stale && h("span", { class: "not-current" }, "Not current");

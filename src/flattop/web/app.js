@@ -647,11 +647,6 @@ function orderItems() {
 }
 const orderText = (order) => orderItems().find(([o]) => o === order)[1];
 
-function logPanel() {
-  const log = S.d.log.slice(-40).reverse();
-  return h("section", {}, h("h2", {}, "Log"),
-    h("ul", { class: "list log" }, log.map((e) => h("li", {}, h("time", {}, fmtTime(e.time, false)), e.text))));
-}
 
 const printLink = (e) => h("a", { class: "print-link", target: "_blank", href: `forces.html?seat=${encodeURIComponent(seat)}#print/battle/${encodeURIComponent(e.id)}` }, "Print cards");
 

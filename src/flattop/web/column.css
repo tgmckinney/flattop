@@ -48,9 +48,26 @@
 .deck-open > #panel > * { visibility: hidden; }
 
 #game :is(button, input, select, a, [tabindex]):focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+.log { list-style: none; margin: 0; padding: 5px 0; }
+.log li { --c: var(--own); display: grid; grid-template-columns: 44px 1fr; gap: 8px; margin-bottom: 2px; padding: 2px 10px; border-left: 4px solid var(--c); font-size: 13px; }
+.log li.foe { --c: var(--foe); } .log li.strike { --c: var(--strike); } .log li.search { --c: var(--search); } .log li.day { --c: var(--dim); }
+.log time { font: 600 12.5px/18px ui-monospace, Menlo, monospace; color: var(--c); }
+.log li.none { display: block; color: var(--dim); }
+.entry { padding: 0; border: none; background: none; text-align: left; } .entry:hover { background: none; color: var(--accent); }
+#log { position: absolute; z-index: 2; right: calc(var(--col) + 12px); bottom: 34px; width: min(420px, calc(100% - var(--col) - 24px)); padding: 0; background: rgba(10, 26, 40, .93); border: 1px solid var(--line); border-radius: 5px; }
+#log[hidden] { display: none; }
+#log .title { display: flex; gap: 8px; align-items: center; padding: 5px 6px 5px 12px; user-select: none; }
+#log .title h2 { margin: 0; font-size: 14px; letter-spacing: 0; text-transform: none; color: var(--ink); }
+#log .title button { flex: none; padding: 1px 8px; font-size: 12.5px; background: none; }
+#log .newest { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px; color: var(--dim); visibility: hidden; } #log.shut .newest { visibility: visible; }
+#log .log { height: 168px; overflow-y: auto; border-top: 1px solid var(--line); } #log.shut .entries { display: none; }
+#log.float .title { cursor: move; touch-action: none; } #log.float { z-index: 4; }
+.tight #card { bottom: 78px; max-height: calc(100% - 276px); }
+.deck-open > #log { visibility: hidden; }
 @media (max-width: 760px) {
   #game { overflow-y: auto; }
   #column { width: 100%; border-left: none; } #scroll { overflow: visible; }
+  #log, #log.float { order: 2; position: static; width: 100%; border-radius: 0; } #log .hold { display: none; } #log .log { height: auto; max-height: 260px; }
   #card { position: static; width: 100%; max-height: none; border-radius: 0; }
 }
 

@@ -37,8 +37,6 @@ label { display: block; margin: 4px 0; }
 .allied { color: var(--allied); } .japan { color: var(--japan); }
 .hit { color: var(--bad); }
 .cloud { color: var(--cloud); }
-.log li { display: block; font-size: 12px; }
-.log time { color: var(--dim); font-family: ui-monospace, Menlo, monospace; margin-right: 6px; }
 pre { white-space: pre-wrap; font-size: 12px; background: #0c1d2c; padding: 8px; border-radius: 4px; }
 #setup { display: grid; place-items: start center; padding: 32px 16px; overflow-y: auto; }
 #new-game { width: min(420px, 100%); background: var(--panel); padding: 16px 20px; border: 1px solid var(--line); border-radius: 6px; }
