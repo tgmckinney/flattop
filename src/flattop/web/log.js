@@ -3,7 +3,7 @@
 
 const LOG_KEY = "flattop.log", LOG_STEP = 10; // px for one press of an arrow key
 const LOG_SUBJECT = { sighting: "foe", surface_contact: "foe", snooper: "foe", search_returned: "search", dawn: "day", dusk: "day",
-  strike_launched: "strike", strike_missed: "strike", strike_recovered: "strike", strike_ready: "strike", strike_waiting: "strike", attack: "strike", engagement_pending: "strike", surface_action: "strike" };
+  strike_launched: "strike", into_wind: "strike", strike_missed: "strike", strike_recovered: "strike", strike_ready: "strike", strike_waiting: "strike", attack: "strike", engagement_pending: "strike", surface_action: "strike" };
 
 const Log = {
   state: (() => {

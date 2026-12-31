@@ -87,8 +87,9 @@ const Column = {
     },
     weather() {
       const under = (w) => units().filter((u) => (!S.d.side || mine(u)) && dist(w.centre, u.pos) <= w.radius_nm).map((u) => u.name);
-      if (!S.d.weather.length) return part("wx", "Weather", null, h("div", { class: "muted small" }, "Clear skies."));
-      return part("wx", "Weather", S.d.weather.length,
+      const w = S.d.wind, wind = w && h("div", { class: "small" }, `Wind from the ${Wind.name(w.from_deg)}. It can change at ${fmtTime(w.next_change, false)}.`);
+      if (!S.d.weather.length) return part("wx", "Weather", null, wind, h("div", { class: "muted small" }, "Clear skies."));
+      return part("wx", "Weather", S.d.weather.length, wind,
         h("ul", { class: "plain-list" }, S.d.weather.map((w) => h("li", { class: "front" },
           h("button", { class: "plain", title: "Show it on the map", onclick: () => Column.look(w.centre) }, w.name),
           h("span", { class: "sub" }, [under(w).length && `Over ${under(w).join(", ")}`, w.drift_kn ? `Moves ${COMPASS[Math.round(w.drift_deg / 45) % 8]} at ${w.drift_kn} kn` : "Stays in place", w.end && `Clears ${fmtTime(w.end)}`].filter(Boolean).join(". "), ".")))),
@@ -219,7 +220,7 @@ function unitPanel(u) {
       h("button", { class: S.picking === "move" ? "active" : "", onclick: () => pickOnMap("move") },
         S.picking === "move" ? "Click the map…" : "Set waypoint"),
       h("button", { onclick: () => { S.draft.moves = S.draft.moves.filter((o) => o.tf_id !== u.id).concat({ tf_id: u.id, waypoint: null, speed_kn: 0 }); S.form.speed = null; render(); } }, "Stop")));
-    sec.append(h("div", { class: "muted small" }, u.waypoint ? `Heading for ${fmtPos(u.waypoint)} at ${u.speed_kn} kn` : "Stopped"));
+    sec.append(h("div", { class: "muted small" }, courseText(u)));
     if (draftMove?.waypoint) sec.append(...routeText(draftMove));
     if (draftMove?.waypoint && !inArea(draftMove.waypoint)) sec.append(h("div", { class: "small hit" }, "This waypoint is outside the game area."));
   }

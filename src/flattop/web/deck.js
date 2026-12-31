@@ -68,14 +68,20 @@ function wrongOrder(err, draft) {
 /** Run `draw` and put back what the player was typing. */
 function keepInputs(draw) {
   const el = document.activeElement, label = el?.matches?.("#game input, #game select, #game button, #game a, #deck-view h2") && (el.getAttribute("aria-label") || el.textContent);
-  const typed = el?.matches?.("#game input") ? el.value : null;
+  const typed = el?.matches?.("#game input") ? el.value : null, all = !!typed && String(getSelection()) === typed;
+  const take = (x) => {
+    x.focus({ preventScroll: true });
+    if (typed == null) return;
+    x.value = ""; // a number box has no caret position to set: a new value puts the caret at its end
+    x.value = typed;
+    if (all) x.select();
+  };
   draw();
-  if (label && el.isConnected) return el.focus({ preventScroll: true }); // the same control is back, with its value
+  if (label && el.isConnected) return document.activeElement === el ? undefined : take(el); // the same control is back, with its value
   if (!label) return;
   const again = [...document.querySelectorAll(`#game ${el.tagName}`)].find((x) => (x.getAttribute("aria-label") || x.textContent) === label);
   if (!again || again.disabled) return void $("#deck-view h2")?.focus({ preventScroll: true }); // it cannot take the focus: stay in the view
-  if (typed != null) again.value = typed;
-  again.focus({ preventScroll: true });
+  take(again);
 }
 
 // --- words -----------------------------------------------------------------------------------
@@ -297,7 +303,7 @@ function planeKey(d) {
 // --- schedule --------------------------------------------------------------------------------
 const LANES = { strike: "Strike", scouts: "Scouts", patrol: "Patrol", deck: "Flight deck" };
 // Color, then the words for a bar of 40 minutes or more, 20 minutes or more, and less.
-const BAR = { arm: ["work", "Arm below", "Arm below", "Arm"], up: ["move", "Bring up", "Bring up", "Up"], ready: ["go", "Ready on deck", "Ready", "Ready"], launch: ["go", "Launch", "Launch", "Launch"],
+const BAR = { arm: ["work", "Arm below", "Arm below", "Arm"], up: ["move", "Bring up", "Bring up", "Up"], ready: ["go", "Ready on deck", "Ready", "Ready"], turn: ["move", "Turn into wind", "Turn", "Turn"], launch: ["go", "Launch", "Launch", "Launch"],
   down: ["move", "Take below", "Take below", "Down"], flying: ["air", "In the air", "In the air", "Air"], circle: ["stop", "Circling", "Circling", "Circle"], land: ["move", "Land", "Land", "Land"],
   refuel: ["work", "Taking on fuel", "Fuel", "Fuel"], strike: ["stop", "Strike on deck. Nothing can land.", "Strike on deck", "Full"], open: ["air", "Open", "Open", "Open"] };
 const MOVES = ["up", "down", "launch", "land"]; // matches flattop.deck: these count planes moved

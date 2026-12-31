@@ -104,6 +104,11 @@ legend { padding: 0; font-weight: 600; }
 .clouds.off { opacity: 0; }
 .clouds img { position: absolute; left: 0; top: 0; max-width: none; user-select: none; }
 .wx-toggle button { width: auto; padding: 0 9px; font: 600 12px system-ui, sans-serif; color: #1a1a1a; white-space: nowrap; }
+.wind { display: flex; align-items: center; gap: 6px; padding: 5px 9px; background: rgba(9, 24, 36, .82); border-radius: 4px; color: #e8f1f5; font: 600 12px system-ui, sans-serif; white-space: nowrap; }
+.maplibregl-ctrl-top-right .wind { margin-top: 24px; } /* clear of the degrees */
+.wind[hidden] { display: none; }
+.wind svg { width: 18px; height: 18px; flex: none; fill: #9fd0ea; }
+.run-end { width: 9px; height: 9px; box-sizing: border-box; border: 2px solid var(--ink); border-radius: 50%; background: #0e2233; }
 .wx-toggle button.off { color: #777; text-decoration: line-through; }
 
 @media (max-width: 760px) {

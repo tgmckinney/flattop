@@ -11,13 +11,13 @@ from __future__ import annotations
 
 import math
 import random
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from datetime import datetime, timedelta
 from typing import Literal
 
 from pydantic import BaseModel
 
-from flattop import deck, sea
+from flattop import deck, sea, wind
 from flattop.contacts import estimate
 from flattop.geo import Pos, bearing_deg, compass, destination, distance_nm, fmt_pos, in_sector, sector_width
 from flattop.landing import ANCHOR, LOAD_TIME, LOADS, at_objective, to_land, unloading
@@ -45,6 +45,7 @@ from flattop.model import (
     SurfaceResult,
     Target,
     TaskForce,
+    Upwind,
     add_planes,
     take_planes,
 )
@@ -258,10 +259,11 @@ def _describe(tf: TaskForce, rng: random.Random) -> str:
     return ", ".join(parts) or "unidentified ships"
 
 
-def _course(tf: TaskForce) -> float:
-    if tf.waypoint is None or tf.speed_kn == 0:
-        return 0.0
-    return bearing_deg(tf.pos, tf.route[0] if tf.route else tf.waypoint)
+def _motion(state: GameState, tf: TaskForce) -> tuple[float, float]:
+    """The course and speed that somebody who sees the force now would see."""
+    if tf.upwind is not None and wind.running(tf, state.time):
+        return tf.upwind.deg, tf.upwind.speed_kn
+    return wind.heading(tf) or 0.0, tf.speed_kn
 
 
 # --- orders ------------------------------------------------------------------------------------
@@ -392,11 +394,17 @@ def _apply_strike(state: GameState, side: Side, o: StrikeOrder, out: list[Event]
     _depart(state, u, state.new_id("K", side), aircraft, {}, o.contact_id, aim, out)
 
 
-def _check_target(state: GameState, tf: TaskForce, aircraft: Planes, contact_id: str | None, aim: Pos | None) -> None:
+def _launch_minutes(sizes: Iterable[tuple[Ship, Planes]]) -> int:
+    """How long the carriers of a strike need to launch it, side by side."""
+    return max((deck.move_minutes(c, sum(a.values())) for c, a in sizes if deck.rate(c)), default=0)
+
+
+def _check_target(state: GameState, tf: TaskForce, parts: list[tuple[Ship, Planes]], contact_id: str | None, aim: Pos | None) -> None:
     """A contact out of reach is allowed: the group can close, or a newer report can come in."""
     if contact_id is None and aim is None:
         return
-    _, d_nm, reach = _aim(state, tf.side, tf.pos, aircraft, contact_id, aim)
+    place, _ = wind.launch_place(state, tf, _launch_minutes(parts))
+    _, d_nm, reach = _aim(state, tf.side, place, add_planes(*(a for _, a in parts)), contact_id, aim)
     if aim is not None and d_nm > reach:
         raise OrderError(f"target at {d_nm:.0f} nm, strike radius {reach:.0f} nm")
 
@@ -418,7 +426,7 @@ def _prepare_strike(state: GameState, tf: TaskForce, o: StrikeOrder) -> None:
         for k, n in x.items():
             if d.below.get(k, 0) < n:
                 raise OrderError(f"{name}: only {d.below.get(k, 0)} {k} available")
-    _check_target(state, tf, aircraft, o.contact_id, o.aim)
+    _check_target(state, tf, [(_carrier(tf, name)[0], x) for name, x in parts.items()], o.contact_id, o.aim)
     strike_id = state.new_id("K", tf.side)
     for name, x in parts.items():
         deck.start_strike(state, _carrier(tf, name)[0], strike_id, x, when=o.when, contact_id=o.contact_id, aim=o.aim)
@@ -444,14 +452,15 @@ def _apply_deck(state: GameState, side: Side, o: DeckOrder) -> None:
     elif o.action == "launch_now":
         if not p.up:
             raise OrderError(f"{c.name}: no strike aircraft on deck")
-        why = "daylight" if not state.is_day() else strike_block(state, tf, p)
+        why = "daylight" if not state.is_day() else strike_block(state, tf, p, only_up=True)
         if why is not None:
             raise OrderError(f"{c.name}: strike {p.id} cannot launch. {WHY[why]}")
         deck.launch_now(state, tf, c)
     else:
         if p.standing_down:
             raise OrderError(f"{c.name}: strike {p.id} is standing down")
-        _check_target(state, tf, p.aircraft, o.contact_id, o.aim)
+        parts = [(x, q.aircraft) for x in tf.carriers if (q := deck.deck_of(x).strike) and q.id == p.id and not q.standing_down]
+        _check_target(state, tf, parts, o.contact_id, o.aim)
         for q in deck.parts_of(tf, p.id):
             if q.standing_down:
                 continue
@@ -486,16 +495,20 @@ WHY = {
 }
 
 
-def strike_block(state: GameState, tf: TaskForce, p: StrikePrep) -> deck.Reason | None:
-    """Why this strike has no target that it can reach after its launch, or None."""
+def strike_block(state: GameState, tf: TaskForce, p: StrikePrep, at: datetime | None = None, *,
+                 only_up: bool = False) -> deck.Reason | None:
+    """Why this strike has no target that it can reach after a launch that starts at `at` (now), or None.
+
+    With `only_up`, the planes that are still below stay behind.
+    """
     if p.contact_id is None and p.aim is None:
         return "no_target"
-    sizes = [(x, q.aircraft) for x in tf.carriers
-             if (q := deck.deck_of(x).strike) and q.id == p.id and (q is p or not q.standing_down) and not x.deck_out]
+    sizes = [(x, q.up if only_up else q.aircraft) for x in tf.carriers
+             if (q := deck.deck_of(x).strike) and q.id == p.id and (q is p or not q.standing_down) and not x.deck_out and (q.up or not only_up)]
     planes = add_planes(*(a for _, a in sizes)) or p.aircraft
-    delay = timedelta(minutes=max((deck.move_minutes(x, sum(a.values())) for x, a in sizes), default=0))
+    place, minutes = wind.launch_place(state, tf, _launch_minutes(sizes), at)
     try:
-        _, d_nm, reach = _aim(state, tf.side, tf.pos, planes, p.contact_id, p.aim, delay)
+        _, d_nm, reach = _aim(state, tf.side, place, planes, p.contact_id, p.aim, timedelta(minutes=minutes))
     except OrderError:
         return "no_target"
     return "range" if d_nm > reach else None
@@ -555,16 +568,34 @@ def _launch_aim(state: GameState, tf: TaskForce, strike_id: str, to: Target) -> 
     """Where a strike that is taking off will fly, with the rest of its launch time included."""
     left = [(c, p.up) for c in tf.carriers if (p := deck.deck_of(c).strike) and p.id == strike_id and p.launching]
     planes = add_planes(*tf.forming[strike_id].values(), *(up for _, up in left))
-    delay = timedelta(minutes=max((deck.move_minutes(c, sum(up.values())) for c, up in left), default=0))
-    return _aim(state, tf.side, tf.pos, planes, to.contact_id, None, delay)[0]
+    place, minutes = wind.launch_place(state, tf, _launch_minutes(left))
+    return _aim(state, tf.side, place, planes, to.contact_id, None, timedelta(minutes=minutes))[0]
+
+
+def _upwind(state: GameState, out: list[Event]) -> None:
+    """Before the ships move: which forces run into the wind in this tick to launch a strike."""
+    start = state.time - timedelta(minutes=state.tick_minutes)
+    if (deg := wind.wind_from(state, start)) is None:
+        return
+    for tf in state.task_forces:
+        if not tf.carriers or not deck.begin(state, tf, lambda t, p: strike_block(state, t, p, start)):
+            continue
+        ran, turning = wind.running(tf, start), wind.needs_turn(tf, deg, start)
+        tf.upwind = Upwind(deg=deg, speed_kn=wind.run_speed(tf), turning=turning, until=state.time)
+        if not ran:
+            ids = sorted({p.id for c in tf.carriers if (p := deck.deck_of(c).strike) and p.launching})
+            _emit(state, out, "into_wind", f"{tf.name} {'turns' if turning else 'runs'} into the wind ({wind.words(deg)}) "
+                  f"to launch strike {' and '.join(ids)}.", tf.side, refs={"tf": tf.id})
 
 
 def _decks(state: GameState, out: list[Event]) -> None:
     """One tick of crew work on every carrier."""
+    deg = wind.wind_from(state)
     for tf in state.task_forces:
         if not tf.carriers and not tf.forming:
             continue
-        o = deck.work(state, tf, due=due_home(state, tf), can_launch=lambda t, p: strike_block(state, t, p))
+        turn = state.tick_minutes if deg is not None and wind.needs_turn(tf, deg, state.time) else 0
+        o = deck.work(state, tf, due=due_home(state, tf), can_launch=lambda t, p: strike_block(state, t, p), turn_minutes=turn)
         for strike_id, to in tf.forming_to.items():
             if to.aim is None:  # the launch has just started: later reports do not reach the pilots
                 to.aim = _launch_aim(state, tf, strike_id, to)
@@ -592,8 +623,13 @@ def _decks(state: GameState, out: list[Event]) -> None:
 
 def _move(state: GameState, hours: float, out: list[Event]) -> None:
     for tf in state.task_forces:
+        if tf.upwind is not None and tf.afloat and wind.running(tf, state.time):
+            tf.pos = wind.run(tf.pos, tf.upwind.deg, tf.upwind.speed_kn * hours, state.area)
+            continue
         if tf.waypoint is None or tf.speed_kn == 0 or not tf.afloat:
             continue
+        if wind.running(tf, state.time - timedelta(hours=hours)) and not (tf.route and sea.clear(tf.pos, tf.route[0])):
+            tf.route = []  # the run took it off its route
         _plot(state, tf)
         run = tf.speed_kn * hours
         was_inside = state.area is not None and state.area.contains(tf.pos)
@@ -612,8 +648,9 @@ def _move(state: GameState, hours: float, out: list[Event]) -> None:
 def _report(state: GameState, m: SearchMission, tf: TaskForce, rng: random.Random, out: list[Event]) -> None:
     err = abs(rng.gauss(0, 12)) + 3
     pos = destination(tf.pos, rng.uniform(0, 360), err)
-    course = (_course(tf) + rng.gauss(0, 20)) % 360
-    speed = max(0.0, round(tf.speed_kn + rng.gauss(0, 3)))
+    course, speed = _motion(state, tf)
+    course = (course + rng.gauss(0, 20)) % 360
+    speed = max(0.0, round(speed + rng.gauss(0, 3)))
     desc = _describe(tf, rng)
     c = _set_contact(state, m.side, tf, pos, course, speed, err, desc)
     src = state.unit(m.source_id)
@@ -967,8 +1004,9 @@ def _close_contact(state: GameState, side: Side, tgt: TaskForce, err: float, des
                    rng: random.Random) -> Contact:
     """A contact from close range: small error, never the true position, course or speed."""
     pos = destination(tgt.pos, rng.uniform(0, 360), rng.uniform(0.2, 1) * err)
-    course = (_course(tgt) + rng.gauss(0, 10)) % 360
-    speed = max(0.0, round(tgt.speed_kn + rng.gauss(0, 2)))
+    course, speed = _motion(state, tgt)
+    course = (course + rng.gauss(0, 10)) % 360
+    speed = max(0.0, round(speed + rng.gauss(0, 2)))
     return _set_contact(state, side, tgt, pos, course, speed, err, desc)
 
 
@@ -1170,6 +1208,7 @@ def step(
         before = len(out)
         _daylight_events(s, prev, out)
         start = {t.id: t.pos for t in s.task_forces}
+        _upwind(s, out)
         _move(s, hours, out)
         fought = _surface(s, start, surface, out)
         _unload(s, fought, out)

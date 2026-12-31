@@ -9,7 +9,7 @@ from flattop.balance import play
 from flattop.bot import bot_orders
 from flattop.engine import DEFAULT_INTERRUPTS, apply_orders, step
 from flattop.geo import Pos, bearing_deg, destination, distance_nm
-from flattop.model import GameState, Returning, Side
+from flattop.model import GameState, Returning, Side, WindShift
 from flattop.orders import Orders
 from flattop.scenario import load_scenario
 from flattop.sea import clear, is_land, nearest_water, reach
@@ -661,3 +661,46 @@ def test_balance_counts_one_game():
     c = play(1000)
     assert c["strikes ordered"] >= c["strikes that attacked"] >= 0 and c["attacks on carrier groups"] >= c["caught a strike"]
     assert play(1000) == c
+
+
+# --- wind --------------------------------------------------------------------------------------
+
+
+def _in_wind(from_deg: float | None, nm: float) -> GameState:
+    """Kido Butai with a fresh report of a stopped carrier `nm` to the south."""
+    s = _with_carrier_contact(staged(load_scenario("eastern_solomons"), dist_nm=nm))
+    kb = s.tf("KB")
+    s.contacts[0].reported_pos = destination(kb.pos, 180, nm)
+    kb.waypoint, kb.speed_kn, kb.route = None, 0, []
+    s.wind = [] if from_deg is None else [WindShift(at=s.time, from_deg=from_deg)]
+    return s
+
+
+@pytest.mark.parametrize("from_deg,nm,strikes", [(None, 232, True), (0, 232, False), (None, 245, False), (180, 245, True)])
+def test_the_bot_counts_the_run_into_the_wind(from_deg, nm, strikes):
+    """It strikes to 95% of 250 nm, so to 237. A full launch takes the force some 17 nm into the wind."""
+    o = bot_orders(view(_in_wind(from_deg, nm), JP))
+    assert bool([k for k in o.strikes if k.source_id == "KB"]) is strikes
+
+
+def test_the_bot_closes_when_the_wind_puts_a_target_out_of_reach():
+    """In range now, but not after the launch: it must not wait there for ever."""
+    m = _kb_move(_in_wind(0, 232))
+    assert m.waypoint is not None and m.speed_kn > 20
+
+
+@pytest.mark.parametrize("course,nm,strikes", [(0, 280, True), (0, 300, False), (180, 175, True), (180, 191, False)])
+def test_the_bot_counts_how_far_the_target_goes_in_the_launch(course, nm, strikes):
+    """A target that comes closer at 25 knots is in reach to 289 nm, not 272. One that opens the range: to 183, not 200.
+
+    The crew of Kido Butai asks the same question, so what the bot orders can go."""
+    from flattop.engine import strike_block
+
+    s = _in_wind(270, nm)
+    s.contacts[0].reported_course, s.contacts[0].reported_speed_kn = course, 25
+    o = bot_orders(view(s, JP))
+    sent = [k for k in o.strikes if k.source_id == "KB"]
+    if sent:
+        r = step(s, {JP: Orders(strikes=sent)}, minutes=0, resolver=AUTO).state
+        assert strike_block(r, r.tf("KB"), r.tf("KB").carriers[0].deck.strike) is None
+    assert bool(sent) is strikes

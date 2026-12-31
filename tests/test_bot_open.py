@@ -226,8 +226,8 @@ def test_eastern_solomons_orders_are_as_before():
 
 
 def hourly_marks(key: str, attacker, target: str) -> list[str]:
-    """A whole game with fresh orders each hour."""
-    s, marks = open_start(attacker, target, 1000, key), []
+    """A whole game with fresh orders each hour, with no wind: the record is older."""
+    s, marks = open_start(attacker, target, 1000, key, wind=False), []
     while s.time < s.end:
         orders = {side: bot_orders(view(s, side, with_forecast=False)) for side in (US, JP)}
         marks.append(mark(orders))

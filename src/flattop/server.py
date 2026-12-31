@@ -23,7 +23,7 @@ from flattop.score import Score, score
 from flattop.sheet import Caught, engagement_sheet, planes_caught, points_per_hit, surface_sheet
 from flattop.ships import Outline, outlines
 from flattop.store import Advance, GameConfig, Mode, Preview, Role, SeatStatus, SetupView, Store, StoreError
-from flattop.view import SideView, WeatherView, view, weather_now
+from flattop.view import SideView, WeatherView, WindView, view, weather_now, wind_now
 
 
 class ScenarioInfo(BaseModel):
@@ -62,6 +62,7 @@ class SeatView(BaseModel):
     view: SideView | None = None  # players
     state: GameState | None = None  # umpire only
     weather: list[WeatherView] | None = None  # umpire only: fronts where they are now (players have it in `view`)
+    wind: WindView | None = None  # umpire only, as above
     score: Score | None = None  # umpire only, in a game that keeps score
     near: dict[str, str] | None = None  # umpire only: words for where each contact was reported
 
@@ -96,7 +97,7 @@ def create_app(db_path: str | None = None) -> FastAPI:
             return SeatView(setup=setup)
         role, _, state, status = store.seat(token)
         if role == "umpire":
-            return SeatView(status=status, state=state, weather=weather_now(state),
+            return SeatView(status=status, state=state, weather=weather_now(state), wind=wind_now(state),
                             score=score(state, state.start_air) if state.keep_score else None,
                             near={c.id: words for c in state.contacts if (words := near(c.reported_pos))})
         return SeatView(status=status, view=view(state, Side(role)))

@@ -23,6 +23,7 @@ from flattop.scenario import load_scenario
 from flattop.score import score
 from flattop.sea import is_land
 from flattop.view import view
+from flattop.wind import generate_wind
 
 TARGETS = {  # lowest and highest value that we accept; change them here
     "ordered strikes that attack": (0.30, 0.45),
@@ -76,9 +77,11 @@ def _targets(state: GameState) -> set[str]:
     return {p.id for p in preps if p.when == "launch" and (p.contact_id or p.aim)}
 
 
-def open_start(attacker: Side, target: str, seed: int, phase: str = "august_1942") -> GameState:
+def open_start(attacker: Side, target: str, seed: int, phase: str = "august_1942", wind: bool = True) -> GameState:
     """An open play start with random extras for both sides."""
     data = load_phase(phase)
+    if not wind:
+        data = data.model_copy(update={"usual_wind": None})
     choices = {side: draw_choice(data, attacker, side, seed) for side in Side}
     choices[attacker] = choices[attacker].model_copy(update={"objective": target})
     return build(data, attacker, choices, seed)
@@ -89,6 +92,8 @@ def play(seed: int, start: GameState | None = None) -> Counter[str]:
     s = start or load_scenario("eastern_solomons")
     if start is None:
         s.seed = seed
+        if s.usual_wind is not None:
+            s.wind = generate_wind(s.time, s.end, s.usual_wind, seed)
     count: Counter[str] = Counter()
     ordered: set[str] = set()
     watch = _Watch(count, ordered)

@@ -114,6 +114,7 @@ const Replay = {
     for (const m of this.shown()) {
       m.draw(a, b, share, { truePositions: this.state.truePositions, note: m.side ? this.news(m.side, t) : "" });
       if (this.state.clouds) m.clouds.draw(a.weather);
+      m.blow(a.wind);
       if (!this.state.playing || a !== this.drawn) m.places.draw();
     }
     this.drawn = a;

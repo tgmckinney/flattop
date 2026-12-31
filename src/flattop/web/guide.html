@@ -42,6 +42,7 @@
   <li><a href="#map">Read the map</a></li>
   <li><a href="#orders">Give orders</a></li>
   <li><a href="#deck">Run the flight decks</a></li>
+  <li><a href="#wind">Launch into the wind</a></li>
   <li><a href="#landing">Land troops</a></li>
   <li><a href="#clock">Run the clock</a></li>
   <li><a href="#battles">Battles</a></li>
@@ -94,6 +95,7 @@
   <li><b>Game area:</b> the map opens on the area of the scenario and is dimmed outside it. Your ships can leave the area, and the log tells you when they do. Enemy ships in a solo game stay inside.</li>
   <li><b>Places:</b> small names show the important places of the war. More of them appear as you zoom in. Only the colored squares are bases that you can use. Point at a name to see its modern name. The places button at the top left shows or hides them.</li>
   <li><b>Weather:</b> cloud fronts hide ships from search aircraft. The clouds button at the top left shows or hides them. A force under cloud shows “Under cloud” in its panel.</li>
+  <li><b>Wind:</b> the arrow at the top right points where the wind blows to. A strike from a carrier turns its force into the wind. See <a href="#wind">Launch into the wind</a>.</li>
   <li><b>Clock:</b> the header shows the game time and ☀ day or ☾ night. Searches and strikes launch by day only. You can arm a carrier strike at night. Ships can still meet and fight at night.</li>
   <li><b>Coming up:</b> the column beside the map lists the next events in order of time: when a strike is armed, away, over its target and back, when searches return, and the next dawn or dusk. “Not sent” marks an event from an order that you have not sent yet.</li>
   <li><b>Log:</b> the box at the bottom right of the map lists what your side saw and did, newest first. Click an entry with a contact or a force to move the map there. <b>Shrink</b> leaves only the newest entry. <b>Float</b> lets you drag the box by its title, or move it with the arrow keys. <b>Fix</b> puts it back.</li>
@@ -123,6 +125,7 @@
   <tr><td>24 planes</td><td>30 min</td><td>20 min</td><td>20 min</td><td>70 min</td></tr>
   <tr><td>36 planes</td><td>30 min</td><td>30 min</td><td>30 min</td><td>90 min</td></tr>
 </table>
+<p>In a game with wind, add 10 minutes if the force must turn into the wind first.</p>
 <ul>
   <li><b>Crew:</b> a carrier moves 12 planes in 10 minutes. A light carrier, or a damaged carrier, moves 8.</li>
   <li><b>Room:</b> 36 planes fit on deck, or 24 on a light carrier. A strike from one carrier cannot be larger than that.</li>
@@ -133,7 +136,7 @@
 </ul>
 <p>When it is armed, a strike can do one of three things:</p>
 <ul>
-  <li><b>Bring up and launch:</b> it leaves as soon as it can. If the target is out of reach, it waits below. The target point is fixed when the launch starts. Later reports do not change it.</li>
+  <li><b>Bring up and launch:</b> it leaves as soon as it can. If the target is out of reach, it waits below. The target point is fixed when the first planes leave. Later reports do not change it.</li>
   <li><b>Bring up and wait on deck:</b> it can leave in 10 to 30 minutes, but the deck is closed and the ship is in danger.</li>
   <li><b>Wait below:</b> it can leave in 20 to 60 minutes, and the deck stays open.</li>
 </ul>
@@ -148,6 +151,18 @@
 <p>Each point of damage also destroys three planes aboard. Your scouts sometimes report “Planes on deck” or “Decks clear”. That is the time to strike, or to wait.</p>
 <p>Click <b>Open the deck view</b> to see the deck from above, with each plane in its place, and a schedule below it. The schedule shows the last half hour and the next two hours. The white line is now. You can give every deck order there. Click <b>Back to the map</b> to return. Your orders stay.</p>
 <p>The panel and the deck view show what your orders will do before you send them. “Not current” means that it does not match your orders yet.</p>
+
+<h3 id="wind">Launch into the wind</h3>
+<p>A carrier must sail into the wind to launch a strike. The crew does this for you:</p>
+<ul>
+  <li><b>Turn:</b> when the strike is ready to leave, the whole force turns into the wind. This takes 10 minutes. It takes no time if the course is already within 45° of the wind, so a course into the wind gets a strike away sooner.</li>
+  <li><b>Run:</b> the force sails into the wind at 25 knots or more until the last plane is up. A strike of 36 takes it about 17 nm from its course. Then it goes on to its waypoint. A force that was stopped stays where the run ends.</li>
+  <li><b>Range:</b> the strike form gives the range from where the last plane leaves. A run toward the target can bring it into reach. A run away from it can put it out of reach. The dashed line on the map shows the run.</li>
+  <li><b>No way back:</b> after the turn starts, you cannot clear the deck or change the target.</li>
+  <li><b>Seen from the air:</b> a scout that finds the force during the run reports the course of the run.</li>
+  <li><b>Changes:</b> the wind can shift by 45° at 00:00, 06:00, 12:00 and 18:00. Both sides have the same wind. In the Solomons it usually blows from the southeast.</li>
+</ul>
+<p>Scouts and patrols do not turn the force, and landings do not need the wind. A game that started before the game had wind goes on without it.</p>
 
 <h3 id="landing">Land troops</h3>
 <p>Some forces have transports and a place to land. In Eastern Solomons, the Japanese transports go to Guadalcanal.</p>

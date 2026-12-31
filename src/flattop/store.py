@@ -51,6 +51,7 @@ from flattop.scenario import load_scenario
 from flattop.sea import length_nm
 from flattop.view import view
 from flattop.weather import generate_weather
+from flattop.wind import generate_wind
 
 RUN_MAX_MINUTES = 24 * 60
 MIN_KN = 0.1  # below this speed there is no useful time of arrival
@@ -426,6 +427,9 @@ class Store:
         if cfg.weather == "random":
             log["weather_seed"] = seed = secrets.randbelow(2**31)
             state.weather = generate_weather(state, seed)
+        if state.usual_wind is not None:
+            log["wind_seed"] = seed = secrets.randbelow(2**31)
+            state.wind = generate_wind(state.time, state.end, state.usual_wind, seed)
         with self._tx() as c:
             return self._insert(c, cfg, state, log)
 

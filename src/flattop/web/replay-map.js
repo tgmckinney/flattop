@@ -28,7 +28,7 @@ class ReplayMap {
     this.lines = [];
     this.areas = [];
     this.el = h("div", { class: "pane", "data-kind": kind, style: `--c:${SIDE_COLOR[kind] ?? "#e8c15a"}` },
-      h("div", { class: "rmap" }), h("div", { class: "name" }, PANE_NAMES[kind]), h("div", { class: "note" }));
+      h("div", { class: "rmap" }), h("div", { class: "name" }, PANE_NAMES[kind]), h("div", { class: "note" }), h("div", { class: "wind", hidden: true }));
     $("#stage").append(this.el);
     const theme = SEA_THEMES.dark;
     this.map = new maplibregl.Map({
@@ -53,6 +53,15 @@ class ReplayMap {
       this.ready = true;
       this.sendShapes();
     });
+  }
+
+  /** The wind of the moment, or null. */
+  blow(wind) {
+    const el = $(".wind", this.el), from = wind?.from_deg ?? null;
+    if (this.from === from) return;
+    this.from = from;
+    el.hidden = from == null;
+    if (from != null) el.replaceChildren(Wind.arrow(from), h("span", {}, `Wind ${Wind.point(from)}`));
   }
 
   /** Put the map at `[left, top, width, height]` of the picture. `dz` corrects the zoom for its size. */

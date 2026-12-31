@@ -46,6 +46,7 @@ EventKind = Literal[
     "snooper",  # your group spotted the enemy scout that found it
     "search_returned",
     "strike_launched",
+    "into_wind",  # your group leaves its course to launch a strike (private)
     "strike_missed",
     "attack",
     "engagement_pending",
@@ -179,7 +180,7 @@ class Block(BaseModel):
     """One bar on the deck schedule."""
 
     lane: Literal["strike", "scouts", "patrol", "deck"]
-    kind: Literal["arm", "up", "ready", "launch", "down", "flying", "circle", "land", "refuel", "strike", "open"]
+    kind: Literal["arm", "up", "ready", "turn", "launch", "down", "flying", "circle", "land", "refuel", "strike", "open"]
     start: datetime
     end: datetime
     planes: int = 0
@@ -298,6 +299,15 @@ class Landing(BaseModel):
     next_load_at: datetime
 
 
+class Upwind(BaseModel):
+    """The last step in which a force ran into the wind to launch a strike."""
+
+    deg: float
+    speed_kn: float
+    turning: bool  # the turn: no plane leaves yet
+    until: datetime  # the end of that step
+
+
 class TaskForce(BaseModel):
     id: str
     side: Side
@@ -308,6 +318,7 @@ class TaskForce(BaseModel):
     route: list[Pos] = Field(default_factory=list)  # the turns on the way there by sea, then `waypoint`
     objective: Pos | None = None  # scenario mission (e.g. a landing); transports unload here; the bot steers here
     landing: Landing | None = None  # while it is at anchor there
+    upwind: Upwind | None = None
     ships: list[Ship]
     air: Planes = Field(default_factory=dict)  # floatplanes that ride on cruisers; carrier aircraft are on `Ship.deck`
     cap: int = 0  # only in games saved before carriers had decks
@@ -510,6 +521,13 @@ class Front(BaseModel):
         return c is not None and distance_nm(c, p) <= self.radius_nm
 
 
+class WindShift(BaseModel):
+    """From this time the wind blows from this direction."""
+
+    at: datetime
+    from_deg: float
+
+
 class Doctrine(BaseModel):
     """Per-side training and equipment that the scenario can tune."""
 
@@ -566,6 +584,8 @@ class GameState(BaseModel):
     pending: list[Pending] = Field(default_factory=list)
     log: list[Event] = Field(default_factory=list)
     weather: list[Front] = Field(default_factory=list)
+    wind: list[WindShift] = Field(default_factory=list)  # oldest first; the later ones are secret. Empty: no wind (older games)
+    usual_wind: float | None = None  # where the wind usually blows from
     keep_score: bool = False  # points and a winner at the end (`flattop.score`)
     head_start: dict[Side, int] = Field(default_factory=dict)  # points before the first shot, to even the sides
     area: Area | None = None  # where the scenario takes place; None in older games

@@ -22,6 +22,7 @@ from flattop.model import (
     TaskForce,
 )
 from flattop.places import near
+from flattop.wind import next_check, wind_from
 
 
 class ContactView(BaseModel):
@@ -45,6 +46,17 @@ class WeatherView(BaseModel):
     drift_deg: float
     drift_kn: float
     end: datetime | None
+
+
+class WindView(BaseModel):
+    from_deg: float
+    next_change: datetime  # when it can shift, not when it will
+
+
+def wind_now(state: GameState) -> WindView | None:
+    """The wind of this moment. It is public, but what comes later is not."""
+    deg = wind_from(state)
+    return None if deg is None else WindView(from_deg=deg, next_change=next_check(state.time))
 
 
 def weather_now(state: GameState) -> list[WeatherView]:
@@ -72,6 +84,7 @@ class SideView(BaseModel):
     log: list[Event]
     aircraft_types: dict[str, AircraftType]  # public reference data, both sides
     weather: list[WeatherView]
+    wind: WindView | None = None  # public; None: a game with no wind
     keep_score: bool = False
     head_start: dict[Side, int] = {}  # points; public
     area: Area | None = None  # public: where the scenario takes place
@@ -108,6 +121,7 @@ def view(state: GameState, side: Side, *, with_forecast: bool = True) -> SideVie
         log=[e for e in state.log if side in e.visible_to],
         aircraft_types=state.aircraft_types,
         weather=weather_now(state),
+        wind=wind_now(state),
         area=state.area,
         keep_score=state.keep_score,
         head_start=state.head_start,

@@ -34,11 +34,13 @@ def generate_weather(
 
     Each front starts at a random point in `area` (default: `play_area`), at a random time between the
     scenario start and 6 hours before its end, and lasts 12-36 hours. Fronts drift on the prevailing
-    direction (random if not given) plus or minus 40 degrees, at 3-10 knots.
+    direction (if not given: with the usual wind, or random) plus or minus 40 degrees, at 3-10 knots.
     """
     rng = random.Random(f"weather:{seed}")
     area = area or play_area(state)
-    prevailing = rng.uniform(0, 360) if prevailing_deg is None else prevailing_deg
+    drawn = rng.uniform(0, 360)  # always, so that a given direction does not move the fronts
+    with_wind = None if state.usual_wind is None else (state.usual_wind + 180) % 360
+    prevailing = next((d for d in (prevailing_deg, with_wind) if d is not None), drawn)
     span_h = (state.end - state.time).total_seconds() / 3600
     count = max(1, round(fronts_per_day * span_h / 24))
     east = area.east if area.east > area.west else area.east + 360
