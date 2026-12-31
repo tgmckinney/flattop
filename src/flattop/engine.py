@@ -396,7 +396,7 @@ def _apply_strike(state: GameState, side: Side, o: StrikeOrder, out: list[Event]
 
 def _launch_minutes(sizes: Iterable[tuple[Ship, Planes]]) -> int:
     """How long the carriers of a strike need to launch it, side by side."""
-    return max((deck.move_minutes(c, sum(a.values())) for c, a in sizes), default=0)
+    return max((deck.move_minutes(c, sum(a.values())) for c, a in sizes if deck.rate(c)), default=0)
 
 
 def _check_target(state: GameState, tf: TaskForce, parts: list[tuple[Ship, Planes]], contact_id: str | None, aim: Pos | None) -> None:
@@ -452,14 +452,15 @@ def _apply_deck(state: GameState, side: Side, o: DeckOrder) -> None:
     elif o.action == "launch_now":
         if not p.up:
             raise OrderError(f"{c.name}: no strike aircraft on deck")
-        why = "daylight" if not state.is_day() else strike_block(state, tf, p)
+        why = "daylight" if not state.is_day() else strike_block(state, tf, p, only_up=True)
         if why is not None:
             raise OrderError(f"{c.name}: strike {p.id} cannot launch. {WHY[why]}")
         deck.launch_now(state, tf, c)
     else:
         if p.standing_down:
             raise OrderError(f"{c.name}: strike {p.id} is standing down")
-        _check_target(state, tf, [(c, p.aircraft)], o.contact_id, o.aim)
+        parts = [(x, q.aircraft) for x in tf.carriers if (q := deck.deck_of(x).strike) and q.id == p.id and not q.standing_down]
+        _check_target(state, tf, parts, o.contact_id, o.aim)
         for q in deck.parts_of(tf, p.id):
             if q.standing_down:
                 continue
@@ -494,12 +495,16 @@ WHY = {
 }
 
 
-def strike_block(state: GameState, tf: TaskForce, p: StrikePrep, at: datetime | None = None) -> deck.Reason | None:
-    """Why this strike has no target that it can reach after a launch that starts at `at` (now), or None."""
+def strike_block(state: GameState, tf: TaskForce, p: StrikePrep, at: datetime | None = None, *,
+                 only_up: bool = False) -> deck.Reason | None:
+    """Why this strike has no target that it can reach after a launch that starts at `at` (now), or None.
+
+    With `only_up`, the planes that are still below stay behind.
+    """
     if p.contact_id is None and p.aim is None:
         return "no_target"
-    sizes = [(x, q.aircraft) for x in tf.carriers
-             if (q := deck.deck_of(x).strike) and q.id == p.id and (q is p or not q.standing_down) and not x.deck_out]
+    sizes = [(x, q.up if only_up else q.aircraft) for x in tf.carriers
+             if (q := deck.deck_of(x).strike) and q.id == p.id and (q is p or not q.standing_down) and not x.deck_out and (q.up or not only_up)]
     planes = add_planes(*(a for _, a in sizes)) or p.aircraft
     place, minutes = wind.launch_place(state, tf, _launch_minutes(sizes), at)
     try:
@@ -569,9 +574,9 @@ def _launch_aim(state: GameState, tf: TaskForce, strike_id: str, to: Target) -> 
 
 def _upwind(state: GameState, out: list[Event]) -> None:
     """Before the ships move: which forces run into the wind in this tick to launch a strike."""
-    if (deg := wind.wind_from(state)) is None:
-        return
     start = state.time - timedelta(minutes=state.tick_minutes)
+    if (deg := wind.wind_from(state, start)) is None:
+        return
     for tf in state.task_forces:
         if not tf.carriers or not deck.begin(state, tf, lambda t, p: strike_block(state, t, p, start)):
             continue

@@ -235,14 +235,19 @@ class _Tick:
         return not rate(c) or bool(p and p.up) or c.name in self.held
 
     def begin(self) -> None:
+        self._tidy()
+        self._start_launches()
+
+    def _tidy(self) -> None:
         for c in self.tf.carriers:
             self._drop_empty(deck_of(c))
             if not rate(c):
                 self._close(c)
-        self._start_launches()
 
     def run(self) -> Outcome:
-        if not self.state.wind:  # with a wind, the engine has called `begin` before the ships moved
+        if self.state.wind:  # the engine has called `begin` before the ships moved, and a gun action can have closed a deck since
+            self._tidy()
+        else:
             self.begin()
         for c in self.tf.carriers:
             self._checks(c)

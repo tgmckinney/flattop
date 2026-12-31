@@ -4,12 +4,13 @@
 const px = (p) => pointOn(map, p);
 const inArea = (p, a = S.d.area) => !a || (p.lat >= a.south && p.lat <= a.north && (((p.lon - a.west) % 360) + 360) % 360 <= areaWidth(a));
 // Where a strike will meet a moving contact; mirrors the aim in engine._apply_strike.
-function intercept(from, c, aircraft, types) {
+function intercept(from, c, aircraft, types, wait = 0) { // `wait`: minutes until the planes leave
   const ks = Object.entries(aircraft).filter(([, n]) => n > 0).map(([k]) => k);
   if (!ks.length) return c.estimated_pos;
   const speed = Math.min(...ks.map((k) => types[k].speed_kn));
-  let aim = c.estimated_pos;
-  for (let i = 0; i < 2; i++) aim = dest(c.estimated_pos, c.reported_course, (c.reported_speed_kn * dist(from, aim)) / speed);
+  const start = dest(c.estimated_pos, c.reported_course, (c.reported_speed_kn * wait) / 60);
+  let aim = start;
+  for (let i = 0; i < 2; i++) aim = dest(start, c.reported_course, (c.reported_speed_kn * dist(from, aim)) / speed);
   return aim;
 }
 // --- state -----------------------------------------------------------------------------------
@@ -261,8 +262,8 @@ function drawMap() {
   }
   const path = (from, points, color) => points.forEach((p, i) => line(i ? points[i - 1] : from, p, color));
   for (const tf of S.d.tfs) if (tf.waypoint && tf.speed_kn > 0) path(tf.pos, tf.route, sideColor(tf.side));
-  const runs = S.d.tfs.filter(mine).map((tf) => tf.ships.filter((s) => isCarrier(s) && s.deck && !isSunk(s)).map((s) => Decks.of(s.name).forecast.run ?? []).find((r) => r.length)).filter(Boolean);
-  for (const [a, b] of runs) lines.push({ type: "Feature", properties: { color: css("--ink"), run: true }, geometry: { type: "LineString", coordinates: [ll(a), ll(b)] } });
+  const runs = S.d.tfs.filter(mine).map((tf) => tf.ships.filter((s) => isCarrier(s) && s.deck && !isSunk(s)).map((s) => Decks.of(s.name).forecast).find((f) => f.run?.length)).filter(Boolean);
+  for (const { run: [a, b] } of runs) lines.push({ type: "Feature", properties: { color: css("--ink"), run: true }, geometry: { type: "LineString", coordinates: [ll(a), ll(b)] } });
   // Draft orders, in the accent colour.
   const acc = css("--accent");
   for (const o of S.draft.moves) path(unit(o.tf_id).pos, Decks.routeOf(o)?.points ?? [], acc);
@@ -272,7 +273,8 @@ function drawMap() {
   }
   for (const o of S.draft.strikes) {
     const src = unit(o.source_id), c = S.d.contacts.find((c) => c.id === o.contact_id);
-    if (c || o.aim) line(src.pos, o.aim ?? intercept(src.pos, c, strikeAir(o), S.d.types), acc);
+    const run = isTf(src) ? launchOf(src, o.parts) : null, from = run?.pos ?? src.pos;
+    if (c || o.aim) line(from, o.aim ?? intercept(from, c, strikeAir(o), S.d.types, run ? run.turn + run.minutes : 0), acc);
   }
   const sel = S.selected && unit(S.selected);
   if (sel && S.form.strike?.aim && S.form.strike.target === "point") line(sel.pos, S.form.strike.aim, acc);
@@ -294,7 +296,7 @@ function drawMap() {
     const own = t.name === S.d.objective;
     add(h("div", { class: `mk target ${own ? "own" : ""}` }, h("div", { class: "sym aim" }), h("span", { class: "tag" }, `${own ? "Objective" : "Target"}: ${t.name}`)), t.pos);
   }
-  for (const [, end] of runs) add(h("div", { class: "mk", title: "Where the last plane of the strike takes off" }, h("div", { class: "run-end" })), end);
+  for (const { run: [, end] } of runs.filter((f) => f.away_at)) add(h("div", { class: "mk", title: "Where the last plane of the strike takes off" }, h("div", { class: "run-end" })), end);
   for (const u of units()) {
     const sunk = isTf(u) && !u.ships.some((s) => !isSunk(s));
     const el = h("div", { class: `mk ${u.id === S.selected ? "sel" : ""} ${sunk ? "sunk" : ""}`, title: u.name },
@@ -576,6 +578,12 @@ function searchForm(u, carriers) {
     h("div", { class: "muted small" }, `Each plane covers ${DEG_PER_PLANE}°. A wider arc makes each ship harder to find.${f.ship ? " Scouts from a carrier need the deck." : ""}`)];
 }
 
+/** The launch of these planes from a force, with its new course if there is one. Null with no wind. */
+function launchOf(tf, parts) {
+  const draft = S.draft.moves.find((o) => o.tf_id === tf.id), points = draft?.waypoint ? Decks.routeOf(draft)?.points ?? [draft.waypoint] : [];
+  return Wind.launch(tf, parts, S.d.wind, S.d.time, draft && { points, speed_kn: draft.speed_kn });
+}
+
 /** `decks` are the places planes leave from: each open carrier, or the base itself. */
 function strikeForm(u, decks) {
   const base = !isTf(u), can = (air) => Object.keys(air).filter((k) => air[k] > 0 && S.d.types[k]?.strike_radius_nm > 0);
@@ -595,9 +603,8 @@ function strikeForm(u, decks) {
   const verdict = () => {
     const parts = Object.fromEntries(free.map((d) => [d.name, Object.fromEntries(Object.entries(f.parts[d.name] ?? {}).filter(([k, n]) => n > 0 && d.air[k] > 0))]).filter(([, p]) => sum(p)));
     const air = addAir(...Object.values(parts)), chosen = Object.keys(air);
-    const draft = S.draft.moves.find((o) => o.tf_id === u.id), way = draft?.waypoint ? Decks.routeOf(draft)?.points ?? [draft.waypoint] : [];
-    const run = base ? null : Wind.launch(u, parts, S.d.wind, S.d.time, draft && { points: way, speed_kn: draft.speed_kn }), from = run?.pos ?? u.pos;
-    const aim = f.target === "point" ? f.aim : c && intercept(from, c, air, S.d.types);
+    const run = base ? null : launchOf(u, parts), from = run?.pos ?? u.pos;
+    const aim = f.target === "point" ? f.aim : c && intercept(from, c, air, S.d.types, run ? run.turn + run.minutes : 0);
     const reach = chosen.length ? Math.min(...chosen.map((k) => S.d.types[k].strike_radius_nm)) : null, range = aim && dist(from, aim);
     const crowded = free.filter((d) => sum(parts[d.name]) > d.limit);
     return [...crowded.map((d) => h("div", { class: "hit small" }, `${d.name}: ${sum(parts[d.name])} planes. Only ${d.limit} fit on deck.`)),

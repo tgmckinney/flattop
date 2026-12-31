@@ -264,13 +264,21 @@ def _parts(tf: TaskForce, aircraft: Planes) -> dict[str, Planes]:
     return out
 
 
-def _leaves_from(u: Unit, v: SideView, planes: int) -> Pos:
-    """Where the last of these planes takes off, if all working carriers share them."""
+def _leaves_from(u: Unit, v: SideView, planes: int) -> tuple[Pos, int]:
+    """Where the last of these planes takes off, and in how many minutes, if all working carriers share them.
+
+    With no wind: here and now, as the bot has always counted.
+    """
     decks = [c for c in u.carriers if c.deck and not c.deck_out] if isinstance(u, TaskForce) else []
     if not decks or v.wind is None:
-        return u.pos
+        return u.pos, 0
     each = ceil(planes / len(decks))
-    return after_launch(u, v.wind.from_deg, max(move_minutes(c, min(each, limit(c))) for c in decks), v.time, v.area)[0]
+    return after_launch(u, v.wind.from_deg, max(move_minutes(c, min(each, limit(c))) for c in decks), v.time, v.area)
+
+
+def _later(c: ContactView, minutes: int) -> Pos:
+    """Where the contact is then, if it holds its course."""
+    return destination(c.estimated_pos, c.reported_course, c.reported_speed_kn * minutes / 60) if minutes else c.estimated_pos
 
 
 def _strike(u: Unit, c: ContactView, free_fighters: dict[str, int], v: SideView) -> StrikeOrder | None:
@@ -280,8 +288,8 @@ def _strike(u: Unit, c: ContactView, free_fighters: dict[str, int], v: SideView)
         if not bombers:
             return None
         speed = min(types[k].speed_kn for k in bombers)
-        start = _leaves_from(u, v, sum(bombers.values()) + int(sum(free_fighters.values()) * ESCORT_SHARE))
-        aim = intercept(start, c.estimated_pos, c.reported_course, c.reported_speed_kn, speed)
+        start, wait = _leaves_from(u, v, sum(bombers.values()) + int(sum(free_fighters.values()) * ESCORT_SHARE))
+        aim = intercept(start, _later(c, wait), c.reported_course, c.reported_speed_kn, speed)
         d = distance_nm(start, aim)
         keep = {k: n for k, n in bombers.items() if d <= types[k].strike_radius_nm * RANGE_MARGIN}
         if keep == bombers:
@@ -513,7 +521,7 @@ def _move(tf: TaskForce, v: SideView, types: dict[str, AircraftType]) -> MoveOrd
         return None
     c = min((landings or carriers) if defends(v) else (carriers or landings), key=lambda c: distance_nm(tf.pos, c.estimated_pos))
     ready = sum(n for k, n in _ready(tf).items() if types[k].strike_radius_nm > 0)
-    d = max(distance_nm(p, c.estimated_pos) for p in (tf.pos, _leaves_from(tf, v, ready)))
+    d = max(distance_nm(p, c.estimated_pos) for p in (tf.pos, _leaves_from(tf, v, ready)[0]))
     if d <= reach * RANGE_MARGIN:  # in range: hide if cloud is near enough to keep the target in range
         return _shelter(tf, v, ok=lambda p: distance_nm(p, c.estimated_pos) <= reach * RANGE_MARGIN)
     stand_off = reach * CLOSE_TO
@@ -546,9 +554,9 @@ def _night_deckload(tf: TaskForce, types: dict[str, AircraftType]) -> StrikeOrde
 
 
 def _in_reach(u: Unit, c: ContactView, planes: Planes, v: SideView) -> bool:
-    types, start = v.aircraft_types, _leaves_from(u, v, sum(planes.values()))
+    types, (start, wait) = v.aircraft_types, _leaves_from(u, v, sum(planes.values()))
     speed = min(types[k].speed_kn for k in planes)
-    aim = intercept(start, c.estimated_pos, c.reported_course, c.reported_speed_kn, speed)
+    aim = intercept(start, _later(c, wait), c.reported_course, c.reported_speed_kn, speed)
     return distance_nm(start, aim) <= min(types[k].strike_radius_nm for k in planes) * RANGE_MARGIN
 
 

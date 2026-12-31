@@ -1,17 +1,19 @@
 """The wind on the pages: the arrow, the launch in the strike form, the run on the map and in the schedule, the replay."""
 
 import re
+from datetime import timedelta
 
 import pytest
 from pages import add_strike, fits_width, morning, next_phase, select_tf16, type_in
 from playwright.sync_api import Page, expect
 from replays import finish, ready
 
-from flattop.engine import step
-from flattop.geo import destination, distance_nm
+from flattop.engine import _aim, step
+from flattop.geo import Pos, destination, distance_nm
 from flattop.model import GameState, Side, WindShift
 from flattop.orders import Orders, StrikeOrder
 from flattop.resolve import AutoResolver
+from flattop.wind import launch_place
 
 SE = 135
 
@@ -169,3 +171,22 @@ def test_the_replay_shows_the_wind_of_each_moment(open_page, site):
         said = page.evaluate("() => Replay.drawn.wind.from_deg")
         expect(page.locator(".pane[data-kind=allied] .wind")).to_have_text(f"Wind {['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][round(said / 45) % 8]}")
         assert turned(page, ".pane[data-kind=allied] .wind svg") == (said + 180) % 360
+
+
+@pytest.mark.parametrize("course", [0, 180])
+def test_the_range_to_a_moving_contact_is_the_range_of_the_engine(start, course):
+    s = windy()
+    c = s.contacts[0]
+    c.reported_course, c.reported_speed_kn = course, 20
+    page = start(s)
+    select_tf16(page)
+    type_in(page, "Enterprise, SBD", 36)
+    said = float(re.search(r"([\d.]+) nm", page.get_by_text("strike radius").inner_text())[1])
+    tf = s.tf("TF16")
+    place, minutes = launch_place(s, tf, 30)
+    _, nm, _ = _aim(s, Side.ALLIED, place, {"SBD": 36}, c.id, None, timedelta(minutes=minutes))
+    assert said == pytest.approx(nm, abs=1)
+    page.get_by_role("button", name="Add strike").click()
+    line = page.evaluate("() => map.getSource('lines').serialize().data.features.filter((f) => !f.properties.run).at(-1).geometry.coordinates")
+    assert distance_nm(Pos(lon=line[0][0], lat=line[0][1]), place) < 1
+    assert distance_nm(Pos(lon=line[1][0], lat=line[1][1]), place) == pytest.approx(nm, abs=1)

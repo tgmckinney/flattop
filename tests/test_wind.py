@@ -470,3 +470,63 @@ def test_airbases_do_not_care(s0):
     calm = s0.model_copy(deep=True, update={"wind": []})
     a, b = (step(s, minutes=120, resolver=AUTO).state for s in (s0, calm))
     assert a.airbases == b.airbases
+
+
+# --- found in the review -----------------------------------------------------------------------
+
+
+def test_a_deck_that_closes_as_the_launch_starts_does_not_move_the_target(pair, monkeypatch):
+    """Gunfire closes the deck of one carrier after the crews have started. Her part does not count for the time."""
+    sail(pair, SE)
+    c = contact(pair, destination(SEA, 0, 120))
+    c.side, c.reported_course, c.reported_speed_kn = JP, 0, 20
+    for name in ("Shokaku", "Zuikaku"):
+        p = on_deck(pair, 12, name, "J-K1")
+        p.contact_id, p.aim = c.id, None
+    move = engine._move
+
+    def hit(state, hours, out):
+        move(state, hours, out)
+        ship = carrier(state, "Shokaku")
+        ship.damage = ship.ratings.deck_out_at
+
+    monkeypatch.setattr(engine, "_move", hit)
+    s, _ = tick(pair)
+    assert s.strikes[0].parts == {"Zuikaku": {"D3A": 12}} and distance_nm(s.strikes[0].aim, c.reported_pos) < 30
+    assert carrier(s, "Shokaku").deck.strike.standing_down
+
+
+def test_launch_now_counts_only_the_planes_on_deck(alone):
+    """12 of 36 are up: a run of 20 minutes, not 40."""
+    r = alone.aircraft_types["SBD"].strike_radius_nm
+    order = Orders(decks=[DeckOrder(tf_id="TF16", ship="Enterprise", action="launch_now")])
+    for course, nm, goes in ((SE + 180, r - 10, True), (SE, r + 12, False)):
+        s = alone.model_copy(deep=True)
+        p = on_deck(s, when="deck", aim=destination(SEA, course, nm))
+        p.up, p.ready_at = {"SBD": 12}, None
+        if goes:
+            assert left_on_deck(tick(s, orders=order)[0]) == 12
+        else:
+            with pytest.raises(OrderError, match="out of reach"):
+                tick(s, orders=order)
+
+
+def test_a_new_target_is_checked_for_the_whole_strike(pair):
+    r = pair.aircraft_types["D3A"].strike_radius_nm
+    on_deck(pair, 27, "Shokaku", "J-K1", when="deck")
+    on_deck(pair, 6, "Zuikaku", "J-K1", when="deck")
+    aim = destination(SEA, SE + 180, r - 12)  # in reach after 20 minutes of run, not after 40
+    for name in ("Shokaku", "Zuikaku"):
+        with pytest.raises(OrderError, match="strike radius"):
+            step(pair, {JP: Orders(decks=[DeckOrder(tf_id="KB", ship=name, action="retarget", aim=aim, when="deck")])}, minutes=10, resolver=AUTO)
+
+
+def test_a_step_uses_the_wind_at_its_start(alone):
+    """The page says that the wind can change at 12:00, so it must not change at 11:50."""
+    alone.time = NINE.replace(hour=11, minute=50)
+    alone.wind = [WindShift(at=NINE, from_deg=SE), WindShift(at=NINE.replace(hour=12), from_deg=0)]
+    sail(alone, SE)
+    on_deck(alone, 24)
+    t = track(alone, 2)
+    assert [n for n, _ in t] == [12, 0]
+    assert bearing_deg(SEA, t[0][1]) == pytest.approx(SE, abs=.2) and bearing_deg(t[0][1], t[1][1]) % 360 == pytest.approx(0, abs=.2)

@@ -687,3 +687,20 @@ def test_the_bot_closes_when_the_wind_puts_a_target_out_of_reach():
     """In range now, but not after the launch: it must not wait there for ever."""
     m = _kb_move(_in_wind(0, 232))
     assert m.waypoint is not None and m.speed_kn > 20
+
+
+@pytest.mark.parametrize("course,nm,strikes", [(0, 280, True), (0, 300, False), (180, 175, True), (180, 191, False)])
+def test_the_bot_counts_how_far_the_target_goes_in_the_launch(course, nm, strikes):
+    """A target that comes closer at 25 knots is in reach to 289 nm, not 272. One that opens the range: to 183, not 200.
+
+    The crew of Kido Butai asks the same question, so what the bot orders can go."""
+    from flattop.engine import strike_block
+
+    s = _in_wind(270, nm)
+    s.contacts[0].reported_course, s.contacts[0].reported_speed_kn = course, 25
+    o = bot_orders(view(s, JP))
+    sent = [k for k in o.strikes if k.source_id == "KB"]
+    if sent:
+        r = step(s, {JP: Orders(strikes=sent)}, minutes=0, resolver=AUTO).state
+        assert strike_block(r, r.tf("KB"), r.tf("KB").carriers[0].deck.strike) is None
+    assert bool(sent) is strikes

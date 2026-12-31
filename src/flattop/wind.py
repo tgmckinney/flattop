@@ -37,9 +37,9 @@ def generate_wind(start: datetime, end: datetime, usual: float, seed: int) -> li
     return out
 
 
-def wind_from(state: GameState) -> float | None:
-    """Where the wind blows from now. None: a game with no wind."""
-    return next((w.from_deg for w in reversed(state.wind) if w.at <= state.time), state.wind[0].from_deg if state.wind else None)
+def wind_from(state: GameState, at: datetime | None = None) -> float | None:
+    """Where the wind blows from at this time (now). None: a game with no wind."""
+    return next((w.from_deg for w in reversed(state.wind) if w.at <= (at or state.time)), state.wind[0].from_deg if state.wind else None)
 
 
 # --- the run -----------------------------------------------------------------------------------
@@ -98,4 +98,4 @@ def after_launch(tf: TaskForce, from_deg: float | None, launch_minutes: int, at:
 
 def launch_place(state: GameState, tf: TaskForce, launch_minutes: int, at: datetime | None = None) -> tuple[Pos, int]:
     """`after_launch` with the wind of the game. `at` is now if not given."""
-    return after_launch(tf, wind_from(state), launch_minutes, at or state.time, state.area, state.tick_minutes)
+    return after_launch(tf, wind_from(state, at), launch_minutes, at or state.time, state.area, state.tick_minutes)
