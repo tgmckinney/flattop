@@ -53,3 +53,11 @@
   #column { width: 100%; border-left: none; } #scroll { overflow: visible; }
   #card { position: static; width: 100%; max-height: none; border-radius: 0; }
 }
+
+#layout-pick { margin: 0; color: var(--dim); font-size: 13px; white-space: nowrap; } #layout-pick[hidden] { display: none; }
+#tabs { display: flex; margin-bottom: 9px; } #tabs[hidden] { display: none; }
+.tab { --c: var(--own); position: relative; flex: 1; padding: 8px 4px 6px; border: none; border-bottom: 4px solid var(--c); border-radius: 0; color: var(--c); background: color-mix(in srgb, var(--c) 10%, var(--panel)); font-weight: 600; font-size: 13px; }
+.tab.foe { --c: var(--foe); } .tab.strike { --c: var(--strike); } .tab.wx { --c: var(--wx); }
+.tab:hover { background: color-mix(in srgb, var(--c) 25%, var(--panel)); } .tab[aria-selected=true] { background: var(--c); color: var(--deep); }
+.dot { position: absolute; top: 5px; right: 5px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

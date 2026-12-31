@@ -14,7 +14,13 @@ function firstOf(n, items, what) {
 const weatherOver = (p) => S.d.weather.filter((w) => dist(w.centre, p) <= w.radius_nm);
 const COMPASS = ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"];
 
+const LAYOUT_KEY = "flattop.layout";
+const LAYOUTS = { situation: "Situation", sections: "Color sections", tabs: "Tabs" };
+
 const Column = {
+  layout: (() => { try { const x = localStorage.getItem(LAYOUT_KEY); return x in LAYOUTS ? x : "situation"; } catch { return "situation"; } })(),
+  tab: "forces",
+  seen: {}, // by tab: what it held when the player last had it open
   all: new Set(), // the lists that the player opened in full
   battles: { key: null, el: null },
 
@@ -28,7 +34,7 @@ const Column = {
       return B.el;
     },
     umpire: () => (S.body.status.role === "umpire" ? umpirePanel() : null),
-    contacts() {
+    contacts(n = 3) {
       const age = (c) => c.age_minutes ?? (Date.parse(S.d.time) - Date.parse(c.reported_at)) / 60e3;
       const ago = (n) => (n < 10 ? "Just seen" : n < 120 ? `${Math.round(n)} min old` : `${Math.round(n / 60)} h old`);
       const cs = [...S.d.contacts].sort((a, b) => age(a) - age(b));
@@ -40,13 +46,13 @@ const Column = {
         S.d.side ? h("button", { class: `aim ${S.target === c.id ? "active" : ""}`, disabled: S.body.status.finished, onclick: () => targetContact(c.id) }, `Target ${c.id}`)
           : h("b", { class: enemyOf(c.side) }, c.id));
       return part("foe", S.d.side ? "Enemy contacts" : "Contacts of both sides", cs.length || null,
-        cs.length ? h("ul", { class: "plain-list" }, firstOf(3, cs.map(row), "contacts")) : h("div", { class: "muted small" }, "None. Send searches out at dawn."));
+        cs.length ? h("ul", { class: "plain-list" }, firstOf(n, cs.map(row), "contacts")) : h("div", { class: "muted small" }, "None. Send searches out at dawn."));
     },
-    coming() {
+    coming(n = 6) {
       const es = Upcoming.events();
       const row = (e) => h("li", { class: `event ${e.subject} ${e.sent ? "" : "draft"}` }, h("time", {}, e.at ? fmtTime(e.at, false) : "Now"),
         h("span", {}, !S.d.side && e.side && h("b", { class: e.side }, e.side === "japan" ? "Japan: " : "Allies: "), e.text, " ", h("small", {}, e.detail), !e.sent && h("small", { class: "mark" }, " Not sent")));
-      return part("strike", "Coming up", null, es.length ? h("ul", { class: "plain-list" }, firstOf(6, es.map(row), "events")) : h("div", { class: "muted small" }, "Nothing before the end."));
+      return part("strike", "Coming up", null, es.length ? h("ul", { class: "plain-list" }, firstOf(n, es.map(row), "events")) : h("div", { class: "muted small" }, "Nothing before the end."));
     },
     /** `inline`: the selected force opens in its place in the list. */
     forces(inline = false) {
@@ -88,14 +94,66 @@ const Column = {
   draw() {
     const P = this.parts, scroll = $("#scroll"), y = scroll.scrollTop;
     const u = S.selected && !S.body.setup && unit(S.selected), open = u && mine(u) ? u : null;
-    const show = S.body.setup ? Setup.page(S.body.setup) : [P.battle(), P.umpire(), P.contacts(), P.coming(), P.forces(), P.targets(), P.weather(), P.score(), logPanel()];
+    const layout = S.body.setup ? "setup" : S.d.side ? this.layout : "umpire";
+    const show = {
+      setup: () => Setup.page(S.body.setup),
+      umpire: () => [P.battle(), P.umpire(), P.coming(), P.contacts(), P.targets(), P.weather()],
+      situation: () => [P.battle(), P.contacts(), P.coming(), P.forces(), P.targets(), P.weather(), P.score()],
+      sections: () => [P.battle(), P.contacts(), P.coming(), P.forces(true), P.targets(), P.weather(), P.score()],
+      tabs: () => [P.battle(), ...{ forces: () => [P.forces(true), P.score()], enemy: () => [P.contacts(Infinity), P.targets()], air: () => [P.coming(Infinity)], weather: () => [P.weather()] }[this.tab]()],
+    }[layout]();
+    if (layout !== "setup") show.push(logPanel());
+    this.header(layout);
+    this.tabs(layout === "tabs");
     scroll.replaceChildren(...show.filter(Boolean));
     $("#dock").replaceChildren(...(S.body.setup ? [] : [P.dock()]));
     scroll.scrollTop = y;
-    this.card(open);
+    this.card(layout === "situation" ? open : null);
   },
 
-  clear() { for (const id of ["#card", "#scroll", "#dock"]) $(id).replaceChildren(); },
+  set(layout) {
+    this.layout = layout;
+    try { localStorage.setItem(LAYOUT_KEY, layout); } catch { /* private window: just don't remember */ }
+    render();
+  },
+  header(layout) {
+    const pick = $("#layout-pick"), sel = $("select", pick);
+    pick.hidden = !(layout in LAYOUTS);
+    if (!sel.options.length) {
+      sel.append(...Object.entries(LAYOUTS).map(([k, t]) => h("option", { value: k }, t)));
+      sel.addEventListener("change", () => this.set(sel.value));
+    }
+    sel.value = this.layout;
+  },
+
+  /** The tabs, each with a count, and a dot when it holds something that the player has not seen. */
+  tabs(on) {
+    const bar = $("#tabs"), now = Date.parse(S.d.time);
+    bar.hidden = !on;
+    if (!on) return bar.replaceChildren();
+    const own = units().filter(mine);
+    const all = {
+      forces: ["Forces", "own", own.length, own.map((u) => [u.id, forceState(u)]).filter(([, s]) => s.urgent).map(([id, s]) => `${id} ${s.text}`)],
+      enemy: ["Enemy", "foe", S.d.contacts.length, S.d.contacts.map((c) => `${c.id} ${now - c.age_minutes * 60e3}`)],
+      air: ["In the air", "strike", S.d.strikes.length + S.d.searches.length, [...S.d.strikes, ...S.d.searches].map((m) => m.id)],
+      weather: ["Weather", "wx", S.d.weather.length, S.d.weather.map((w) => w.name)],
+    };
+    const keys = Object.keys(all);
+    const go = (k) => { this.tab = k; $("#scroll").scrollTop = 0; render(); $(`[data-tab=${k}]`, bar).focus(); };
+    const step = (e) => {
+      const by = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+      if (by) { e.preventDefault(); go(keys[(keys.indexOf(this.tab) + by + keys.length) % keys.length]); }
+    };
+    bar.replaceChildren(...keys.map((k) => {
+      const [name, subject, n, held] = all[k], open = k === this.tab;
+      if (open || !this.seen[k]) this.seen[k] = held;
+      const news = held.some((x) => !this.seen[k].includes(x));
+      return h("button", { role: "tab", class: `tab ${subject}`, "data-tab": k, "aria-selected": String(open), "aria-controls": "scroll", tabindex: open ? 0 : -1, onclick: () => go(k), onkeydown: step },
+        `${name} ${n}`, news && h("i", { class: "dot" }), news && h("span", { class: "unseen" }, " new"));
+    }));
+  },
+
+  clear() { for (const id of ["#card", "#tabs", "#scroll", "#dock"]) $(id).replaceChildren(); },
 
   /** The card of the selected force. While the player picks a point, only its title stays. */
   card(u) {

@@ -6,7 +6,7 @@ from datetime import timedelta
 import pytest
 from pages import NEXT, add_strike, morning, next_phase, open_force, orders, select_tf16, type_in
 from playwright.sync_api import Page, expect
-from test_deck import arm, report, ship
+from test_deck import arm, report, ship, strike_on
 from test_upcoming import flying, sunk
 
 from flattop.geo import destination
@@ -219,3 +219,122 @@ def test_the_newest_state_shows_in_the_list(open_page, site, seat):
     site.put(seat, s)
     page = open_page(f"/?seat={seat}")
     expect(row(page, "TF 16").locator(".state.urgent")).to_have_text("Deck closed")
+
+
+# --- the layouts -------------------------------------------------------------------------------
+
+LAYOUTS = {"situation": "Situation", "sections": "Color sections", "tabs": "Tabs"}
+
+
+def use(page: Page, layout: str) -> None:
+    page.get_by_label("Layout", exact=True).select_option(label=LAYOUTS[layout])
+    assert page.evaluate("Column.layout") == layout
+
+
+def test_each_layout_sends_the_same_orders(open_page, site):
+    sent = {}
+    for layout in LAYOUTS:
+        token = site.new_game(mode="solo", solo_side="allied", phase_minutes=10)["allied"]
+        site.put(token, morning())
+        page = open_page(f"/?seat={token}")
+        use(page, layout)
+        sent[layout] = give_all_orders(page)
+    waypoint = [round(v, 1) for s in sent.values() for v in s["moves"][0].pop("waypoint").values()]
+    assert waypoint == waypoint[:2] * 3
+    assert sent["situation"] == sent["sections"] == sent["tabs"]
+
+
+@pytest.mark.parametrize("layout", LAYOUTS)
+def test_next_phase_is_always_in_the_window(open_page, site, seat, layout):
+    site.put(seat, busy_morning())
+    page = open_page(f"/?seat={seat}", width=1280, height=720)
+    use(page, layout)
+    open_force(page, "TF 16")
+    page.evaluate("for (let i = 0; i < 9; i++) S.draft.searches.push({ source_id: 'TF16', ship: null, aircraft: 'SOC', count: 1, bearing_from: 0, bearing_to: 10 }); render()")
+    inside(page, page.get_by_role("button", name=NEXT), page.get_by_role("button", name="Run until something happens"))
+
+
+def test_a_change_of_layout_keeps_the_work(open_page, seat):
+    page = open_page(f"/?seat={seat}")
+    select_tf16(page)
+    page.get_by_role("button", name="Stop", exact=True).click()
+    type_in(page, "Enterprise, SBD", 9)
+    for layout in ("sections", "tabs", "situation", "tabs"):
+        use(page, layout)
+        expect(page.get_by_label("Enterprise, SBD", exact=True)).to_have_count(1)
+        expect(page.get_by_label("Enterprise, SBD", exact=True)).to_have_value("9")
+        expect(orders(page).locator("li")).to_have_count(1)
+    page.reload()
+    expect(page.get_by_label("Layout", exact=True)).to_have_value("tabs")
+    expect(page.get_by_role("tab")).to_have_count(4)
+
+
+def tab(page: Page, name: str):
+    return page.get_by_role("tab", name=name)
+
+
+@pytest.mark.parametrize("first", ["TF 16", None])
+def test_target_in_tabs_goes_to_the_forces_tab(open_page, seat, first):
+    page = open_page(f"/?seat={seat}")
+    use(page, "tabs")
+    if first:
+        open_force(page, first)
+    tab(page, "Enemy").click()
+    page.get_by_role("button", name="Target A-C9").click()
+    expect(tab(page, "Forces")).to_have_attribute("aria-selected", "true")
+    open_force(page, "TF 16")
+    expect(page.get_by_label("Target", exact=True)).to_have_value("A-C9")
+
+
+def test_a_tab_marks_news(open_page, site, seat):
+    page = open_page(f"/?seat={seat}")
+    use(page, "tabs")
+    expect(tab(page, "Enemy 1")).not_to_contain_text("new")
+    s = morning()
+    s.time += timedelta(minutes=10)
+    report(s, "KB", off=30, id_="A-C10")
+    site.put(seat, s)
+    next_phase(page)
+    expect(tab(page, "Enemy")).to_contain_text("new")
+    expect(tab(page, "Weather")).not_to_contain_text("new")
+    tab(page, "Enemy").click()
+    expect(tab(page, "Enemy")).not_to_contain_text("new")
+    tab(page, "Forces").click()
+    expect(tab(page, "Enemy")).not_to_contain_text("new")
+
+
+def test_tabs_work_with_the_keyboard(open_page, seat):
+    page = open_page(f"/?seat={seat}")
+    use(page, "tabs")
+    tab(page, "Forces").focus()
+    for key, name in (("ArrowRight", "Enemy"), ("ArrowRight", "In the air"), ("ArrowLeft", "Enemy"), ("ArrowLeft", "Forces"), ("ArrowLeft", "Weather")):
+        page.keyboard.press(key)
+        expect(tab(page, name)).to_be_focused()
+        expect(tab(page, name)).to_have_attribute("aria-selected", "true")
+    page.keyboard.press("Tab")
+    assert page.evaluate("!document.activeElement.matches('[role=tab]')")
+
+
+def test_a_battle_result_is_on_top_in_each_layout(open_page, site):
+    seat = site.new_game(mode="solo", solo_side="allied", resolver="tabletop")["allied"]
+    site.put(seat, strike_on(morning(), "TF16", {"D3A": 18}))
+    page = open_page(f"/?seat={seat}")
+    box = page.get_by_label("Enterprise, bomb", exact=True)
+    box.fill("2")
+    page.get_by_label("Layout", exact=True).focus()
+    for layout in LAYOUTS:
+        use(page, layout)
+        expect(box).to_have_value("2")
+        assert page.evaluate("document.querySelector('#scroll').firstElementChild.textContent").startswith("Battle awaiting result")
+    open_force(page, "TF 16")
+    expect(box).to_have_value("2")
+
+
+@pytest.mark.parametrize("script", ["Object.defineProperty(window, 'localStorage', { get() { throw new Error('blocked'); } })", "localStorage.setItem('flattop.layout', 'broken')"])
+def test_a_blocked_or_broken_storage_gives_the_default(open_page, seat, script):
+    page = open_page("/guide.html")
+    page.add_init_script(script)
+    page.goto(page.url.replace("guide.html", f"?seat={seat}"))
+    expect(page.get_by_label("Layout", exact=True)).to_have_value("situation")
+    use(page, "sections")
+    open_force(page, "TF 16")

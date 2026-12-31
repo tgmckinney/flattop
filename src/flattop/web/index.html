@@ -15,6 +15,7 @@
   <h1>Flattop</h1>
   <div id="clock"></div>
   <div id="status"></div>
+  <label id="layout-pick" hidden>Layout <select aria-label="Layout"></select></label>
   <a id="report-link" target="_blank" hidden>After the battle</a>
   <a id="replay-link" target="_blank" hidden>Replay</a>
   <a id="forces-link" target="_blank" hidden>Forces</a>
@@ -64,7 +65,7 @@
   <div id="map"></div>
   <div id="panel">
     <section id="card" aria-label="Selected force" hidden></section>
-    <aside id="column"><div id="scroll"></div><div id="dock"></div></aside>
+    <aside id="column"><div id="tabs" role="tablist" aria-label="Column" hidden></div><div id="scroll"></div><div id="dock"></div></aside>
   </div>
   <div id="deck-view" hidden></div>
 </main>

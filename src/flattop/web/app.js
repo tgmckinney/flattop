@@ -320,7 +320,9 @@ function targetContact(id) {
   const u = S.selected && unit(S.selected);
   if (u && canStrike(u)) S.form.strike = { ...(S.form.strike ?? newStrike()), target: id };
   else { S.target = id; toast("Select a force to launch."); }
+  Column.tab = "forces";
   render();
+  document.querySelector('#panel select[aria-label="Target"]')?.scrollIntoView({ block: "center" });
 }
 /** Does this force have planes here that can make a strike? */
 function canStrike(u) {
@@ -364,6 +366,7 @@ function stopPicking() {
 // --- panel -----------------------------------------------------------------------------------
 function select(id) {
   S.selected = S.selected === id ? null : id;
+  if (S.selected) Column.tab = "forces";
   stopPicking();
   const u = S.selected && unit(S.selected);
   if (S.target && u && canStrike(u)) {
@@ -371,6 +374,7 @@ function select(id) {
     S.target = null;
   }
   render();
+  if (S.selected && Column.layout !== "situation") document.querySelector('.force-row[aria-expanded="true"]')?.scrollIntoView({ block: "nearest" });
 }
 /** What the player typed is for one phase. */
 function newPhase() {
