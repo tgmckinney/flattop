@@ -22,7 +22,7 @@ const Log = {
     return h("ul", { class: "log" }, S.d.log.slice(-40).reverse().map((e) => {
       const at = !deckRoute() && place(e);
       return h("li", { class: LOG_SUBJECT[e.kind] ?? "own" }, h("time", {}, fmtTime(e.time, false)),
-        at ? h("button", { class: "entry", title: "Show it on the map", onclick: () => map.easeTo({ center: ll(at) }) }, e.text) : h("span", {}, e.text));
+        at ? h("button", { class: "entry", title: "Show it on the map", onclick: () => Column.look(at) }, e.text) : h("span", {}, e.text));
     }));
   },
 

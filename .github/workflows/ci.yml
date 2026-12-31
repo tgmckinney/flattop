@@ -26,12 +26,16 @@ jobs:
             files: tests/browser/test_deck_view.py tests/browser/test_replay_shots.py
           - part: open-play
             files: tests/browser/test_open_play.py tests/browser/test_map_page.py
+          - part: column
+            files: tests/browser/test_column.py tests/browser/test_log.py tests/browser/test_upcoming.py
           - part: rest
             files: >-
               tests/browser
               --ignore=tests/browser/test_replay.py --ignore=tests/browser/test_replay_shots.py
               --ignore=tests/browser/test_deck_view.py
               --ignore=tests/browser/test_open_play.py --ignore=tests/browser/test_map_page.py
+              --ignore=tests/browser/test_column.py --ignore=tests/browser/test_log.py
+              --ignore=tests/browser/test_upcoming.py
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6

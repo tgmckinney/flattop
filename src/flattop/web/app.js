@@ -380,6 +380,7 @@ function select(id) {
 }
 /** What the player typed is for one phase. */
 function newPhase() {
+  stopPicking();
   S.draft = emptyDraft();
   S.forms.clear();
   S.target = null;

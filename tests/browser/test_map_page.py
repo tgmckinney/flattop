@@ -79,8 +79,10 @@ def test_a_strike_at_a_map_point_waits_on_deck_for_launch_now(open_page, seat):
     page.get_by_label("When armed").select_option("deck")
     type_in(page, "Enterprise, SBD", 12)
     page.get_by_role("button", name="Pick the point").click()
-    box = page.locator("#map").bounding_box()
-    page.mouse.click(box["x"] + box["width"] * 0.6, box["y"] + box["height"] * 0.45)
+    page.wait_for_function("!map.isMoving()")
+    x, y = page.evaluate("""() => { const p = unit("TF16").pos, q = px({ lat: p.lat + 1.5, lon: p.lon }), r = map.getContainer().getBoundingClientRect();
+        return [q.x + r.x, q.y + r.y]; }""")  # 90 nm north, inside the strike radius
+    page.mouse.click(x, y)
     page.get_by_role("button", name="Add strike").click()
     expect(orders(page)).to_contain_text("a map point")
     next_phase(page, 4)

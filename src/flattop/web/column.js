@@ -23,16 +23,28 @@ const Column = {
   tab: "forces",
   seen: {}, // by tab: what it held when the player last had it open
   all: new Set(), // the lists that the player opened in full
-  battles: { key: null, el: null },
+  battles: new Map(), // by engagement: { key, el }, its form for a tabletop result
+  place: 0, // how far the card is scrolled
 
   parts: {
-    /** The form for a tabletop result. It is built once for a battle, so that a new drawing does not clear it. */
+    /** The forms for tabletop results. Each is built once, so that a new drawing does not clear it. */
     battle() {
       const st = S.body.status, B = Column.battles;
-      if (!st.can_resolve || !st.awaiting_umpire) { B.key = null; return null; }
-      const key = JSON.stringify(S.sheets);
-      if (B.key !== key) Object.assign(B, { key, el: resolvePanel() });
-      return B.el;
+      if (!st.can_resolve || !st.awaiting_umpire) { B.clear(); return null; }
+      const ids = S.sheets.map((s) => s.engagement.id);
+      for (const id of B.keys()) if (!ids.includes(id)) B.delete(id);
+      for (const s of S.sheets) {
+        const id = s.engagement.id, key = JSON.stringify(s), old = B.get(id);
+        if (old?.key === key) continue;
+        const el = battleForm(s);
+        // The sheet changed, for example because another battle hit the same ship: keep the numbers typed.
+        if (old) for (const x of el.querySelectorAll("[aria-label]:is(input, select)")) {
+          const was = old.el.querySelector(`[aria-label="${CSS.escape(x.getAttribute("aria-label"))}"]`);
+          if (was) x.value = was.value;
+        }
+        B.set(id, { key, el });
+      }
+      return h("section", {}, h("h2", {}, "Battle awaiting result"), ids.map((id) => B.get(id).el));
     },
     umpire: () => (S.body.status.role === "umpire" ? umpirePanel() : null),
     contacts(n = 3) {
@@ -40,7 +52,7 @@ const Column = {
       const ago = (n) => (n < 10 ? "Just seen" : n < 120 ? `${Math.round(n)} min old` : `${Math.round(n / 60)} h old`);
       const cs = [...S.d.contacts].sort((a, b) => age(a) - age(b));
       const row = (c) => h("li", { class: "contact-row" },
-        h("button", { class: "plain", title: "Show it on the map", onclick: () => map.easeTo({ center: ll(c.estimated_pos) }) }, c.description),
+        h("button", { class: "plain", title: "Show it on the map", onclick: () => Column.look(c.estimated_pos) }, c.description),
         h("span", { class: "age" }, ago(age(c))),
         h("span", { class: "sub" }, c.reported_speed_kn >= 1 ? `${capital(COMPASS[Math.round(c.reported_course / 45) % 8])} at ${Math.round(c.reported_speed_kn)} kn` : "Stopped",
           `, give or take ${Math.round(c.uncertainty_nm)} nm`, c.near && `, ${c.near}`, c.target_id && ` (${c.target_id})`),
@@ -62,7 +74,7 @@ const Column = {
       return part("own", "Your forces", own.length, own.map((u) => {
         const { text, urgent } = forceState(u), open = S.selected === u.id;
         return h("div", { class: "force" },
-          h("button", { class: "force-row", "data-id": u.id, "aria-expanded": String(open), onclick: () => { select(u.id); if (S.selected) map.easeTo({ center: ll(u.pos) }); } },
+          h("button", { class: "force-row", "data-id": u.id, "aria-expanded": String(open), onclick: () => { select(u.id); if (S.selected) Column.look(u.pos); } },
             h("i", { class: `${isTf(u) ? "dia" : "sq"} ${u.side}` }), h("span", {}, u.name), h("span", { class: `state ${urgent ? "urgent" : ""}` }, text)),
           inline && open && h("div", { class: "det" }, unitPanel(u)));
       }));
@@ -71,14 +83,14 @@ const Column = {
       if (!S.d.targets.length) return null;
       return part("foe", "Possible targets", null,
         h("div", { class: "small" }, S.d.objective ? `${S.d.side ? "Your objective" : "The objective"}: ${S.d.objective}` : `${S.d.attacker === "japan" ? "Japan" : "The Allies"} will land at one of these places.`),
-        h("ul", { class: "list" }, S.d.targets.map((t) => h("li", { class: "click", onclick: () => map.easeTo({ center: ll(t.pos) }) }, h("span", { class: "target-dot" }, "◎"), h("span", {}, t.name), h("span", { class: "muted small" }, Setup.worth(t))))));
+        h("ul", { class: "list" }, S.d.targets.map((t) => h("li", { class: "click", onclick: () => Column.look(t.pos) }, h("span", { class: "target-dot" }, "◎"), h("span", {}, t.name), h("span", { class: "muted small" }, Setup.worth(t))))));
     },
     weather() {
       const under = (w) => units().filter((u) => (!S.d.side || mine(u)) && dist(w.centre, u.pos) <= w.radius_nm).map((u) => u.name);
       if (!S.d.weather.length) return part("wx", "Weather", null, h("div", { class: "muted small" }, "Clear skies."));
       return part("wx", "Weather", S.d.weather.length,
         h("ul", { class: "plain-list" }, S.d.weather.map((w) => h("li", { class: "front" },
-          h("button", { class: "plain", title: "Show it on the map", onclick: () => map.easeTo({ center: ll(w.centre) }) }, w.name),
+          h("button", { class: "plain", title: "Show it on the map", onclick: () => Column.look(w.centre) }, w.name),
           h("span", { class: "sub" }, [under(w).length && `Over ${under(w).join(", ")}`, w.drift_kn ? `Moves ${COMPASS[Math.round(w.drift_deg / 45) % 8]} at ${w.drift_kn} kn` : "Stays in place", w.end && `Clears ${fmtTime(w.end)}`].filter(Boolean).join(". "), ".")))),
         h("div", { class: "muted small" }, "Groups under cloud are hard to find from the air, and strikes must come close to find them."));
     },
@@ -157,9 +169,17 @@ const Column = {
 
   clear() { for (const id of ["#card", "#tabs", "#scroll", "#dock"]) $(id).replaceChildren(); Log.draw(); },
 
+  /** Move the map to a place, clear of the card. */
+  look(pos) {
+    const card = $("#card"), over = card.hidden || this.narrow.matches ? 0 : card.offsetLeft + card.offsetWidth;
+    map.easeTo({ center: ll(pos), offset: [over / 2, 0] });
+  },
+
   /** The card of the selected force. While the player picks a point, only its title stays. */
   card(u) {
-    const card = $("#card"), y = $(".body", card)?.scrollTop ?? 0, same = card.dataset.id === u?.id;
+    const card = $("#card");
+    if (card.dataset.id !== u?.id) this.place = 0;
+    else if (!card.classList.contains("small")) this.place = $(".body", card)?.scrollTop ?? this.place; // a small card has no place
     card.hidden = !u;
     card.dataset.id = u?.id ?? "";
     card.classList.toggle("small", !!S.picking);
@@ -169,7 +189,7 @@ const Column = {
         S.picking ? h("button", { class: "active", onclick: () => pickOnMap(S.picking) }, "Click the map…") : h("span", { class: "muted small" }, forceState(u).text),
         h("button", { class: "x", "aria-label": "Close", onclick: () => this.close() }, "✕")),
       h("div", { class: "body" }, unitPanel(u)));
-    if (same) $(".body", card).scrollTop = y;
+    $(".body", card).scrollTop = this.place;
   },
   close() {
     const id = S.selected;
@@ -193,7 +213,7 @@ function unitPanel(u) {
       h("span", { class: s.damage ? "hit" : "", title: s.damage ? (isSunk(s) ? "sunk" : `damage ${s.damage}`) : "" },
         `${s.name} ${s.type}${s.damage ? (isSunk(s) ? " (sunk)" : ` (dmg ${s.damage})`) : ""}`)])));
     const draftMove = S.draft.moves.find((o) => o.tf_id === u.id);
-    sec.append(h("div", { class: "row" }, "Speed", h("input", { id: "speed", type: "number", min: 0, max: 32, value: S.form.speed ?? draftMove?.speed_kn ?? u.speed_kn,
+    sec.append(h("div", { class: "row" }, "Speed", h("input", { id: "speed", "aria-label": "Speed", type: "number", min: 0, max: 32, value: S.form.speed ?? draftMove?.speed_kn ?? u.speed_kn,
       oninput: (e) => { S.form.speed = e.target.value; }, // the panel is drawn again before the click on the map
       onchange: (e) => { if (draftMove?.waypoint && e.target.value !== "" && e.target.checkValidity()) { draftMove.speed_kn = +e.target.value; render(); } } }), "kn",
       h("button", { class: S.picking === "move" ? "active" : "", onclick: () => pickOnMap("move") },
@@ -245,28 +265,24 @@ function umpirePanel() {
   const points = S.body.score && Object.entries(S.body.score.sides).map(([side, p]) => `${side === "japan" ? "Japan" : "Allies"} ${p.total}`).join(", ");
   return h("section", {}, h("h2", {}, "Umpire"), points && h("div", { class: "small" }, `Points now: ${points}`),
     h("div", { class: "small" }, `Submitted: ${st.submitted.join(", ") || "nobody yet"}`),
-    h("ul", { class: "list small" }, units().map((u) => h("li", { class: "click", onclick: () => map.easeTo({ center: ll(u.pos) }) },
+    h("ul", { class: "list small" }, units().map((u) => h("li", { class: "click", onclick: () => Column.look(u.pos) },
       h("span", { class: u.side }, isTf(u) ? "◆" : "■"), u.name, h("span", { class: "muted" }, airText(aboard(u)))))));
 }
 
-function resolvePanel() {
-  const sec = h("section", {}, h("h2", {}, "Battle awaiting result"));
-  for (const { engagement: e, sheet_md, points_per_hit: points, caught } of S.sheets) {
-    if (e.kind === "surface") { sec.append(...surfaceForm(e, sheet_md, points)); continue; }
-    const num = (max) => h("input", { type: "number", min: 0, max, value: 0 });
-    const att = Object.fromEntries(Object.entries(e.attackers).map(([k, n]) => [k, num(n)]));
-    const cap = Object.fromEntries(Object.entries(e.defender_cap).map(([k, n]) => [k, num(n)]));
-    const ships = hitInputs(e.ships, points, caught);
-    const group = (title, inputs) => h("div", {}, h("div", { class: "muted small" }, title),
-      h("div", { class: "row" }, Object.entries(inputs).map(([k, el]) => h("label", { class: "small" }, `${k} `, el))));
-    const vals = (o) => Object.fromEntries(Object.entries(o).map(([k, el]) => [k, +el.value]).filter(([, n]) => n > 0));
-    sec.append(h("pre", {}, sheet_md), printLink(e), group("Attackers lost", att), group("CAP lost", cap), h("div", {}, h("div", { class: "muted small" }, "Damage points to ships, by cause. Enter the hits as you rolled them: the game adds the fire damage."), ships.el),
-      h("button", { class: "primary", onclick: async () => {
-        try {
-          S.body = await post(`/api/seats/${seat}/engagements/${e.id}`, { attacker_losses: vals(att), cap_losses: vals(cap), hits: ships.read() });
-          await loadSheets(); render();
-        } catch (err) { toast(err.message); }
-      } }, "Enter result"));
-  }
-  return sec;
+/** The form for the result of one battle. */
+function battleForm({ engagement: e, sheet_md, points_per_hit: points, caught }) {
+  if (e.kind === "surface") return h("div", {}, surfaceForm(e, sheet_md, points));
+  const boxes = (what, planes) => Object.fromEntries(Object.entries(planes).map(([k, n]) => [k, h("input", { type: "number", min: 0, max: n, value: 0, "aria-label": `${what}, ${k}` })]));
+  const att = boxes("Attackers lost", e.attackers), cap = boxes("CAP lost", e.defender_cap);
+  const ships = hitInputs(e.ships, points, caught);
+  const group = (title, inputs) => h("div", {}, h("div", { class: "muted small" }, title),
+    h("div", { class: "row" }, Object.entries(inputs).map(([k, el]) => h("label", { class: "small" }, `${k} `, el))));
+  const vals = (o) => Object.fromEntries(Object.entries(o).map(([k, el]) => [k, +el.value]).filter(([, n]) => n > 0));
+  return h("div", {}, h("pre", {}, sheet_md), printLink(e), group("Attackers lost", att), group("CAP lost", cap), h("div", {}, h("div", { class: "muted small" }, "Damage points to ships, by cause. Enter the hits as you rolled them: the game adds the fire damage."), ships.el),
+    h("button", { class: "primary", onclick: async () => {
+      try {
+        S.body = await post(`/api/seats/${seat}/engagements/${e.id}`, { attacker_losses: vals(att), cap_losses: vals(cap), hits: ships.read() });
+        await loadSheets(); render();
+      } catch (err) { toast(err.message); }
+    } }, "Enter result"));
 }

@@ -10,7 +10,9 @@ from playwright.sync_api import Page, expect
 from test_deck import arm, report, ship, strike_on
 from test_upcoming import flying, sunk
 
+from flattop.engine import step
 from flattop.geo import destination
+from flattop.resolve import AutoResolver, TabletopSurfaceResolver
 
 
 @pytest.fixture
@@ -488,3 +490,115 @@ def test_the_umpire_can_send_feedback(open_page, site):
     box.get_by_role("button", name="Send", exact=True).click()
     expect(box).to_be_hidden()
     assert kept(site)[-1][1] == "umpire"
+
+
+# --- found in the review -----------------------------------------------------------------------
+
+@pytest.mark.parametrize("end", ["click", "Escape"])
+def test_the_card_keeps_its_place_after_a_pick(open_page, seat, end):
+    page = open_page(f"/?seat={seat}", height=640)
+    select_tf16(page)
+    still(page)
+    place = "document.querySelector('#card .body').scrollTop"
+    page.evaluate(f"{place} = 200")
+    before = page.evaluate(place)
+    assert before > 100
+    page.evaluate("pickOnMap('search')")
+    page.evaluate("render()")
+    if end == "click":
+        page.mouse.click(700, 200)
+    else:
+        page.keyboard.press("Escape")
+    assert page.evaluate("S.picking") is False
+    assert page.evaluate(place) == before
+
+
+@pytest.fixture
+def two_battles(open_page, site):
+    """The umpire's page with two strikes on the same ship in one phase."""
+    seats = site.new_game(mode="umpire", resolver="tabletop")
+    s = strike_on(morning(), "TF16", {"D3A": 18})
+    other = s.pending[0].model_copy(deep=True)
+    other.id = "X-E2"
+    s.pending.append(other)
+    site.put(seats["umpire"], s)
+    page = open_page(f"/?seat={seats['umpire']}")
+    expect(page.get_by_label("Enterprise, bomb", exact=True)).to_have_count(2)
+    return page
+
+
+def test_a_number_stays_in_its_own_battle(two_battles):
+    page = two_battles
+    boxes = page.get_by_label("Enterprise, bomb", exact=True)
+    boxes.nth(1).fill("3")
+    page.evaluate("render()")
+    expect(boxes.nth(0)).to_have_value("0")
+    expect(boxes.nth(1)).to_have_value("3")
+    expect(boxes.nth(1)).to_be_focused()
+
+
+def test_a_result_does_not_clear_the_other_battle(two_battles):
+    page = two_battles
+    boxes = page.get_by_label("Enterprise, bomb", exact=True)
+    boxes.nth(0).fill("1")
+    boxes.nth(1).fill("4")
+    page.get_by_role("button", name="Enter result").first.click()
+    expect(boxes).to_have_count(1)
+    expect(boxes).to_have_value("4")
+
+
+def test_the_loss_and_speed_boxes_keep_the_focus(two_battles, open_page, seat):
+    page = two_battles
+    losses = page.get_by_label("Attackers lost, D3A", exact=True).last
+    losses.fill("1")
+    page.evaluate("render()")
+    page.keyboard.press("End")
+    page.keyboard.type("2")
+    expect(losses).to_have_value("12")
+    page = open_page(f"/?seat={seat}")
+    select_tf16(page)
+    page.locator("#speed").focus()
+    page.evaluate("render()")
+    expect(page.locator("#speed")).to_be_focused()
+
+
+@pytest.mark.parametrize("width", [1024, 1280])
+def test_the_card_does_not_hide_what_the_map_moves_to(open_page, seat, width):
+    page = open_page(f"/?seat={seat}", width=width, height=720)
+    row(page, "TF 16").click()
+    still(page)
+    inside(page, page.locator(".mk[title*='TF 16']"))
+    page.locator(".contact-row .plain").first.click()
+    still(page)
+    x, _ = page.evaluate("(() => { const q = px(S.d.contacts[0].estimated_pos), r = map.getContainer().getBoundingClientRect(); return [q.x + r.x, q.y + r.y]; })()")
+    card = page.locator(CARD).bounding_box()
+    assert x > card["x"] + card["width"]
+
+
+def test_a_pick_ends_with_the_phase(open_page, seat):
+    page = open_page(f"/?seat={seat}")
+    select_tf16(page)
+    page.evaluate("pickOnMap('search')")
+    next_phase(page)
+    assert page.evaluate("S.picking") is False
+    expect(page.locator("#card .body")).to_be_visible()
+
+
+def test_a_surface_action_keeps_its_numbers_and_takes_a_result(open_page, site):
+    s = morning()
+    s.weather = []
+    s.tf("TAN").pos = destination(s.tf("TF16").pos, 0, 3)
+    for tf in s.task_forces:
+        tf.waypoint, tf.speed_kn = None, 0
+    s = step(s, minutes=10, resolver=AutoResolver(), surface_resolver=TabletopSurfaceResolver()).state
+    assert [p.kind for p in s.pending] == ["surface"]
+    seats = site.new_game(mode="umpire", resolver="tabletop")
+    site.put(seats["umpire"], s)
+    page = open_page(f"/?seat={seats['umpire']}")
+    box = page.locator("#scroll section").first.locator("input").first
+    name = box.get_attribute("aria-label")
+    box.fill("1")
+    page.evaluate("render()")
+    expect(page.get_by_label(name, exact=True)).to_have_value("1")
+    page.get_by_role("button", name="Enter result").click()
+    expect(page.get_by_text("Battle awaiting result")).to_have_count(0)
