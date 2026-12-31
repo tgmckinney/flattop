@@ -76,8 +76,10 @@ A landing at Guadalcanal by the Allies is at a base that they hold. A test on 20
 | Henderson Field | 16 F4F, 20 SBD, 2 TBF, 12 P-39 (6 of them P-400) |
 | Espiritu Santo | 24 F4F, 39 B-17, 23 PBY **(split: call)** |
 | Ndeni | 9 PBY **(split: call)**. No source names Ndeni; one gives a PBY "from a base in the Santa Cruz Islands" |
-| Milne Bay, Port Moresby, Townsville | **(estimate)**, from August's values |
-| Rabaul, Buin, Shortland | **(estimate)**. A raid of 16 bombers and 25 fighters on 23 October sets the smallest size |
+| Milne Bay | 30 P-40, 6 Hudsons **(estimate)** |
+| Port Moresby | 4 B-17, 12 B-25, 12 B-26 **(estimate)** |
+| Townsville | 14 B-17 **(estimate)** |
+| Rabaul, Buin, Shortland | Rabaul 20 A6M, 24 G4M; Buin 15 A6M; Shortland 6 H6K **(estimate)**. A raid of 16 bombers and 25 fighters on 23 October sets the smallest size |
 
 Rekata Bay stays Japanese with floatplanes. Buna is Japanese with no aircraft.
 
@@ -105,11 +107,11 @@ Prices are first values. All extras of a side must cost at least 1.4 times its p
 ## New ships and aircraft
 
 - Classes with ratings and a drawing: *South Dakota*, *Junyo*, *Helena*, *Fletcher*. *Zuiho* uses *Shoho*'s class, *Barton* uses *Benson*'s.
-- No new aircraft: the P-39 came with May.
+- No new aircraft: the P-39 and the B-25 came with May.
 
 ## The bot
 
-- **An attacker that lands at its own base.** Its bases search toward the beach. A base within 60 nm of the beach gains nothing from that: Ndeni's flying boats would look west and never north. Such a base searches the side that the enemy comes from, in three directions, as a defender's does now. No attacker in August or May has such a base, so those phases keep their orders.
+- **An attacker that lands at its own base.** Its bases search toward the beach. A base within 60 nm of the beach gains nothing from that: Ndeni's flying boats would look west and never north. Such a base searches the side that the enemy comes from, in three directions. The direction changes about every three hours and from day to day, because searches leave at fixed times of the day. No attacker in August or May has such a base, so those phases keep their orders.
 - **The Vanguard** follows the present rules for a surface group **(call)**, as Crace's does in May: it covers the landing when Japan attacks, and closes on carriers or makes a night run when Japan defends. A player can hold it ahead of the carriers; the bot does not.
 - **Ndeni is hard for Japan to defend.** No Japanese base can search or strike that far, so only ships' planes and a sighting on the way there find the convoy. That is as it was. Tuning gives Ndeni a low value.
 - Empty transports stay at a beach that is their own base **(call)**.

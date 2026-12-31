@@ -24,15 +24,16 @@
   "P40": {"key": "P40", "name": "P-40 Kittyhawk", "role": "fighter", "speed_kn": 175, "strike_radius_nm": 200, "air_combat": 1.0},
   "B26": {"key": "B26", "name": "B-26 Marauder", "role": "level", "speed_kn": 190, "strike_radius_nm": 400, "search_radius_nm": 400, "hit_prob": 0.04, "damage": 1},
   "HUD": {"key": "HUD", "name": "Hudson", "role": "search", "speed_kn": 140, "search_radius_nm": 400},
-  "P39": {"key": "P39", "name": "P-39 Airacobra", "role": "fighter", "speed_kn": 175, "strike_radius_nm": 150, "air_combat": 0.9}
+  "P39": {"key": "P39", "name": "P-39 Airacobra", "role": "fighter", "speed_kn": 175, "strike_radius_nm": 150, "air_combat": 0.9},
+  "B25": {"key": "B25", "name": "B-25 Mitchell", "role": "level", "speed_kn": 185, "strike_radius_nm": 500, "search_radius_nm": 500, "hit_prob": 0.04, "damage": 1}
  },
  "bases": [
   {"id": "HEN", "side": "allied", "name": "Henderson Field", "pos": {"lat": -9.43, "lon": 160.05}, "air": {"F4F": 16, "SBD": 20, "TBF": 2, "P39": 12}},
   {"id": "NDE", "side": "allied", "name": "Ndeni", "pos": {"lat": -10.7, "lon": 165.8}, "air": {"PBY": 9}},
   {"id": "ESP", "side": "allied", "name": "Espiritu Santo", "pos": {"lat": -15.5, "lon": 167.2}, "air": {"F4F": 24, "B17": 39, "PBY": 23}},
-  {"id": "MOR", "side": "allied", "name": "Port Moresby", "pos": {"lat": -9.44, "lon": 147.22}, "air": {"B17": 4, "B26": 10}},
-  {"id": "MIL", "side": "allied", "name": "Milne Bay", "pos": {"lat": -10.31, "lon": 150.46}, "air": {"P40": 30, "HUD": 2}},
-  {"id": "TOW", "side": "allied", "name": "Townsville", "pos": {"lat": -19.25, "lon": 146.77}, "air": {"B17": 8}},
+  {"id": "MOR", "side": "allied", "name": "Port Moresby", "pos": {"lat": -9.44, "lon": 147.22}, "air": {"B17": 4, "B25": 12, "B26": 12}},
+  {"id": "MIL", "side": "allied", "name": "Milne Bay", "pos": {"lat": -10.31, "lon": 150.46}, "air": {"P40": 30, "HUD": 6}},
+  {"id": "TOW", "side": "allied", "name": "Townsville", "pos": {"lat": -19.25, "lon": 146.77}, "air": {"B17": 14}},
   {"id": "RAB", "side": "japan", "name": "Rabaul", "pos": {"lat": -4.2, "lon": 152.2}, "air": {"A6M": 20, "G4M": 24}},
   {"id": "BUI", "side": "japan", "name": "Buin", "pos": {"lat": -6.83, "lon": 155.75}, "air": {"A6M": 15}},
   {"id": "SHO", "side": "japan", "name": "Shortland", "pos": {"lat": -7.05, "lon": 155.85}, "air": {"H6K": 6}},
@@ -174,14 +175,14 @@
  },
  "targets": {
   "japan": [
-   {"key": "guadalcanal", "name": "Guadalcanal", "pos": {"lat": -9.3, "lon": 160.0}, "load_points": 5},
-   {"key": "ndeni", "name": "Ndeni", "pos": {"lat": -10.7, "lon": 165.75}, "load_points": 2},
-   {"key": "milne_bay", "name": "Milne Bay", "pos": {"lat": -10.38, "lon": 150.524}, "load_points": 2}
+   {"key": "guadalcanal", "name": "Guadalcanal", "pos": {"lat": -9.3, "lon": 160.0}, "load_points": 9},
+   {"key": "ndeni", "name": "Ndeni", "pos": {"lat": -10.7, "lon": 165.75}, "load_points": 7},
+   {"key": "milne_bay", "name": "Milne Bay", "pos": {"lat": -10.38, "lon": 150.524}, "load_points": 1}
   ],
   "allied": [
-   {"key": "guadalcanal", "name": "Guadalcanal", "pos": {"lat": -9.3, "lon": 160.0}, "load_points": 5},
-   {"key": "ndeni", "name": "Ndeni", "pos": {"lat": -10.7, "lon": 165.75}, "load_points": 2},
-   {"key": "shortland", "name": "Shortland", "pos": {"lat": -7.15, "lon": 155.8}, "load_points": 5}
+   {"key": "guadalcanal", "name": "Guadalcanal", "pos": {"lat": -9.3, "lon": 160.0}, "load_points": 7},
+   {"key": "ndeni", "name": "Ndeni", "pos": {"lat": -10.7, "lon": 165.75}, "load_points": 5},
+   {"key": "shortland", "name": "Shortland", "pos": {"lat": -7.15, "lon": 155.8}, "load_points": 6}
   ]
  },
  "extras": {
@@ -266,6 +267,6 @@
    }
   ]
  },
- "points": {"allied": {"allied": 12, "japan": 12}, "japan": {"allied": 12, "japan": 12}},
- "head_start": {"allied": {"allied": 0, "japan": 0}, "japan": {"allied": 20, "japan": 0}}
+ "points": {"allied": {"allied": 12, "japan": 12}, "japan": {"allied": 8, "japan": 16}},
+ "head_start": {"allied": {"allied": 0, "japan": 30}, "japan": {"allied": 40, "japan": 0}}
 }
