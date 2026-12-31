@@ -22,6 +22,7 @@ WW2 Pacific carrier campaign aid. The engine runs in phases, with simultaneous o
 | `bot_open.py` | What the bot makes of the possible targets in open play: the likely ones, and where to wait |
 | `view.py` | `view(state, side)`: the only thing a player client should receive |
 | `weather.py` | Generated weather: random fronts for a game, from a seed |
+| `wind.py` | Wind: its shifts for a game, from a seed; the turn and the run into the wind when a carrier launches a strike |
 | `ships.py` | The ship library (`data/ship_classes.json`): classes with ratings and outlines |
 | `repair.py` | Time out of action for a damaged ship |
 | `recording.py` | The recording: the compressed state after each 10-minute step, in the table `moments` |
@@ -133,6 +134,10 @@ Scenarios list fronts (`weather` in the JSON): a circle that drifts in a straigh
 A group under cloud is harder to find: a search's chance of seeing it is multiplied by `search_factor`.
 A strike must come within `acquire_nm` of it to find it, instead of 30 nm.
 Weather is public; both sides see the same fronts.
+
+`usual_wind` in a scenario or phase file is the direction that the wind usually blows from (135 is southeast). Each new game draws its shifts
+from a seed that the action log keeps. Without `usual_wind` there is no wind, and carriers launch on any course. Players see only the present
+wind: the later shifts are in `GameState.wind`, for the umpire.
 
 A new game can use generated weather instead: set `weather` to `random` in the game config (the setup form has a "Weather" select).
 `weather.py` (`generate_weather`) makes the fronts from a seed. The store picks the seed at create and writes it in the action log (`weather_seed`), so the umpire can make the same weather again.

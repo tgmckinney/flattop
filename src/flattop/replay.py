@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 
 from flattop.geo import Area, Pos, bearing_deg, destination, distance_nm
 from flattop.model import Event, GameState, Side, StrikeMission
-from flattop.view import WeatherView, view, weather_now
+from flattop.view import WeatherView, WindView, view, weather_now, wind_now
 
 MAX_SHOTS = 200
 
@@ -66,6 +66,7 @@ class Moment(BaseModel):
     sides: dict[Side, SideMoment]
     about: dict[str, str]  # contact id -> the group it is about: the truth that no side had
     weather: list[WeatherView]
+    wind: WindView | None = None
 
 
 class Report(BaseModel):
@@ -148,7 +149,7 @@ def moment(state: GameState, launched_from: Callable[[StrikeMission], Pos]) -> M
             arcs=[Arc(origin=m.origin, bearing_from=m.bearing_from, bearing_to=m.bearing_to, radius_nm=m.radius_nm) for m in v.searches],
         )
     return Moment(tick=state.tick, time=state.time, is_day=state.is_day(), sides=sides,
-                  about={c.id: c.target_id for c in state.contacts}, weather=weather_now(state))
+                  about={c.id: c.target_id for c in state.contacts}, weather=weather_now(state), wind=wind_now(state))
 
 
 def info(first: GameState, newest: GameState) -> ReplayInfo:

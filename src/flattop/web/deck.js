@@ -297,7 +297,7 @@ function planeKey(d) {
 // --- schedule --------------------------------------------------------------------------------
 const LANES = { strike: "Strike", scouts: "Scouts", patrol: "Patrol", deck: "Flight deck" };
 // Color, then the words for a bar of 40 minutes or more, 20 minutes or more, and less.
-const BAR = { arm: ["work", "Arm below", "Arm below", "Arm"], up: ["move", "Bring up", "Bring up", "Up"], ready: ["go", "Ready on deck", "Ready", "Ready"], launch: ["go", "Launch", "Launch", "Launch"],
+const BAR = { arm: ["work", "Arm below", "Arm below", "Arm"], up: ["move", "Bring up", "Bring up", "Up"], ready: ["go", "Ready on deck", "Ready", "Ready"], turn: ["move", "Turn into wind", "Turn", "Turn"], launch: ["go", "Launch", "Launch", "Launch"],
   down: ["move", "Take below", "Take below", "Down"], flying: ["air", "In the air", "In the air", "Air"], circle: ["stop", "Circling", "Circling", "Circle"], land: ["move", "Land", "Land", "Land"],
   refuel: ["work", "Taking on fuel", "Fuel", "Fuel"], strike: ["stop", "Strike on deck. Nothing can land.", "Strike on deck", "Full"], open: ["air", "Open", "Open", "Open"] };
 const MOVES = ["up", "down", "launch", "land"]; // matches flattop.deck: these count planes moved

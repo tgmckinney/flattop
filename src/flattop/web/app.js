@@ -31,7 +31,7 @@ function norm(body) {
   if (body.view) {
     const v = body.view;
     return { side: v.side, time: v.time, isDay: v.is_day, tfs: v.task_forces, bases: v.airbases, contacts: v.contacts,
-             searches: v.searches, strikes: v.strikes, log: v.log, types: v.aircraft_types, weather: v.weather, forecast: v.forecast, area: v.area, keepScore: v.keep_score, headStart: v.head_start,
+             searches: v.searches, strikes: v.strikes, log: v.log, types: v.aircraft_types, weather: v.weather, wind: v.wind, forecast: v.forecast, area: v.area, keepScore: v.keep_score, headStart: v.head_start,
              targets: v.targets, attacker: v.attacker, objective: v.targets.find((t) => v.task_forces.some((f) => f.objective && dist(f.objective, t.pos) < 1))?.name };
   }
   const s = body.state;
@@ -39,7 +39,7 @@ function norm(body) {
   return {
     side: null, time: s.time, isDay: s.daylight.sunrise <= tod && tod < s.daylight.sunset,
     tfs: s.task_forces, bases: s.airbases, searches: s.searches, strikes: s.strikes, log: s.log, types: s.aircraft_types,
-    weather: body.weather ?? [], forecast: {}, area: s.area, keepScore: s.keep_score, headStart: s.head_start,
+    weather: body.weather ?? [], wind: body.wind, forecast: {}, area: s.area, keepScore: s.keep_score, headStart: s.head_start,
     targets: s.open?.targets ?? [], attacker: s.open?.attacker, objective: s.open?.objective,
     contacts: s.contacts.map((c) => ({ ...c, near: body.near?.[c.id], estimated_pos: c.reported_pos, uncertainty_nm: c.error_nm, age_minutes: null })),
   };
@@ -125,6 +125,7 @@ function initMap() {
   map.addControl(new CloudToggle(), "top-left");
   map.addControl(new PlaceToggle(), "top-left");
   map.addControl(new SeaToggle(), "top-left");
+  map.addControl(new WindArrow(), "top-right");
   Places.layer = new PlaceLayer(map, { taken: takenBoxes, inside: (p) => !!S.d && inArea(p), // the map can move before the game is there
     skip: () => new Set([...(S.d?.bases ?? []), ...(S.d?.targets ?? [])].map((b) => b.name)) });
   if (area) Places.layer.opening = map.getZoom();
@@ -188,13 +189,14 @@ class PlaceToggle {
   onRemove() { this.el.remove(); }
 }
 
-/** The boxes on the map that place names must not cover: each marker with its label, and the buttons at the top left. */
+/** The boxes on the map that place names must not cover: each marker with its label, the buttons at the top left and the wind. */
 function takenBoxes() {
   const m = map.getContainer().getBoundingClientRect(), b = map.getContainer().querySelector(".maplibregl-ctrl-top-left").getBoundingClientRect();
+  const w = WindArrow.el?.getBoundingClientRect();
   return [...S.markers.flatMap((k) => {
     const p = px(k.at), t = k.tagBox;
     return [[p.x - 10, p.y - 10, p.x + 10, p.y + 10], ...(t ? [[p.x + t.x, p.y + t.y, p.x + t.x + t.w, p.y + t.y + t.h]] : [])];
-  }), [0, 0, b.right - m.left, b.bottom - m.top]];
+  }), [0, 0, b.right - m.left, b.bottom - m.top], ...(WindArrow.el && !WindArrow.el.hidden ? [[w.left - m.left, w.top - m.top, w.right - m.left, w.bottom - m.top]] : [])];
 }
 
 // --- clouds ----------------------------------------------------------------------------------
@@ -226,6 +228,22 @@ class CloudToggle {
   onRemove() { this.el.remove(); }
 }
 
+/** The wind, at the top right: the card of a force can cover the left side. */
+class WindArrow {
+  onAdd() {
+    WindArrow.el = h("div", { class: "maplibregl-ctrl wind", role: "img", hidden: true });
+    return WindArrow.el;
+  }
+  onRemove() { WindArrow.el.remove(); }
+  static draw(wind) {
+    this.el.hidden = !wind;
+    if (!wind) return;
+    const text = `Wind from ${Wind.point(wind.from_deg)}`;
+    this.el.setAttribute("aria-label", `Wind from the ${Wind.name(wind.from_deg)}`);
+    this.el.replaceChildren(Wind.arrow(wind.from_deg), h("span", {}, text));
+  }
+}
+
 function sideColor(side) { return css(side === "japan" ? "--japan" : "--allied"); }
 function enemyOf(side) { return side === "japan" ? "allied" : "japan"; }
 
@@ -243,6 +261,8 @@ function drawMap() {
   }
   const path = (from, points, color) => points.forEach((p, i) => line(i ? points[i - 1] : from, p, color));
   for (const tf of S.d.tfs) if (tf.waypoint && tf.speed_kn > 0) path(tf.pos, tf.route, sideColor(tf.side));
+  const runs = S.d.tfs.filter(mine).map((tf) => tf.ships.filter((s) => isCarrier(s) && s.deck && !isSunk(s)).map((s) => Decks.of(s.name).forecast.run ?? []).find((r) => r.length)).filter(Boolean);
+  for (const [a, b] of runs) lines.push({ type: "Feature", properties: { color: css("--ink"), run: true }, geometry: { type: "LineString", coordinates: [ll(a), ll(b)] } });
   // Draft orders, in the accent colour.
   const acc = css("--accent");
   for (const o of S.draft.moves) path(unit(o.tf_id).pos, Decks.routeOf(o)?.points ?? [], acc);
@@ -263,6 +283,7 @@ function drawMap() {
   map.getSource("weather").setData({ type: "FeatureCollection", features: S.d.weather.map((w) => ({
     type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [circle(w.centre, w.radius_nm)] } })) });
   Clouds.layer.draw(S.d.weather);
+  WindArrow.draw(S.d.wind);
   map.getSource("areas").setData({ type: "FeatureCollection", features: areas });
   map.getSource("lines").setData({ type: "FeatureCollection", features: lines });
 
@@ -273,6 +294,7 @@ function drawMap() {
     const own = t.name === S.d.objective;
     add(h("div", { class: `mk target ${own ? "own" : ""}` }, h("div", { class: "sym aim" }), h("span", { class: "tag" }, `${own ? "Objective" : "Target"}: ${t.name}`)), t.pos);
   }
+  for (const [, end] of runs) add(h("div", { class: "mk", title: "Where the last plane of the strike takes off" }, h("div", { class: "run-end" })), end);
   for (const u of units()) {
     const sunk = isTf(u) && !u.ships.some((s) => !isSunk(s));
     const el = h("div", { class: `mk ${u.id === S.selected ? "sel" : ""} ${sunk ? "sunk" : ""}`, title: u.name },
@@ -448,6 +470,14 @@ function draw() {
   drawMap();
 }
 
+/** Where a force goes, and why it is off its course during a launch. */
+function courseText(u) {
+  if (u.upwind?.until === S.d.time && u.ships.some((s) => s.deck?.strike?.launching)) {
+    return `Runs into the wind to launch, then ${u.waypoint ? `heads for ${fmtPos(u.waypoint)} at ${u.speed_kn} kn` : "stops"}`;
+  }
+  return u.waypoint ? `Heading for ${fmtPos(u.waypoint)} at ${u.speed_kn} kn` : "Stopped";
+}
+
 const LOADS = 8, LOAD_POINTS = 3; // as in flattop.landing and flattop.score. The points are for a scenario; in open play the target sets it
 /** What the transports of a force have put ashore, and when they will finish. */
 function landingInfo(u) {
@@ -565,12 +595,15 @@ function strikeForm(u, decks) {
   const verdict = () => {
     const parts = Object.fromEntries(free.map((d) => [d.name, Object.fromEntries(Object.entries(f.parts[d.name] ?? {}).filter(([k, n]) => n > 0 && d.air[k] > 0))]).filter(([, p]) => sum(p)));
     const air = addAir(...Object.values(parts)), chosen = Object.keys(air);
-    const aim = f.target === "point" ? f.aim : c && intercept(u.pos, c, air, S.d.types);
-    const reach = chosen.length ? Math.min(...chosen.map((k) => S.d.types[k].strike_radius_nm)) : null, range = aim && dist(u.pos, aim);
+    const draft = S.draft.moves.find((o) => o.tf_id === u.id), way = draft?.waypoint ? Decks.routeOf(draft)?.points ?? [draft.waypoint] : [];
+    const run = base ? null : Wind.launch(u, parts, S.d.wind, S.d.time, draft && { points: way, speed_kn: draft.speed_kn }), from = run?.pos ?? u.pos;
+    const aim = f.target === "point" ? f.aim : c && intercept(from, c, air, S.d.types);
+    const reach = chosen.length ? Math.min(...chosen.map((k) => S.d.types[k].strike_radius_nm)) : null, range = aim && dist(from, aim);
     const crowded = free.filter((d) => sum(parts[d.name]) > d.limit);
     return [...crowded.map((d) => h("div", { class: "hit small" }, `${d.name}: ${sum(parts[d.name])} planes. Only ${d.limit} fit on deck.`)),
       range != null && h("div", { class: `small ${reach != null && range > reach ? "hit" : "muted"}` },
-        `${reach != null ? "Intercept" : "Target"} ${range.toFixed(0)} nm, bearing ${bearing(u.pos, aim).toFixed(0)}°` + (reach != null ? `; strike radius ${reach} nm` : "")),
+        `${reach != null ? "Intercept" : "Target"} ${range.toFixed(0)} nm, bearing ${bearing(from, aim).toFixed(0)}°` + (reach != null ? `; strike radius ${reach} nm` : "")),
+      run && h("div", { class: "small muted launch-line" }, Wind.launchText(run, S.d.wind.from_deg)),
       h("button", { disabled: !chosen.length || crowded.length > 0 || (f.target === "point" && !f.aim), onclick: () => add(parts, air) }, "Add strike")].filter(Boolean);
   };
   const result = h("div", {}, verdict());
