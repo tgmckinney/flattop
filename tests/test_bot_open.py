@@ -415,6 +415,18 @@ def test_the_sweep_turns_with_the_searches_of_a_day_and_with_the_days():
         v.time = v.time.replace(day=day, hour=hour)
         return _search_axis(hen, v, 600)
     assert len({axis(23, h) for h in (6, 9, 12)}) == len({axis(d, 6) for d in (23, 24, 25)}) == 3
+    for dawn, dusk in ((6, 17), (6, 18)):
+        assert axis(23, dawn) != axis(23, dusk)
+        assert len({axis(d, h) for d in (23, 24) for h in (dawn, dusk)}) == 3
+
+
+def test_the_sweep_goes_on_when_the_transports_are_empty():
+    v = own_beach_view()
+    hen = next(b for b in v.airbases if b.id == "HEN")
+    before = axes_of_a_day(v, hen)
+    for x in next(t for t in v.task_forces if t.id == "LANDA").ships:
+        x.loads = 8 if x.type == "AP" else 0
+    assert axes_of_a_day(v, hen) == before
 
 
 def test_japan_waits_in_water_when_only_ndeni_is_likely():

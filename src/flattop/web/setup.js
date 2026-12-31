@@ -44,6 +44,7 @@ const Setup = {
     const box = $("#open-play"), sel = form.scenario, prefix = "open:";
     const phases = await api("/api/open-play"), sides = [...form.attacker.options];
     for (const [key, { name }] of Object.entries(phases)) sel.append(h("option", { value: prefix + key }, `Open play: ${name}`));
+    const create = form.querySelector("button:not([type])");
     const isOpen = () => sel.value.startsWith(prefix), solo = () => form.mode.value === "solo";
     let turn = 0;
     const draw = (offer) => {
@@ -58,6 +59,7 @@ const Setup = {
       box.hidden = !isOpen();
       for (const el of form.querySelectorAll('[data-for="scenario"]')) el.hidden = isOpen();
       form.dispatchEvent(new Event("scenario"));
+      create.disabled = isOpen() && solo(); // until the offer arrives, the draft holds the choices for another battle or attacker
       if (!isOpen()) return;
       const { attackers } = phases[sel.value.slice(prefix.length)], was = form.attacker.value;
       form.attacker.replaceChildren(...sides.filter((o) => attackers.includes(o.value)));
@@ -71,6 +73,7 @@ const Setup = {
         if (mine !== turn) return; // a newer choice is on its way
         Setup.keep(offer);
         draw(offer);
+        create.disabled = false;
       } catch (err) { toast(err.message); }
     };
     for (const el of [sel, form.mode, form.solo_side, form.attacker]) el.addEventListener("change", sync);

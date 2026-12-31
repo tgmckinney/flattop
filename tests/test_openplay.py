@@ -147,7 +147,7 @@ def test_every_aircraft_ship_class_and_place_of_an_extra_is_known(phase):
 def test_the_extras_give_a_real_choice(phase):
     for attacker in phase.attackers:
         for side in Side:
-            assert sum(e.points for e in phase.extras[side]) >= 1.4 * phase.points[attacker][side]
+            assert sum(e.points for e in offer(phase, attacker, side).extras) >= 1.4 * phase.points[attacker][side]
 
 
 @pytest.mark.parametrize(("key", "attacker", "target"), EVERY)
@@ -203,6 +203,28 @@ def test_extras_reach_the_map():
     assert b.start_air[US]["SBD"] - a.start_air[US]["SBD"] == 12 + 26
 
 
+@each_phase
+def test_every_extra_on_offer_changes_the_start(phase):
+    """Destroyers cannot join a landing force that is not in the game."""
+    for attacker in phase.attackers:
+        goal = phase.targets[attacker][0].key
+        plain = {side: Choice(objective=goal if side is attacker else None) for side in Side}
+
+        def forces(extras, side, attacker=attacker, plain=plain):
+            s = build(phase, attacker, {**plain, side: plain[side].model_copy(update={"extras": extras})}, 1)
+            return sum(len(t.ships) for t in s.task_forces), [b.air for b in s.airbases]
+        for side in Side:
+            for e in offer(phase, attacker, side).extras:
+                assert forces([e.key], side) != forces([], side), (attacker, e.key)
+
+
+def test_an_extra_for_an_absent_landing_force_is_refused():
+    p = PHASES["october_1942"]
+    assert "destroyers" in {e.key for e in offer(p, JP, JP).extras}
+    with pytest.raises(ValueError, match="no extra 'destroyers'"):
+        check_choice(p, US, JP, Choice(extras=["destroyers"]))
+
+
 @pytest.mark.parametrize(("side", "choice", "why"), [
     (US, Choice(extras=["wasp", "pby"]), "14 points"), (US, Choice(extras=["pby", "pby"]), "one time"),
     (US, Choice(extras=["g4m"]), "g4m"), (US, Choice(objective="buna"), "attacker"),
@@ -216,7 +238,7 @@ def test_a_bad_choice_is_refused(side, choice, why):
 def test_the_bots_choice_is_legal_and_spends_what_it_can(key, attacker):
     phase = PHASES[key]
     for side in Side:
-        price = {e.key: e.points for e in phase.extras[side]}
+        price = {e.key: e.points for e in offer(phase, attacker, side).extras}
         drawn = [draw_choice(phase, attacker, side, seed) for seed in range(200)]
         for c in drawn:
             check_choice(phase, attacker, side, c)

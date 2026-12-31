@@ -305,3 +305,26 @@ def test_two_players_set_up_october_on_their_own_links(open_page, site):
     expect(panel(a)).to_contain_text("Your objective: Guadalcanal")
     expect(panel(j)).not_to_contain_text("Your objective")
     expect(j.locator(".mk.target.own")).to_have_count(0)
+
+
+def test_create_waits_for_the_offer_of_the_new_attacker(open_page):
+    """Before the offer arrives, the form still holds the choices for the other attacker."""
+    page = open_page("/")
+    page.locator("select[name=scenario]").select_option(label=OCTOBER)
+    page.get_by_label("Your side").select_option("allied")
+    page.get_by_label("Attacker").select_option("allied")
+    goals, create = page.locator("fieldset.objective"), page.get_by_role("button", name="Create game")
+    goals.get_by_label("Shortland").wait_for()
+    held = []
+    page.route("**/api/open-play/october_1942/japan/*", lambda r: held.append(r))
+    expect(create).to_be_enabled()
+    page.get_by_label("Attacker").select_option("japan")
+    expect(create).to_be_disabled()
+    page.wait_for_timeout(50)
+    held.pop().continue_()
+    expect(create).to_be_enabled()
+    page.route("**/api/open-play/october_1942/allied/*", lambda r: r.fulfill(status=500, body="{}"))
+    page.get_by_label("Attacker").select_option("allied")
+    expect(create).to_be_disabled()
+    page.locator("select[name=scenario]").select_option(index=0)
+    expect(create).to_be_enabled()

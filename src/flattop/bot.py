@@ -193,9 +193,10 @@ def _search_axis(u: Unit, v: SideView, radius_nm: float = 0) -> float:
         return target_axis(v, u.pos, [x.id for x in [*v.task_forces, *v.airbases]].index(u.id) + v.time.hour)
     if snoops := _recent_snoopers(v):
         return float(snoops[-1].refs["bearing"])
+    if v.targets and not isinstance(u, TaskForce) and any(
+            t.objective and distance_nm(u.pos, t.objective) < ON_TARGET_NM for t in v.task_forces):
+        return sweep(v, 2 * v.time.day + (v.time.hour + 1) // 3)  # another direction at dawn, at noon, at dusk and the next day
     if v.targets and (land := _landing_force(v)):  # the enemy comes to our landing
-        if not isinstance(u, TaskForce) and distance_nm(u.pos, land.objective) < ON_TARGET_NM:
-            return sweep(v, v.time.day + v.time.hour // 3)
         return bearing_deg(u.pos, land.objective)
     fronts = [w for w in v.weather if 0 < distance_nm(u.pos, w.centre) <= radius_nm]
     if fronts:
