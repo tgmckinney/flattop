@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+from flattop.feedback import Feedback
 from flattop.model import Cause, Doctrine, EngagementResult, GameState, Pending, Side, SurfaceAction, SurfaceResult
 from flattop.openplay import Choice, Offer, PhaseInfo, list_phases, load_phase, offer
 from flattop.orders import Orders
@@ -209,6 +210,10 @@ def create_app(db_path: str | None = None) -> FastAPI:
     @app.put("/api/seats/{token}/shots")
     def keep_shots(token: str, body: ShotList) -> ShotList:
         return store.keep_shots(token, body)
+
+    @app.post("/api/seats/{token}/feedback", status_code=204)
+    def send_feedback(token: str, body: Feedback) -> None:
+        store.feedback(token, body)
 
     @app.get("/api/seats/{token}/actions")
     def actions(token: str) -> list[dict]:
