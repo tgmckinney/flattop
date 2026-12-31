@@ -621,3 +621,19 @@ def test_a_wide_font_does_not_push_anything_out(open_page, site, seat, layout, w
     assert wide == []
     page.get_by_role("button", name="Run until something happens").scroll_into_view_if_needed()
     inside(page, page.get_by_role("button", name=NEXT), page.get_by_role("button", name="Run until something happens"))
+
+
+@pytest.mark.parametrize("label", ["Search planes", "Enterprise, SBD", "Fighters to keep up"])
+def test_a_redraw_while_the_player_types_keeps_the_place(open_page, site, seat, label):
+    """The preview of draft orders can arrive between two keys, and the page draws itself again."""
+    site.put(seat, morning())
+    page = open_page(f"/?seat={seat}")
+    open_force(page, "TF 16")
+    box = page.get_by_label(label, exact=True)
+    box.click()
+    page.keyboard.press("ControlOrMeta+A")
+    page.evaluate("render()")
+    page.keyboard.type("1")
+    page.evaluate("render()")
+    page.keyboard.type("2")
+    expect(box).to_have_value("12")
