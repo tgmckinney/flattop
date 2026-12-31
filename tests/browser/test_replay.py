@@ -234,3 +234,99 @@ def test_a_game_that_is_not_over_has_a_clear_message(open_page, site):
     expect(page.locator("#message")).to_contain_text("The replay is available when the scenario ends and no battle awaits a result.")
     page.get_by_role("link", name="Back to the game").click()
     expect(page).to_have_url(re.compile(rf"/\?seat={re.escape(seat)}$"))
+
+
+def fail_from(page, request: int, *, until: list[bool]) -> None:
+    """Refuse each part of the recording from this request on, until `until[0]` is false."""
+    count = [0]
+
+    def answer(route):
+        count[0] += 1
+        if count[0] >= request and until[0]:
+            route.fulfill(status=502, body="Bad Gateway")
+        else:
+            route.continue_()
+
+    page.route("**/replay/moments*", answer)
+
+
+def test_a_part_that_fails_leaves_the_picture_and_can_be_loaded_again(open_page, over):
+    page = open_page("/guide.html")
+    page.add_init_script("window.addEventListener('DOMContentLoaded', () => { Replay.waits = [10, 10]; })")
+    down = [True]
+    fail_from(page, 3, until=down)
+    page.goto(page.url.replace("/guide.html", over))
+    again = page.get_by_role("button", name="Try again")
+    expect(again).to_be_visible()
+    expect(page.locator("#stage")).to_be_visible()
+    expect(page.locator("#loading")).to_contain_text("The replay is loaded only to 23 August")
+    page.evaluate("Replay.set({ time: Date.parse('1942-08-25T10:00Z') })")  # a time that is not here yet
+    down[0] = False
+    again.click()
+    page.wait_for_function("Replay.loaded")
+    expect(page.locator("#loading")).to_be_hidden()
+    assert page.evaluate("Replay.state.time") == page.evaluate("Date.parse('1942-08-25T10:00Z')")
+
+
+def test_one_short_fault_does_not_show(open_page, over):
+    page = open_page("/guide.html")
+    page.add_init_script("window.addEventListener('DOMContentLoaded', () => { Replay.waits = [10, 10]; })")
+    count = [0]
+
+    def answer(route):
+        count[0] += 1
+        route.fulfill(status=502, body="Bad Gateway") if count[0] == 3 else route.continue_()
+
+    page.route("**/replay/moments*", answer)
+    page.goto(page.url.replace("/guide.html", over))
+    ready(page)
+    expect(page.locator("#loading")).to_be_hidden()
+
+
+@pytest.mark.parametrize("shape", ["wide", "tall"])
+def test_the_clock_never_covers_a_report(open_page, over, shape):
+    page = ready(open_page(over))
+    covered = page.evaluate("""(format) => { const out = [];
+      for (const layout of ["both", "truth", "allied", "japan"]) {
+        Replay.set({ layout, format });
+        const c = document.querySelector("#clock").getBoundingClientRect();
+        for (const m of Replay.shown().filter((m) => m.side)) for (const r of Replay.info.reports) {
+          const note = m.el.querySelector(".note"); note.textContent = `0000 ${r.text}`;
+          const n = note.getBoundingClientRect();
+          if (n.x < c.right && c.x < n.right && n.y < c.bottom && c.y < n.bottom) out.push([layout, m.kind, r.text]);
+        } }
+      return out; }""", shape)
+    assert covered == []
+
+
+def test_ships_that_sink_together_are_named_together(open_page, over):
+    page = ready(open_page(over))
+    said = page.evaluate("""() => { const t = Replay.info.reports[0].time, sunk = (n) => ({ time: t, kind: "ship_sunk", text: `${n} sinks.`, sides: ["japan"] });
+      Replay.info.reports = [{ time: t, kind: "attack", text: "18 planes attack.", sides: ["japan"] }, sunk("Kagero"), sunk("Jintsu"), sunk("Ryujo")];
+      const three = Replay.news("japan", Date.parse(t + "Z")); Replay.info.reports.length = 2;
+      return [three, Replay.news("japan", Date.parse(t + "Z"))].map((x) => x.slice(5)); }""")
+    assert said == ["Kagero, Jintsu and Ryujo sink.", "Kagero sinks."]
+
+
+FRAMES = """() => { const queue = []; window.requestAnimationFrame = (f) => queue.push(f); const set = (playing) => Replay.set({ playing });
+  const frame = (ms) => { const now = performance.now() + ms; for (const f of queue.splice(0)) f(now); };"""
+
+
+def test_play_pressed_twice_keeps_the_speed(open_page, over):
+    page = ready(open_page(over))
+    assert page.evaluate(FRAMES + "set(true); set(false); set(true); const t = Replay.state.time; frame(60); return (Replay.state.time - t) / 60e3; }") == pytest.approx(0.6, abs=0.15)
+
+
+def test_the_clock_does_not_jump_after_the_window_was_covered(open_page, over):
+    page = ready(open_page(over))
+    minutes = page.evaluate(FRAMES + "set(true); const t = Replay.state.time; frame(30_000); return (Replay.state.time - t) / 60e3; }")
+    assert 0 < minutes <= 1
+
+
+def test_the_picture_fills_its_room_when_the_controls_change(open_page, over):
+    page = ready(open_page(over))
+    page.evaluate("document.querySelector('#controls').append(Object.assign(document.createElement('div'), { style: 'height: 120px' }))")
+    page.wait_for_timeout(200)
+    room, stage = page.locator("#fit").bounding_box(), page.locator("#stage").bounding_box()
+    assert stage["height"] <= room["height"] + 1 and stage["width"] <= room["width"] + 1
+    assert min(room["width"] - stage["width"], room["height"] - stage["height"]) == pytest.approx(0, abs=1)

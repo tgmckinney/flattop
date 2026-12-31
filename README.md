@@ -59,7 +59,7 @@ When the scenario ends and no battle awaits a result, `/replay.html?seat=<token>
 |---|---|
 | `GET /api/seats/{token}/replay` | The game area, the bases and all reports |
 | `GET /api/seats/{token}/replay/moments?after=-1` | The next part of the recording after a step. An empty part is the end |
-| `GET`, `PUT /api/seats/{token}/shots` | The prepared shots, one list for each game |
+| `GET`, `PUT /api/seats/{token}/shots` | The prepared shots, one list for each game. A `PUT` names the version that it changes, and an old version gets 409 |
 
 A game that was in progress before recording began starts its replay at its first recorded step.
 

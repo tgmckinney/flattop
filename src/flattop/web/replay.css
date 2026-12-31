@@ -36,6 +36,7 @@
 #controls { background: var(--panel); border-top: 1px solid var(--line); padding: 10px 14px; display: grid; gap: 8px; }
 #controls[hidden] { display: none; }
 #controls label { margin: 0; display: inline-flex; gap: 6px; align-items: center; }
+#loading[hidden], #controls button[hidden] { display: none; }
 #controls a { color: var(--accent); }
 #controls .row { margin: 0; gap: 8px 18px; }
 #controls input[type=range] { flex: 1; min-width: 200px; accent-color: var(--accent); }

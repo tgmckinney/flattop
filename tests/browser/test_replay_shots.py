@@ -14,7 +14,8 @@ def seat(site) -> str:
 def page(open_page, seat) -> Page:
     """The replay of a finished game that has no shots yet."""
     page = open_page(f"/replay.html?seat={seat}")
-    page.evaluate("(s) => fetch(`/api/seats/${s}/shots`, { method: 'PUT', body: '[]', headers: { 'content-type': 'application/json' } })", seat)
+    page.evaluate("""async (s) => { const url = `/api/seats/${s}/shots`, { version } = await (await fetch(url)).json();
+      await fetch(url, { method: "PUT", body: JSON.stringify({ version, shots: [] }), headers: { "content-type": "application/json" } }); }""", seat)
     page.reload()
     return ready(page)
 
@@ -25,7 +26,7 @@ def state(page: Page) -> dict:
 
 def saved(page: Page, seat: str) -> list[dict]:
     page.evaluate("Shots.saving")
-    return page.evaluate("async (s) => (await fetch(`/api/seats/${s}/shots`)).json()", seat)
+    return page.evaluate("async (s) => (await (await fetch(`/api/seats/${s}/shots`)).json()).shots", seat)
 
 
 def still(page: Page) -> None:
@@ -176,3 +177,35 @@ def test_copy_map_credits(page):
     page.get_by_role("button", name="Copy map credits").click()
     expect(page.locator("#toast")).to_have_text("The map credits are on the clipboard.")
     assert "GeoNames" in page.evaluate("navigator.clipboard.readText()")
+
+
+def test_a_failed_load_does_not_lose_the_saved_shots(page, seat):
+    at(page, "05:00")
+    page.evaluate("Shots.add(); Shots.add()")
+    assert len(saved(page, seat)) == 2
+    down = [True]
+    page.route("**/shots", lambda r: r.fulfill(status=502, body="Bad Gateway") if down[0] and r.request.method == "GET" else r.continue_())
+    page.reload()
+    ready(page)
+    again = page.get_by_role("button", name="Load the shots again")
+    expect(again).to_be_visible()
+    page.get_by_role("button", name="Add shot").click()
+    down[0] = False
+    assert len(saved(page, seat)) == 2
+    again.click()
+    expect(page.locator("#shots input")).to_have_count(2)
+    page.get_by_role("button", name="Add shot").click()
+    assert len(saved(page, seat)) == 3
+
+
+def test_an_old_page_does_not_remove_shots_that_another_page_added(page, open_page, seat):
+    page.evaluate("Shots.add()")
+    assert len(saved(page, seat)) == 1
+    other = ready(open_page(f"/replay.html?seat={seat}"))
+    expect(other.locator("#shots input")).to_have_count(1)
+    other.evaluate("Shots.add()")
+    assert len(saved(other, seat)) == 2
+    page.get_by_role("button", name="Delete shot 1").click()
+    expect(page.locator("#toast")).to_contain_text("changed on another page")
+    expect(page.locator("#shots input")).to_have_count(2)
+    assert len(saved(page, seat)) == 2

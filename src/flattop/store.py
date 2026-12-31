@@ -37,7 +37,7 @@ from flattop.geo import Pos, distance_nm
 from flattop.model import Deck, EngagementResult, GameState, Side, StrikeMission, SurfaceResult
 from flattop.openplay import SEEDS, Choice, Offer, build, check_attacker, check_choice, draw_choice, load_phase, offer
 from flattop.orders import OrderError, Orders
-from flattop.replay import Moment, ReplayInfo, Shot, info, moment
+from flattop.replay import Moment, ReplayInfo, ShotList, info, moment
 from flattop.report import BattleReport, battle_report
 from flattop.resolve import (
     AutoResolver,
@@ -91,6 +91,7 @@ CREATE TABLE IF NOT EXISTS actions (
 );
 CREATE TABLE IF NOT EXISTS shots (
     game_id TEXT PRIMARY KEY REFERENCES games(id),
+    version INTEGER NOT NULL,
     shots_json TEXT NOT NULL
 );
 """
@@ -379,21 +380,27 @@ class Store:
 
             return [moment(s, launched_from) for s in recording.read(c, game_id, after)]
 
-    def shots(self, token: str) -> list[Shot]:
+    def shots(self, token: str) -> ShotList:
         with self._conn() as c:
-            game_id, _ = self._over(c, token)
-            r = c.execute("SELECT shots_json FROM shots WHERE game_id = ?", (game_id,)).fetchone()
-        return [Shot.model_validate(x) for x in json.loads(r["shots_json"])] if r else []
+            return self._shots(c, self._over(c, token)[0])
+
+    @staticmethod
+    def _shots(c: sqlite3.Connection, game_id: str) -> ShotList:
+        r = c.execute("SELECT version, shots_json FROM shots WHERE game_id = ?", (game_id,)).fetchone()
+        return ShotList(version=r["version"], shots=json.loads(r["shots_json"])) if r else ShotList()
 
     # --- writes -----------------------------------------------------------------------------------
 
-    def keep_shots(self, token: str, shots: list[Shot]) -> list[Shot]:
-        """Replace the list. All seats of a game share it."""
+    def keep_shots(self, token: str, new: ShotList) -> ShotList:
+        """Replace the list, if it is based on the newest one. All seats of a game share it."""
         with self._tx() as c:
             game_id, _ = self._over(c, token)
-            c.execute("INSERT OR REPLACE INTO shots (game_id, shots_json) VALUES (?, ?)",
-                      (game_id, json.dumps([x.model_dump(mode="json") for x in shots])))
-        return shots
+            if new.version != self._shots(c, game_id).version:
+                raise StoreError(409, "The shots changed on another page.")
+            kept = ShotList(version=new.version + 1, shots=new.shots)
+            c.execute("INSERT OR REPLACE INTO shots (game_id, version, shots_json) VALUES (?, ?, ?)",
+                      (game_id, kept.version, json.dumps(kept.model_dump(mode="json")["shots"])))
+        return kept
 
     def create(self, cfg: GameConfig) -> tuple[str, dict[Role, str]]:
         if cfg.mode is Mode.TWO_PLAYER and cfg.any_tabletop:

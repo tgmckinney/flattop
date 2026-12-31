@@ -3,25 +3,39 @@
 
 const Shots = {
   list: [],
+  version: null, // of the list on the server; null until it is here
   at: -1, // the shot that was shown last
   saving: Promise.resolve(),
   url: `/api/seats/${encodeURIComponent(seat)}/shots`,
 
   async load() {
-    try { this.list = await api(this.url); } catch (e) { toast(`The shots could not be loaded: ${e.message}`); }
+    try {
+      const { version, shots } = await api(this.url);
+      Object.assign(this, { version, list: shots, at: Math.min(this.at, shots.length - 1) });
+    } catch (e) { toast(`The shots could not be loaded: ${e.message}`); }
     this.show();
   },
-  /** Save the whole list. One save at a time, so that the newest list is the one that stays. */
+  /** Save the whole list. One save at a time, each with the list as it is then. */
   save() {
-    const body = JSON.stringify(this.list);
-    this.saving = this.saving.then(() => api(this.url, { method: "PUT", body })).then(() => {}, (e) => toast(`The shots are not saved: ${e.message}`));
+    this.saving = this.saving.then(async () => {
+      try {
+        this.version = (await api(this.url, { method: "PUT", body: JSON.stringify({ version: this.version, shots: this.list }) })).version;
+      } catch (e) {
+        if (e.status !== 409) return toast(`The shots are not saved: ${e.message}`);
+        await this.load();
+        toast("The shots changed on another page. The newest list is here now. Make your change again.");
+      }
+    });
   },
   /** What the page shows now. */
   now(name) {
     const { time, layout, format, truePositions } = Replay.state, { center, zoom } = Replay.camera;
     return { name, time: new Date(Math.round(time / 1000) * 1000).toISOString().slice(0, 19), lat: center[1], lon: wrapLon(center[0]), zoom, layout, format, true_positions: truePositions };
   },
-  change(edit) { edit(); this.save(); this.show(); },
+  change(edit) {
+    if (this.version === null) return toast("The shots are not loaded. Load them first.");
+    edit(); this.save(); this.show();
+  },
   add() { this.change(() => { this.list.push(this.now(`Shot ${this.list.length + 1}`)); this.at = this.list.length - 1; }); },
   replace(i) { this.change(() => { this.list[i] = this.now(this.list[i].name); this.at = i; }); },
   remove(i) { this.change(() => { this.list.splice(i, 1); if (this.at >= i) this.at--; }); },
@@ -61,9 +75,9 @@ const Shots = {
         button("↑", `Move ${n} up`, () => this.move(i, -1), i === 0), button("↓", `Move ${n} down`, () => this.move(i, 1), i === this.list.length - 1),
         button("Replace", `Replace ${n} with this picture`, () => this.replace(i)), button("Delete", `Delete ${n}`, () => this.remove(i)));
     }));
-    $("#shots").hidden = !this.list.length;
+    if (this.version === null) $("#shots").append(h("li", {}, h("span", {}, "The shots could not be loaded."), h("button", { type: "button", onclick: () => this.load() }, "Load the shots again")));
+    $("#shots").hidden = !$("#shots").childElementCount;
     this.mark();
-    if (Replay.maps.true) Replay.arrange(); // the list changes the room for the picture
   },
 };
 

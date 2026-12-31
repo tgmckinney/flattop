@@ -23,7 +23,9 @@ const hhmm = (t) => new Date(t).toISOString().slice(11, 16);
 const dayMonth = (t) => `${new Date(t).getUTCDate()} ${FULL_MONTHS[new Date(t).getUTCMonth()]}`;
 
 const Replay = {
-  info: null, moments: [], maps: {}, loaded: false, start: 0,
+  info: null, moments: [], maps: {}, start: 0,
+  loaded: false, stuck: false, waits: [500, 2000, 5000], // the waits before a failed part is asked for again
+  wanted: null, // a time that is not loaded yet
   state: { time: 0, layout: "both", format: "wide", truePositions: false, playing: false, speed: 10, clouds: false, places: false, stopAtReports: false, bare: false },
   camera: { center: [161, -8], zoom: 6 },
   gliding: null, // the camera move in progress
@@ -35,7 +37,10 @@ const Replay = {
   /** The only way to change the state or the camera. */
   set({ camera, ...patch }) {
     const before = { ...this.state };
-    if (patch.time != null) patch.time = Math.min(this.end, Math.max(this.start, patch.time));
+    if (patch.time != null) {
+      this.wanted = !this.loaded && patch.time > this.end ? patch.time : null;
+      patch.time = Math.min(this.end, Math.max(this.start, patch.time));
+    }
     Object.assign(this.state, patch);
     const is = (k) => this.state[k] !== before[k];
     if (camera) this.camera = { center: camera.center, zoom: Math.min(ZOOMS[1], Math.max(ZOOMS[0], camera.zoom)) };
@@ -65,6 +70,9 @@ const Replay = {
     for (const [k, m] of Object.entries(this.maps)) {
       if (maps[k]) m.place(maps[k], Math.log2(Math.min(maps[k][2], maps[k][3]) / sizes[0]), ratio, ZOOMS);
       else m.hide();
+      // A report must not run under the clock.
+      const b = maps[k], beside = b && clock[1] < b[1] + 240 && clock[1] + 145 > b[1] + 98 && clock[0] < b[0] + b[2] && clock[0] + 300 > b[0];
+      $(".note", m.el).style.maxWidth = beside ? `${clock[0] - b[0] - 48}px` : "";
     }
     this.busy = false;
     this.aim();
@@ -115,15 +123,20 @@ const Replay = {
     const mine = this.info.reports.filter((r) => r.sides.includes(side) && ms(r.time) <= t);
     if (!mine.length) return "";
     const at = mine.at(-1).time, rank = (r) => (NEWS.indexOf(r.kind) + 1 || NEWS.length + 1);
-    const best = mine.filter((r) => r.time === at).reduce((x, r) => (rank(r) < rank(x) ? r : x));
-    return `${hhmm(ms(at)).replace(":", "")} ${best.text}`;
+    const now = mine.filter((r) => r.time === at), best = now.reduce((x, r) => (rank(r) < rank(x) ? r : x));
+    const sunk = now.filter((r) => r.kind === "ship_sunk").map((r) => r.text.replace(/ (sinks|has sunk)\.$/, ""));
+    const text = sunk.length > 1 ? `${sunk.slice(0, -1).join(", ")} and ${sunk.at(-1)} sink.` : best.text;
+    return `${hhmm(ms(at)).replace(":", "")} ${text}`;
   },
   play() {
     let last = performance.now();
+    const run = (this.run = {}); // a second press of Play ends the first run
     const go = (now) => {
-      if (!this.state.playing) return;
+      if (!this.state.playing || this.run !== run) return;
       const from = this.state.time;
-      let to = from + ((now - last) / 1000) * this.state.speed * MIN, stop = to >= this.end;
+      let to = from + (Math.min(100, Math.max(0, now - last)) / 1000) * this.state.speed * MIN; // a browser stops the frames of a covered window: do not jump
+      let stop = this.loaded && to >= this.end;
+      to = Math.min(to, this.end);
       last = now;
       const next = this.state.stopAtReports && this.info.reports.map((r) => ms(r.time)).find((x) => x > from);
       if (next && next <= to) { to = next; stop = true; }
@@ -136,9 +149,8 @@ const Replay = {
   // --- start -----------------------------------------------------------------------------------
   async load() {
     const base = `/api/seats/${encodeURIComponent(seat)}/replay`;
-    const part = () => api(`${base}/moments?after=${this.moments.at(-1)?.tick ?? -1}`);
     this.info = await api(base);
-    this.moments = await part();
+    this.moments = await this.part();
     this.start = this.state.time = ms(this.moments[0].time);
     const { area, bases } = this.info;
     if (area) setMiddle(area.west + areaWidth(area) / 2);
@@ -152,12 +164,28 @@ const Replay = {
     Keys.start();
     Shots.load();
     addEventListener("resize", () => this.arrange());
-    for (let more = this.moments; more.length;) {
-      more = await part();
-      this.moments.push(...more);
+    new ResizeObserver(() => this.arrange()).observe($("#fit")); // the controls can take more or less room
+    this.more();
+  },
+  part() { return api(`/api/seats/${encodeURIComponent(seat)}/replay/moments?after=${this.moments.at(-1)?.tick ?? -1}`); },
+  /** Load the rest of the recording. The picture stays, whatever happens. */
+  async more() {
+    this.stuck = false;
+    Controls.show();
+    for (let tries = 0; !this.loaded;) {
+      try {
+        const next = await this.part();
+        tries = 0;
+        this.moments.push(...next);
+        this.loaded = !next.length;
+        if (this.wanted != null) this.set({ time: this.wanted });
+      } catch {
+        if (tries === this.waits.length) { this.stuck = true; break; }
+        await new Promise((r) => setTimeout(r, this.waits[tries++]));
+      }
       Controls.show();
     }
-    this.loaded = true;
+    Controls.show();
   },
   /** The first picture: the box around everything at the start. */
   opening() {
@@ -190,6 +218,7 @@ const Controls = {
         button("Previous shot", () => Shots.previous(), "Key Page Up"), button("Next shot", () => Shots.next(), "Key Page Down"),
         h("span", { class: "small muted" }, "Keys: Space play, ← → 10 min (with Shift 1 h), Page Up and Page Down shots, T switch layout, 1 to 5 layouts, P true positions, H controls")),
       h("ol", { id: "shots", hidden: true }),
+      h("div", { id: "loading", class: "row small", role: "status", hidden: true }, this.loading = h("span", {}), this.again = button("Try again", () => Replay.more())),
       h("div", { class: "row small muted" },
         !Replay.info.from_start && h("span", { id: "from" }, `The recording starts at ${dayMonth(Replay.start)}, ${hhmm(Replay.start)}.`),
         h("a", { href: `/?seat=${encodeURIComponent(seat)}` }, "Back to the game"), h("span", {}, MAP_CREDITS),
@@ -200,7 +229,10 @@ const Controls = {
     Replay.changed.push(() => this.show());
   },
   show() {
-    const s = Replay.state;
+    const s = Replay.state, to = `${dayMonth(Replay.end)}, ${hhmm(Replay.end)}`;
+    $("#loading").hidden = Replay.loaded;
+    this.again.hidden = !Replay.stuck;
+    this.loading.textContent = Replay.stuck ? `The replay is loaded only to ${to}.` : `The replay is loading. It is here to ${to}.`;
     this.play.textContent = s.playing ? "Pause" : "Play";
     Object.assign(this.slider, { min: Replay.start, max: Replay.end });
     this.slider.value = s.time;

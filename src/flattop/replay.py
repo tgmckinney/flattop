@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import datetime
-from typing import Annotated, Literal
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -104,7 +104,12 @@ class Shot(BaseModel):
     true_positions: bool
 
 
-Shots = Annotated[list[Shot], Field(max_length=MAX_SHOTS)]
+
+class ShotList(BaseModel):
+    """The shots of a game. `version` goes up with each change; a change must name the version that it is based on."""
+
+    version: int = Field(default=0, ge=0)
+    shots: list[Shot] = Field(default=[], max_length=MAX_SHOTS)
 
 
 # --- moments -------------------------------------------------------------------------------------

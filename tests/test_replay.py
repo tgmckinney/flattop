@@ -56,7 +56,7 @@ def all_moments(api: TestClient, seat: str) -> list[list[dict]]:
 
 def refused(api: TestClient, seat: str) -> None:
     for r in (api.get(f"/api/seats/{seat}/replay"), api.get(f"/api/seats/{seat}/replay/moments"),
-              api.get(f"/api/seats/{seat}/shots"), api.put(f"/api/seats/{seat}/shots", json=[SHOT])):
+              api.get(f"/api/seats/{seat}/shots"), api.put(f"/api/seats/{seat}/shots", json={"version": 0, "shots": [SHOT]})):
         assert r.status_code == 409, r.text
         assert r.json()["detail"] == "The replay is available when the scenario ends and no battle awaits a result."
 
@@ -220,9 +220,12 @@ def test_shots_are_kept_and_shared(api, db):
     s.time = s.end
     put_state(db, seats["allied"], s)
     a, j = (f"/api/seats/{seats[r]}/shots" for r in ("allied", "japan"))
-    assert api.get(a).json() == []
-    assert api.put(a, json=[SHOT, {**SHOT, "name": "Second"}]).status_code == 200
-    assert api.get(j).json() == [SHOT, {**SHOT, "name": "Second"}]
+    assert api.get(a).json() == {"version": 0, "shots": []}
+    kept = {"version": 1, "shots": [SHOT, {**SHOT, "name": "Second"}]}
+    assert api.put(a, json={**kept, "version": 0}).json() == kept
+    assert api.get(j).json() == kept
     for bad in ([SHOT] * 201, [{**SHOT, "name": "x" * 81}], [{**SHOT, "name": ""}], [{**SHOT, "layout": "side"}]):
-        assert api.put(a, json=bad).status_code == 422
-    assert len(api.get(a).json()) == 2
+        assert api.put(a, json={"version": 1, "shots": bad}).status_code == 422
+    old = api.put(j, json={"version": 0, "shots": []})  # from a page that has not seen the newest list
+    assert (old.status_code, old.json()["detail"]) == (409, "The shots changed on another page.")
+    assert api.get(a).json() == kept
