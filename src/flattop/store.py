@@ -34,9 +34,10 @@ from flattop.engine import (
 )
 from flattop.forecast import DeckForecast, forecast
 from flattop.geo import Pos, distance_nm
-from flattop.model import Deck, EngagementResult, GameState, Side, SurfaceResult
+from flattop.model import Deck, EngagementResult, GameState, Side, StrikeMission, SurfaceResult
 from flattop.openplay import SEEDS, Choice, Offer, build, check_attacker, check_choice, draw_choice, load_phase, offer
 from flattop.orders import OrderError, Orders
+from flattop.replay import Moment, ReplayInfo, Shot, info, moment
 from flattop.report import BattleReport, battle_report
 from flattop.resolve import (
     AutoResolver,
@@ -87,6 +88,10 @@ CREATE TABLE IF NOT EXISTS actions (
     role TEXT NOT NULL,
     kind TEXT NOT NULL,
     payload_json TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS shots (
+    game_id TEXT PRIMARY KEY REFERENCES games(id),
+    shots_json TEXT NOT NULL
 );
 """
 
@@ -348,11 +353,47 @@ class Store:
         """Both sides in full. Safe only when no more orders are possible."""
         with self._conn() as c:
             _, _, cfg, _, state = self._load(c, token)
-        if state.time < state.end or state.pending:
-            raise StoreError(409, "The report is available when the scenario ends and no battle awaits a result.")
+        self._check_over(state, "report")
         return battle_report(state, state.start_air or load_scenario(cfg.scenario).start_air)
 
+    def replay(self, token: str) -> ReplayInfo:
+        with self._conn() as c:
+            game_id, state = self._over(c, token)
+            first = recording.read(c, game_id, limit=1)
+        if not first:
+            raise StoreError(404, "This game ended before the game recorded its turns. It has no replay.")
+        return info(first[0], state)
+
+    def moments(self, token: str, after: int) -> list[Moment]:
+        """The next part of the replay. Empty at the end."""
+        with self._conn() as c:
+            game_id, _ = self._over(c, token)
+            left_from: dict[str, Pos] = {}
+
+            def launched_from(m: StrikeMission) -> Pos:
+                if m.id not in left_from:
+                    then = recording.at(c, game_id, m.launched_at)
+                    src = then.unit(m.source_id) if then else None
+                    left_from[m.id] = src.pos if src else m.aim
+                return left_from[m.id]
+
+            return [moment(s, launched_from) for s in recording.read(c, game_id, after)]
+
+    def shots(self, token: str) -> list[Shot]:
+        with self._conn() as c:
+            game_id, _ = self._over(c, token)
+            r = c.execute("SELECT shots_json FROM shots WHERE game_id = ?", (game_id,)).fetchone()
+        return [Shot.model_validate(x) for x in json.loads(r["shots_json"])] if r else []
+
     # --- writes -----------------------------------------------------------------------------------
+
+    def keep_shots(self, token: str, shots: list[Shot]) -> list[Shot]:
+        """Replace the list. All seats of a game share it."""
+        with self._tx() as c:
+            game_id, _ = self._over(c, token)
+            c.execute("INSERT OR REPLACE INTO shots (game_id, shots_json) VALUES (?, ?)",
+                      (game_id, json.dumps([x.model_dump(mode="json") for x in shots])))
+        return shots
 
     def create(self, cfg: GameConfig) -> tuple[str, dict[Role, str]]:
         if cfg.mode is Mode.TWO_PLAYER and cfg.any_tabletop:
@@ -495,6 +536,17 @@ class Store:
             self._log(c, game_id, role, "resolve", {"engagement": engagement_id,
                                                     "result": result.model_dump(mode="json")})
         return self.seat(token)[3]
+
+    @staticmethod
+    def _check_over(state: GameState, what: str) -> None:
+        if state.time < state.end or state.pending:
+            raise StoreError(409, f"The {what} is available when the scenario ends and no battle awaits a result.")
+
+    def _over(self, c: sqlite3.Connection, token: str) -> tuple[str, GameState]:
+        """The game of this seat, only when it is over: a replay shows both sides."""
+        game_id, _, _, _, state = self._load(c, token)
+        self._check_over(state, "replay")
+        return game_id, state
 
     @staticmethod
     def _check_open(state: GameState) -> None:

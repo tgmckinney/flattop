@@ -15,6 +15,7 @@ from flattop.model import Cause, Doctrine, EngagementResult, GameState, Pending,
 from flattop.openplay import Choice, Offer, PhaseInfo, list_phases, load_phase, offer
 from flattop.orders import Orders
 from flattop.places import Place, SourcedPlace, near, places
+from flattop.replay import Moment, ReplayInfo, Shot, Shots
 from flattop.report import BattleReport
 from flattop.scenario import list_scenarios, load_scenario
 from flattop.score import Score, score
@@ -192,6 +193,22 @@ def create_app(db_path: str | None = None) -> FastAPI:
     @app.get("/api/seats/{token}/report")
     def report(token: str) -> BattleReport:
         return store.report(token)
+
+    @app.get("/api/seats/{token}/replay")
+    def replay(token: str) -> ReplayInfo:
+        return store.replay(token)
+
+    @app.get("/api/seats/{token}/replay/moments")
+    def replay_moments(token: str, after: int = -1) -> list[Moment]:
+        return store.moments(token, after)
+
+    @app.get("/api/seats/{token}/shots")
+    def shots(token: str) -> list[Shot]:
+        return store.shots(token)
+
+    @app.put("/api/seats/{token}/shots")
+    def keep_shots(token: str, body: Shots) -> list[Shot]:
+        return store.keep_shots(token, body)
 
     @app.get("/api/seats/{token}/actions")
     def actions(token: str) -> list[dict]:
