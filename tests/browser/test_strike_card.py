@@ -635,3 +635,133 @@ def test_no_step_cuts_its_word(start, planes):
     fill_strike(page, "Enterprise", SBD=planes)
     legs = card(page).locator(".leg").evaluate_all("(e) => e.map((x) => [x.textContent, x.scrollWidth > x.clientWidth])")
     assert "Fly" in [text for text, _ in legs] and not any(cut for _, cut in legs), legs
+
+
+# --- found by the review -----------------------------------------------------------------------------
+
+
+def second_contact(s: GameState) -> GameState:
+    report(s, "KB", off=30, id_="A-C8")
+    return s
+
+
+def open_sent(page: Page, id_: str = "A-K1") -> None:
+    page.locator(".event", has_text=id_).first.click()
+    settled(page)
+
+
+def pressed(page: Page) -> str:
+    return card(page).get_by_role("group", name="When ready").locator("[aria-pressed=true]").inner_text()
+
+
+def test_a_new_target_on_the_card_leaves_the_old_contact_free(start):
+    page = start(second_contact(morning()))
+    open_strike(page, "A-C9", by="Saratoga")
+    card(page).get_by_label("Target", exact=True).select_option("A-C8")
+    page.get_by_role("button", name="Close", exact=True).click()
+    open_strike(page, "A-C9")
+    expect(card(page).get_by_label("Target", exact=True)).to_have_value("A-C9")
+
+
+def test_a_new_target_keeps_the_carrier_of_the_order(start):
+    page = start(second_contact(morning()))
+    open_strike(page, "A-C9", by="Saratoga")
+    fill_strike(page, "Saratoga", SBD=10)
+    card(page).get_by_label("Target", exact=True).select_option("A-C8")
+    settled(page)
+    ready(page)
+    settled(page)
+    expect(card(page).locator(".who[aria-checked=true]")).to_contain_text("Saratoga")
+    ready(page)
+    [o] = sent(page)["strikes"]
+    assert (o["contact_id"], o["parts"]) == ("A-C8", {"Saratoga": {"SBD": 10}})
+
+
+@pytest.mark.parametrize("first", ["target", "launch"])
+def test_launch_now_goes_to_the_new_target(start, first):
+    s = second_contact(strike(morning(), 60, 12, "deck"))
+    page = start(s)
+    open_sent(page)
+    steps = {"target": lambda: card(page).get_by_label("Target", exact=True).select_option("A-C8"),
+             "launch": lambda: card(page).get_by_role("button", name="Launch 12 now").click()}
+    steps.pop(first)()
+    next(iter(steps.values()))()
+    got = sent(page)["decks"]
+    r = step(s, {US: Orders.model_validate({"decks": got})}, minutes=30, resolver=AUTO)
+    assert [m.contact_id for m in r.state.strikes] == ["A-C8"]
+
+
+def test_a_refused_target_shows_on_the_card_of_a_sent_strike(start):
+    s = strike(morning(), 40)
+    page = start(s)
+    open_sent(page)
+    card(page).get_by_label("Target", exact=True).select_option("point")
+    aim_on_map(page, destination(s.tf("TF16").pos, 320, 420))
+    settled(page)
+    expect(card(page).get_by_role("alert")).to_contain_text("strike radius 200 nm")
+    expect(card(page).locator(".sub").first).to_contain_text("a point at")
+    expect(card(page).get_by_text("Good chance")).to_have_count(0)
+
+
+def test_another_wrong_order_does_not_hide_a_change_of_a_sent_strike(start):
+    page = start(second_contact(strike(morning(), 40)))
+    open_sent(page)
+    page.evaluate("S.draft.cap = [{ unit_id: 'TF16', ship: 'Enterprise', fighters: 500 }]; render()")
+    card(page).get_by_role("button", name="Hold on deck").click()
+    card(page).get_by_label("Target", exact=True).select_option("A-C8")
+    settled(page)
+    assert pressed(page) == "Hold on deck"
+    expect(card(page).get_by_label("Target", exact=True)).to_have_value("A-C8")
+    expect(card(page).locator(".times")).to_contain_text("then it waits")
+    expect(card(page).get_by_role("alert")).to_have_count(0)
+
+
+def test_the_card_shows_the_orders_of_the_carrier_that_still_works(start):
+    s = two_ships(40, "below")
+    ship = next(c for c in s.tf("KB").carriers if c.name == "Shokaku")
+    ship.damage = ship.ratings.deck_out_at
+    s = step(s, {}, minutes=10, resolver=AUTO).state
+    page = start(s, side="japan")
+    open_sent(page, "J-K1")
+    card(page).get_by_role("button", name="Hold on deck").click()
+    settled(page)
+    assert pressed(page) == "Hold on deck"
+
+
+@pytest.mark.parametrize("button", ["Hold below", "Launch 12 now"])
+def test_a_change_keeps_a_sister_standing_down(start, button):
+    page = start(two_ships(50, "deck"), side="japan")
+    page.evaluate("giveStrikeOrder('J-K1', { action: 'stand_down' }, 'Shokaku')")
+    page.evaluate("Strike.openId('J-K1')")
+    card(page).get_by_role("button", name=re.compile("Launch .* now" if "now" in button else button)).click()
+    got = [(o["ship"], o["action"]) for o in sent(page)["decks"]]
+    assert ("Shokaku", "stand_down") in got and len(got) == 2 and all(ship == "Zuikaku" for ship, a in got if a != "stand_down")
+
+
+def test_the_keyboard_stays_in_the_list_of_carriers(start):
+    page = start()
+    open_strike(page, by="Enterprise")
+    card(page).locator(".who", has_text="Saratoga").focus()
+    page.keyboard.press("Space")
+    settled(page)
+    expect(card(page).locator(".who", has_text="Saratoga")).to_be_focused()
+
+
+def test_the_row_of_another_drafted_strike_opens_it(start):
+    page = start()
+    for name in ("Enterprise", "Saratoga"):
+        open_strike(page, by=name)
+        fill_strike(page, name, SBD=12)
+        ready(page)
+    for name in ("Enterprise", "Saratoga"):  # from each card to the other
+        settled(page)
+        card(page).locator(".who", has_text=name).click()
+        settled(page)
+        expect(card(page).locator(".who[aria-checked=true]")).to_contain_text(name)
+
+
+def test_the_order_list_uses_the_words_of_the_buttons(start):
+    page = start(strike(morning(), 40))
+    open_sent(page)
+    card(page).get_by_role("button", name="Hold below").click()
+    expect(orders(page)).to_contain_text("Enterprise: hold below")

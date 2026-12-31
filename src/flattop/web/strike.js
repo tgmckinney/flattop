@@ -7,6 +7,7 @@ const CHANCE = { good: "Good chance to find them", fair: "Fair chance to find th
 const LEG = { arm: "Arm", up: "Up", turn: "Turn", launch: "Launch", fly: "Fly" };
 const BAR_PX = 330; // the bar on a narrow phone: a step shows its word only where it fits
 const hours = (min) => (min < 60 ? `${min} min` : `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ""}`);
+const sentence = (s) => capital(s.endsWith(".") ? s : `${s}.`);
 const andList = (names) => names.join(names.length > 2 ? ", " : " and ");
 const canStrikeWith = (k) => S.d.types[k]?.strike_radius_nm > 0;
 
@@ -55,8 +56,15 @@ const Strike = {
     this.back = null;
   },
   exists: (id) => !!Strike.parts(id).length || S.d.strikes.some((m) => m.id === id),
-  /** The carriers that prepare this strike, with the crew's strike and the one that the draft makes of it. */
-  parts: (id) => (id ? S.d.tfs : []).filter(mine).flatMap((tf) => tf.ships.filter((s) => s.deck?.strike?.id === id).map((ship) => ({ tf, ship, prep: ship.deck.strike, draft: Decks.of(ship.name).deck.strike ?? ship.deck.strike }))),
+  /** The carriers that prepare this strike, with the crew's strike and what the player's own orders make of it. */
+  parts(id) {
+    const all = (id ? S.d.tfs : []).filter(mine).flatMap((tf) => tf.ships.filter((s) => s.deck?.strike?.id === id).map((ship) => ({ tf, ship, prep: ship.deck.strike })));
+    const { change, down } = strikeOrders(all.map((x) => x.ship.name)), aimed = change?.contact_id || change?.aim;
+    return all.map((x) => ({ ...x, draft: { ...x.prep, ...(aimed && { contact_id: change.contact_id, aim: change.aim }), ...(change?.when && { when: change.when }),
+      standing_down: x.prep.standing_down || down.has(x.ship.name) } }));
+  },
+  /** The part that speaks for the strike: a carrier that stands down gets no more changes. */
+  lead: (parts) => parts.find((x) => !x.draft.standing_down) ?? parts[0],
 
   /** The game or the draft changed: show what the strike has become, or close. */
   check() {
@@ -115,9 +123,13 @@ const Strike = {
     const send = (body) => api(`/api/seats/${seat}/preview`, { method: "POST", body: JSON.stringify(body), signal: AbortSignal.timeout(PREVIEW_TIMEOUT_MS) });
     try {
       // Another order in the draft can be wrong. Its error shows with the orders; the card still gets its figures.
-      const got = await send({ ...draft, card }).catch((err) => (err.status === 422 ? send({ card }) : Promise.reject(err)));
+      const names = this.parts(this.at.id).map((x) => x.ship.name), own = draft.decks.filter((o) => names.includes(o.ship) && !STANDING.includes(o.action));
+      const refused = (err) => (err.status === 422 ? err : Promise.reject(err));
+      let got = await send({ ...draft, card }).catch(refused);
+      if (got instanceof Error) got = await send({ decks: own, card }).catch(refused);
       if (mine !== this.newest || !this.at) return;
-      Object.assign(this, { answer: got.card, stale: false, failed: false });
+      const error = got instanceof Error ? got.message : null; // the change of this strike is what is wrong
+      Object.assign(this, { answer: error ? { plan: null, launchers: [], error } : got.card, stale: false, failed: false });
       if (this.at.form) this.fill(this.at.form);
     } catch {
       if (mine !== this.newest || !this.at) return;
@@ -150,6 +162,7 @@ const Strike = {
     const { at } = this;
     if (at.id) return value === "point" ? pickOnMap("aim") : this.give({ contact_id: value, aim: null });
     const f = at.form;
+    if (!at.order) this.forms.delete(f.target);
     f.target = value;
     if (value === "none" && f.when === "launch") f.when = "below";
     if (!at.order) this.forms.set(value, f);
@@ -170,7 +183,7 @@ const Strike = {
     } else {
       S.draft.strikes.push(o);
       this.forms.delete(at.form.target); // the next strike starts new, and another cannot use these carriers
-      for (const f of this.forms.values()) {
+      for (const f of this.forms.values()) { // the card's own form is not here
         f.ships = f.ships.filter((s) => !o.parts?.[s]);
         if (o.parts && !f.ships.length) f.unit = null;
       }
@@ -201,7 +214,7 @@ const Strike = {
   },
   targetPicker(value, { none = true } = {}) {
     const all = [...S.d.contacts.map((c) => [c.id, `${c.id}: ${c.description}`]), ["point", "Point on the map"], (none || value === "none") && ["none", "No target yet"]].filter(Boolean);
-    const p = this.at.id ? this.parts(this.at.id)[0]?.draft.aim : this.at.form.aim;
+    const p = this.at.id ? this.lead(this.parts(this.at.id))?.draft.aim : this.at.form.aim;
     return h("div", { class: "row" }, h("label", {}, "Target ", h("select", { "aria-label": "Target", onchange: (e) => this.setTarget(e.target.value) },
       all.map(([v, t]) => h("option", { value: v, selected: v === value }, t)))),
       value === "point" && [h("span", { class: "small" }, p ? fmtPos(p) : ""), h("button", { onclick: () => pickOnMap("aim") }, p ? "Move the point" : "Pick the point")]);
@@ -222,7 +235,7 @@ const Strike = {
   foot(plan) {
     const { at } = this, f = at.form, base = f.unit && !isTf(unit(f.unit)), refused = !this.stale && plan?.error;
     const off = !this.order() || (f.target === "point" && !f.aim) || !!refused || (base && f.target === "none");
-    return h("div", { class: "foot" }, refused && h("p", { class: "hit", role: "alert" }, capital(plan.error.endsWith(".") ? plan.error : `${plan.error}.`)),
+    return h("div", { class: "foot" }, refused && h("p", { class: "hit", role: "alert" }, sentence(plan.error)),
       h("div", { class: "row" }, h("button", { class: "primary", disabled: off, onclick: () => this.add() }, at.order ? "Update strike" : base ? "Launch strike" : "Ready strike"),
         at.order && h("button", { onclick: () => { S.draft.strikes = S.draft.strikes.filter((o) => o !== at.order); render(); } }, "Remove")));
   },
@@ -234,8 +247,10 @@ const Strike = {
       const drafted = !x.why_not?.includes("closed") && x.strike_id && !this.exists(x.strike_id);
       const nm = own.distance_nm != null && `${Math.round(own.distance_nm)} nm`, reach = own.in_reach == null ? "" : own.in_reach ? "In reach" : "Too far";
       return h("button", { class: `who ${on ? "on" : ""}`, role: "checkbox", "aria-checked": String(on), disabled: !!x.why_not && !x.strike_id,
-        onclick: () => { if (x.strike_id) return this.openId(x.strike_id); this.pick(x); render(); } },
-      h("i"), h("span", {}, x.name, x.why_not && h("small", {}, drafted ? "Its strike is not sent yet." : x.why_not)), h("span", {}, nm || ""), h("span", { class: own.in_reach ? "ok" : "hit" }, reach));
+        "aria-label": x.name, "aria-describedby": `who-${x.name}`,
+        onclick: () => { if (drafted) return this.openOrder(S.draft.strikes.find((o) => o.parts?.[x.ship])); if (x.strike_id) return this.openId(x.strike_id); this.pick(x); render(); } },
+      h("i"), h("span", {}, x.name, x.why_not && h("small", {}, drafted ? "Its strike is not sent yet." : x.why_not)), h("span", {}, nm || ""), h("span", { class: own.in_reach ? "ok" : "hit" }, reach),
+      h("span", { id: `who-${x.name}`, hidden: true }, [nm, reach, x.why_not && (drafted ? "Its strike is not sent yet." : x.why_not)].filter(Boolean).join(". ")));
     };
     return [h("h4", {}, "Who launches?"), h("div", { class: "whos", role: "group", "aria-label": "Who launches" }, launchers.map(row))];
   },
@@ -289,7 +304,7 @@ const Strike = {
       if (m.phase !== "outbound") return [what, h("p", { class: "big" }, m.return_at ? `On the way home. Back at ${hhmm(m.return_at)}.` : "Over the target. The battle waits for its result.")];
       return [what, h("p", { class: "big" }, `Over the target at ${hhmm(m.arrive_at)}`), plan && this.report(plan), h("p", { class: "sub" }, "The strike cannot change its target now.")];
     }
-    const p = parts[0].draft, air = airText(addAir(...parts.map((x) => x.prep.aircraft))), busy = parts.some((x) => x.prep.launching);
+    const p = this.lead(parts).draft, air = airText(addAir(...parts.map((x) => x.prep.aircraft))), busy = parts.some((x) => x.prep.launching);
     const head = h("div", { class: "sub" }, `${air} against ${p.contact_id ?? (p.aim ? `a point at ${fmtPos(p.aim)}` : "no target yet")}.`);
     if (busy) return [head, h("p", { class: "big" }, "The planes are taking off."), plan && this.figures(plan, "launch")];
     if (parts.every((x) => x.draft.standing_down)) return [head, h("p", { class: "big" }, "The strike stands down. Its planes are unarmed below.")];
@@ -297,7 +312,7 @@ const Strike = {
     const contact = p.contact_id && c(p.contact_id);
     return [head, contact && this.reportText(contact), launchNow(id), this.targetPicker(p.contact_id ?? (p.aim ? "point" : "none"), { none: false }),
       h("h4", {}, "When ready"), launchControl(p.when, (when) => this.give({ when }), { launch: !p.contact_id && !p.aim }),
-      plan && this.figures(plan, p.when),
+      this.answer?.error && !this.stale && h("p", { class: "hit", role: "alert" }, sentence(this.answer.error)), plan && this.figures(plan, p.when),
       danger.length > 0 && h("div", { class: "deck-warn" }, h("b", {}, "If she is hit now"), danger.map((t) => h("p", {}, t))),
       h("div", { class: "row" }, h("button", { onclick: () => this.give({ action: "stand_down" }) }, "Stand down"))];
   },
@@ -330,9 +345,9 @@ function launchControl(when, pick, off = {}) {
 
 /** The main button of a strike with planes on deck. */
 function launchNow(id) {
-  const parts = Strike.parts(id), up = parts.reduce((n, x) => n + (deckOpen(x.ship) ? count(x.prep.up) : 0), 0), p = parts[0]?.prep;
+  const parts = Strike.parts(id), up = parts.reduce((n, x) => n + (deckOpen(x.ship) && !x.draft.standing_down ? count(x.prep.up) : 0), 0), p = Strike.lead(parts)?.draft;
   if (!up || !S.d.isDay || !(p.contact_id || p.aim) || p.launching) return null;
-  const on = parts.some((x) => S.draft.decks.some((o) => o.ship === x.ship.name && o.action === "launch_now"));
+  const on = strikeOrders(parts.map((x) => x.ship.name)).now;
   return h("button", { class: `primary launch-now ${on ? "on" : ""}`, "aria-pressed": String(on), onclick: () => giveStrikeOrder(id, { action: "launch_now" }) }, `Launch ${up} now`);
 }
 
@@ -342,22 +357,32 @@ function launchNow(id) {
  */
 function giveStrikeOrder(id, { action = "retarget", ...change }, only = null) {
   const parts = Strike.parts(id), names = parts.map((x) => x.ship.name), able = parts.filter((x) => !x.prep.launching && !x.prep.standing_down);
-  const old = S.draft.decks.find((o) => names.includes(o.ship) && o.action === "retarget");
-  S.draft.decks = S.draft.decks.filter((o) => !names.includes(o.ship) || STANDING.includes(o.action) || (only && o.ship !== only));
-  const push = (x, order) => S.draft.decks.push({ tf_id: x.tf.id, ship: x.ship.name, ...order });
+  let { change: order, now, down } = strikeOrders(names);
   if (action === "stand_down") {
-    for (const x of able) if (!only || x.ship.name === only) push(x, { action });
-    const sister = able.find((x) => x.ship.name !== only); // it passes on the change that the ship had
-    if (only && sister && old?.ship === only) push(sister, { ...old, ship: sister.ship.name });
-  } else if (action === "launch_now") {
-    const x = able.find((x) => deckOpen(x.ship) && count(x.prep.up));
-    if (x) push(x, { action });
+    for (const x of able) if (!only || x.ship.name === only) down.add(x.ship.name);
   } else {
-    const x = able.find((x) => deckOpen(x.ship)) ?? able[0], o = { action, ...(old && { contact_id: old.contact_id, aim: old.aim, when: old.when }), ...change };
-    o.contact_id ??= null; o.aim ??= null; o.when ??= x?.prep.when;
-    if (x && (o.contact_id || o.aim || o.when !== x.prep.when)) push(x, o);
+    if (able.every((x) => down.has(x.ship.name))) down.clear(); // the player wants the strike after all
+    if (action === "launch_now") {
+      now = true;
+      order = { ...order, when: null }; // a hold would keep the planes that must go
+    } else {
+      order = { ...order, ...change };
+      if (change.when) now = false;
+    }
   }
+  const work = able.filter((x) => !down.has(x.ship.name)), first = work.find((x) => deckOpen(x.ship)) ?? work[0], up = work.find((x) => deckOpen(x.ship) && count(x.prep.up));
+  S.draft.decks = S.draft.decks.filter((o) => !names.includes(o.ship) || STANDING.includes(o.action));
+  const push = (x, o) => S.draft.decks.push({ tf_id: x.tf.id, ship: x.ship.name, ...o });
+  const when = order?.when ?? first?.prep.when;
+  if (first && order && (order.contact_id || order.aim || when !== first.prep.when)) push(first, { action: "retarget", contact_id: order.contact_id ?? null, aim: order.aim ?? null, when });
+  if (now && up) push(up, { action: "launch_now" }); // after the new target
+  for (const x of able) if (down.has(x.ship.name)) push(x, { action: "stand_down" });
   render();
+}
+/** What the draft holds for the strike of these carriers: the change, "launch now", and who stands down. */
+function strikeOrders(names) {
+  const of = (action) => S.draft.decks.filter((o) => names.includes(o.ship) && o.action === action);
+  return { change: of("retarget").at(-1), now: of("launch_now").length > 0, down: new Set(of("stand_down").map((o) => o.ship)) };
 }
 
 /** The button on a force or a deck that starts a strike, or opens the one that is there. */

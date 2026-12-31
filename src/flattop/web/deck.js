@@ -143,7 +143,7 @@ const DECK_WORDS = { launch_now: "launch what is on deck", clear: "clear the dec
 function deckOrderText(o) {
   if (o.action !== "retarget") return `${o.ship}: ${DECK_WORDS[o.action]}`;
   const target = o.contact_id ? `target ${o.contact_id}` : o.aim ? `target ${fmtPos(o.aim)}` : "";
-  return `${o.ship}: ${[target, { launch: "launch when ready", deck: "wait on deck", below: "wait below" }[o.when]].filter(Boolean).join(", ")}`;
+  return `${o.ship}: ${[target, WHEN[o.when]?.toLowerCase()].filter(Boolean).join(", ")}`;
 }
 /** One order for the strike and one standing order for each ship: a new one replaces the old one. */
 function giveDeckOrder(tf, ship, order) {
@@ -158,7 +158,7 @@ function deckOrders(tf, ship) {
   const drafted = S.draft.decks.findLast((o) => o.ship === ship.name && STANDING.includes(o.action));
   const landings = drafted ? drafted.action === "landings_first" : ship.deck.landings_first;
   const rule = (text, on, action) => h("button", { class: `deck-button ${on ? "on" : ""}`, "aria-pressed": String(on), onclick: () => giveDeckOrder(tf, ship, { action }) }, text);
-  const now = Decks.of(ship.name).deck.strike, can = p && !p.launching && !p.standing_down;
+  const now = p && Strike.lead(Strike.parts(p.id))?.draft, can = p && !p.launching && !p.standing_down;
   return h("div", { class: "deck-orders" }, can && [launchNow(p.id), h("div", { class: "small" }, "When ready"),
       launchControl((now ?? p).when, (when) => giveStrikeOrder(p.id, { when }), { launch: !(now ?? p).contact_id && !(now ?? p).aim }),
       h("div", { class: "row" }, h("button", { class: "deck-button", onclick: () => giveStrikeOrder(p.id, { action: "stand_down" }, ship.name) }, `Stand down ${ship.name}`))],
@@ -275,7 +275,7 @@ function deckDrawing(ship, d) {
 function hangar(d) {
   const p = d.strike, left = p ? Object.fromEntries(Object.entries(p.aircraft).map(([k, n]) => [k, n - (p.up[k] ?? 0)])) : {};
   const arming = p && p.armed_at > S.d.time, scouts = addAir(...d.scouts.map((q) => ({ [q.aircraft]: q.count - q.up })));
-  const groups = [[onTheWay(d) ? {} : left, "armed", p?.standing_down ? "Armed, standing down" : !arming ? "Armed" : p.when === "below" ? "Arming, then wait below" : "Arming"],
+  const groups = [[onTheWay(d) ? {} : left, "armed", p?.standing_down ? "Armed, standing down" : !arming ? "Armed" : p.when === "below" ? "Arming, then hold below" : "Arming"],
     [scouts, "scouts", "Scouts that wait to launch"], [d.below, "below", "Not armed"]];
   return h("div", { class: "hangar" }, h("h3", {}, `Below: ${count(d.below) + (onTheWay(d) ? 0 : count(left)) + count(scouts)}`),
     groups.filter(([air]) => count(air)).map(([air, state, word]) => h("div", {}, h("p", { class: "small" }, `${word}: ${airText(air)}`),
