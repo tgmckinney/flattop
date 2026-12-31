@@ -1,6 +1,6 @@
 # Game recording and replay
 
-Status: draft, waits for the user's approval. First of five projects that the user listed on 2026-12-30.
+Status: draft, waits for the user's approval. Checked once by a fresh reviewer. First of five projects that the user listed on 2026-12-30.
 
 Items marked **(call)** are the author's decisions, open to correction. Everything else was agreed in conversation or is a fact about the code.
 
@@ -26,7 +26,7 @@ The story to tell is the difference between what each side believed and what was
 - Video files made by the game. This can come later, on top of this page.
 - Voice, music, captions, period images: OBS and the video editor do these.
 - A replay of the command column, the flight deck view and the forces page. The recording holds all their data, so a later version can add them.
-- A vertical canvas in OBS. That is work in `obs-kit`.
+- Vertical versions of the `obs-kit` scenes, such as a camera beside the map in a Short.
 - Turns played before this ships.
 
 ## Anti-goals
@@ -56,7 +56,7 @@ The story to tell is the difference between what each side believed and what was
 
 ## Recording
 
-- The engine already works in steps of 10 minutes. After each step, the state is saved: compressed, without the log, one row for each game and step. `step()` gets an optional callback for this; it has no other effect.
+- The engine already works in steps of 10 minutes. After each step, the state is saved: compressed, without the log, one row for each game and step. `step()` gets an optional callback for this; it has no other effect. The only other engine change is the facts for reports (see below).
 - The state at the start of the game is saved too: at creation, or in open play when both sides are ready.
 - A tabletop result changes the state without a new step. It replaces the row of that step.
 - All rows are written in the transaction that saves the turn, so a turn and its recording cannot disagree.
@@ -104,9 +104,13 @@ In the tall format the maps stack: Allied above Japanese with the clock on the l
 - **True map:** all forces, bases and strikes of both sides, and each contact joined to its force.
 - **"Show true positions"** adds outlines of the enemy's real forces, and the joining lines, to the two side maps. It is off at first.
 - Forces under a cloud, clouds and place names follow the map page. Clouds and small place names are off at first **(call)**, because they hide things at video size.
-- Reports are short sentences for a viewer, without contact numbers or coordinates: "Strike from *Shokaku* finds nothing" **(call)**. They come from the event's kind and references, not from cutting its text.
+- Reports are short sentences for a viewer, without contact numbers or coordinates: "Strike from *Shokaku* finds nothing" **(call)**. They are built from facts stored with the event, not by cutting its text.
+  - Today most events carry no such facts. The engine will add them (which strike, which ship, how many planes, what was seen). A fact may only repeat what the event's text already tells the same readers, and a test checks this **(call)**.
+  - Events logged before this ships show their normal text.
+  - Reports are: sightings, strikes launched, strikes that find nothing, attacks, ships sunk, surface contacts and actions, enemy scouts seen, and landings started, stopped or finished. Dawn, repairs, searches that return and deck notices are not **(call)**.
 - Labels are at least 24 px high at 1920 × 1080. Labels that would overlap move apart.
-- Sunk ships' forces leave the map when no ship is afloat.
+- **Strikes move.** The recording has no plane positions, so the page works them out from the launch, arrival and return times, between the launching force and the aim point. A strike waits over its target while a tabletop battle waits for a result. Searches stay as arcs **(call)**.
+- **Sunk forces:** a force with no ship afloat becomes a wreck mark where it went down, on the true map. A side that still holds a contact on it keeps the contact, and the joining line runs to the wreck: that side still believes in a ship that is gone **(call)**.
 
 ### Clock and camera
 
@@ -138,6 +142,7 @@ Each key also has a button. Tab keeps its normal use while the controls are visi
 ### Recording with OBS
 
 - With the controls hidden, the window holds only the picture at its exact shape, on black. The pointer disappears after 2 seconds without movement.
+- **Shorts.** The picture is always laid out at 1080 × 1920 (or 1920 × 1080) and scaled to the window. A Retina screen draws two pixels for each point, so a window 960 points high gives a Short its full size. The guide explains the OBS side: a second profile with a 1080 × 1920 canvas and one scene that holds the window. The scene collections in `obs-kit` do not change **(call)**.
 - OBS captures the browser window in the **Battle map** input of the Wargaming Studio collection. "Map Clean" and "Map + Presenter" then show it. The guide gets a short section on this.
 - The page address contains the player's private token. The guide says to keep it out of the recorded picture and out of the `scenes/` templates in `obs-kit`.
 - The map data needs credit in a published video. "Copy map credits" gives the text for the video description **(call)**.
