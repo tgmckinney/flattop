@@ -44,3 +44,11 @@
 .seg button { border-radius: 0; margin-left: -1px; }
 .seg button:first-child { border-radius: 4px 0 0 4px; } .seg button:last-child { border-radius: 0 4px 4px 0; }
 #controls button[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: #1a1a1a; font-weight: 600; }
+#shots { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; max-height: 118px; overflow: auto; }
+#shots[hidden] { display: none; }
+#shots li { display: flex; gap: 6px; align-items: center; border-left: 4px solid transparent; padding-left: 6px; }
+#shots li.on { border-color: var(--accent); }
+#shots li > button { flex: none; }
+#shots input { flex: 0 1 26em; min-width: 6em; }
+
+.no-pointer, .no-pointer * { cursor: none !important; }

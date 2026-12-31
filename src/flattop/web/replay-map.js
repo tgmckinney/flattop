@@ -33,6 +33,7 @@ class ReplayMap {
     const theme = SEA_THEMES.dark;
     this.map = new maplibregl.Map({
       container: $(".rmap", this.el), attributionControl: false, keyboard: false, dragRotate: false, pitchWithRotate: false, fadeDuration: 0,
+      trackResize: false, // place() does it; a late resize looks like a move by the user
       style: { version: 8, sources: {}, layers: [{ id: "sea", type: "background", paint: { "background-color": theme.sea } }] }, center: [midLon, -8], zoom: 5,
     });
     this.map.touchZoomRotate.disableRotation();

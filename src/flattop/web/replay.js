@@ -24,8 +24,9 @@ const dayMonth = (t) => `${new Date(t).getUTCDate()} ${FULL_MONTHS[new Date(t).g
 
 const Replay = {
   info: null, moments: [], maps: {}, loaded: false, start: 0,
-  state: { time: 0, layout: "both", format: "wide", truePositions: false, playing: false, speed: 10, clouds: false, places: false, stopAtReports: false },
+  state: { time: 0, layout: "both", format: "wide", truePositions: false, playing: false, speed: 10, clouds: false, places: false, stopAtReports: false, bare: false },
   camera: { center: [161, -8], zoom: 6 },
+  gliding: null, // the camera move in progress
   changed: [], // called after each change
 
   shown() { return Object.keys(LAYOUTS[this.state.layout][this.state.format].maps).map((k) => this.maps[k]); },
@@ -38,7 +39,12 @@ const Replay = {
     Object.assign(this.state, patch);
     const is = (k) => this.state[k] !== before[k];
     if (camera) this.camera = { center: camera.center, zoom: Math.min(ZOOMS[1], Math.max(ZOOMS[0], camera.zoom)) };
-    if (is("layout") || is("format")) this.arrange();
+    if (is("bare")) {
+      $("#controls").hidden = this.state.bare;
+      if (this.state.bare) { document.activeElement?.blur(); $("#toast").hidden = true; }
+      Keys.pointer();
+    }
+    if (is("layout") || is("format") || is("bare")) this.arrange();
     else if (camera) this.aim();
     if (is("places")) for (const m of Object.values(this.maps)) { m.places.maxRank = this.state.places ? 3 : 1; m.places.draw(); }
     if (is("clouds")) for (const m of Object.values(this.maps)) m.clouds.show(this.state.clouds);
@@ -71,6 +77,7 @@ const Replay = {
   /** The user moved one map: the others follow in the same frame. */
   follow(m) {
     if (this.busy || m.el.classList.contains("away")) return;
+    this.gliding = null;
     this.camera = { center: m.map.getCenter().toArray(), zoom: m.map.getZoom() - m.dz };
     this.aim(m);
   },
@@ -142,6 +149,8 @@ const Replay = {
     this.arrange();
     this.set({});
     this.draw();
+    Keys.start();
+    Shots.load();
     addEventListener("resize", () => this.arrange());
     for (let more = this.moments; more.length;) {
       more = await part();
@@ -161,7 +170,7 @@ const Replay = {
 
 const Controls = {
   build() {
-    const button = (text, onclick, key) => h("button", { type: "button", onclick, "data-key": key }, text);
+    const button = (text, onclick, title) => h("button", { type: "button", onclick, title }, text);
     const set = (patch) => () => Replay.set(typeof patch === "function" ? patch() : patch);
     this.play = button("Play", set(() => ({ playing: !Replay.state.playing })));
     this.slider = h("input", { type: "range", "aria-label": "Time", step: MIN, oninput: (e) => Replay.set({ time: +e.target.value, playing: false }) });
@@ -169,15 +178,25 @@ const Controls = {
     const segs = (name, all, key) => h("span", { class: "seg", role: "group", "aria-label": name }, Object.entries(all).map(([v, t]) => h("button", { type: "button", "data-set": key, "data-value": v, onclick: set({ [key]: v }) }, t)));
     const check = (text, key) => h("label", {}, h("input", { type: "checkbox", onchange: (e) => Replay.set({ [key]: e.target.checked }) }), text);
     $("#controls").replaceChildren(
-      h("div", { class: "row" }, this.play, this.slider, this.now),
+      h("div", { class: "row" }, this.play, h("span", { class: "seg", role: "group", "aria-label": "Move the time" },
+        [[-60, "−1 h"], [-10, "−10 min"], [10, "+10 min"], [60, "+1 h"]].map(([n, t]) => button(t, () => Keys.minutes(n)))), this.slider, this.now,
+        button("Hide controls", set({ bare: true }), "Key H. Press H again to show them.")),
       h("div", { class: "row" }, segs("Layout", LAYOUT_NAMES, "layout"), segs("Format", { wide: "YouTube", tall: "Short" }, "format"),
         h("button", { type: "button", "data-toggle": "truePositions", onclick: set(() => ({ truePositions: !Replay.state.truePositions })) }, "Show true positions"),
         h("label", {}, "Speed", h("select", { onchange: (e) => Replay.set({ speed: +e.target.value }) },
           SPEEDS.map((n) => h("option", { value: n, selected: n === Replay.state.speed }, `${n} min a second`)))),
         check("Stop at reports", "stopAtReports"), check("Clouds", "clouds"), check("Small place names", "places")),
+      h("div", { class: "row" }, button("Add shot", () => Shots.add(), "Keep the time, the camera and the layout"),
+        button("Previous shot", () => Shots.previous(), "Key Page Up"), button("Next shot", () => Shots.next(), "Key Page Down"),
+        h("span", { class: "small muted" }, "Keys: Space play, ← → 10 min (with Shift 1 h), Page Up and Page Down shots, T switch layout, 1 to 5 layouts, P true positions, H controls")),
+      h("ol", { id: "shots", hidden: true }),
       h("div", { class: "row small muted" },
         !Replay.info.from_start && h("span", { id: "from" }, `The recording starts at ${dayMonth(Replay.start)}, ${hhmm(Replay.start)}.`),
-        h("a", { href: `/?seat=${encodeURIComponent(seat)}` }, "Back to the game"), h("span", {}, MAP_CREDITS)));
+        h("a", { href: `/?seat=${encodeURIComponent(seat)}` }, "Back to the game"), h("span", {}, MAP_CREDITS),
+        button("Copy map credits", async () => {
+          try { await navigator.clipboard.writeText(MAP_CREDITS); toast("The map credits are on the clipboard."); }
+          catch { toast("The browser does not permit the copy. Select the text of the credits and copy it."); }
+        }, "For the description of a published video")));
     Replay.changed.push(() => this.show());
   },
   show() {
@@ -191,10 +210,3 @@ const Controls = {
     for (const b of document.querySelectorAll("#controls [data-toggle]")) b.setAttribute("aria-pressed", String(s[b.dataset.toggle]));
   },
 };
-
-Replay.load().catch((e) => {
-  $("#fit").hidden = $("#controls").hidden = true;
-  $("#message").hidden = false;
-  $("#message").replaceChildren(h("p", {}, seat ? e.message : "This address has no player in it. Open the replay from the game."),
-    seat && h("p", {}, h("a", { href: `/?seat=${encodeURIComponent(seat)}` }, "Back to the game")));
-});
