@@ -26,6 +26,8 @@ Doctrine, kept deliberately simple:
   - By day, a surface group inside enemy carrier air reach (the longest dive or torpedo bomber radius)
     hides under nearby cloud, else steams directly out of reach. Otherwise it keeps its orders.
   - A crippled surface group (more than half its ships hit or sunk) retires as a crippled carrier group does.
+- Wind: the reach of a carrier strike counts from where the group will be after its run into the wind. The bot does not
+  plan its course for the wind.
 - Land: every course goes around it, as for a player. A group that runs from a threat with land behind it takes the
   open course that ends farthest from the threat.
 - Landings: transports stay at their objective to unload. Carriers that can reach them by day drive them off, unless
@@ -45,6 +47,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 from itertools import pairwise
+from math import ceil
 
 from flattop import sea
 from flattop.bot_open import (
@@ -59,12 +62,13 @@ from flattop.bot_open import (
     waiting_point,
 )
 from flattop.contacts import intercept
-from flattop.deck import limit
+from flattop.deck import limit, move_minutes
 from flattop.geo import Area, Pos, bearing_deg, destination, distance_nm
 from flattop.landing import hours_left, to_land, unloading
 from flattop.model import Airbase, AircraftType, EventKind, Planes, Ship, TaskForce, add_planes, share_planes
 from flattop.orders import CapOrder, DeckOrder, MoveOrder, Orders, SearchOrder, StrikeOrder
 from flattop.view import ContactView, SideView, WeatherView
+from flattop.wind import after_launch
 
 # Events that make the bot re-plan mid-run. They never stop the player's clock (see `Store.interrupts`).
 WAKE_ON: frozenset[EventKind] = frozenset(
@@ -260,14 +264,25 @@ def _parts(tf: TaskForce, aircraft: Planes) -> dict[str, Planes]:
     return out
 
 
-def _strike(u: Unit, c: ContactView, free_fighters: dict[str, int], types: dict[str, AircraftType]) -> StrikeOrder | None:
+def _leaves_from(u: Unit, v: SideView, planes: int) -> Pos:
+    """Where the last of these planes takes off, if all working carriers share them."""
+    decks = [c for c in u.carriers if c.deck and not c.deck_out] if isinstance(u, TaskForce) else []
+    if not decks or v.wind is None:
+        return u.pos
+    each = ceil(planes / len(decks))
+    return after_launch(u, v.wind.from_deg, max(move_minutes(c, min(each, limit(c))) for c in decks), v.time, v.area)[0]
+
+
+def _strike(u: Unit, c: ContactView, free_fighters: dict[str, int], v: SideView) -> StrikeOrder | None:
+    types = v.aircraft_types
     bombers = {k: n for k, n in _ready(u).items() if n > 0 and types[k].role in BOMBER_ROLES and types[k].strike_radius_nm > 0}
     for _ in range(3):  # dropping slow or short-legged types changes the intercept; settle it
         if not bombers:
             return None
         speed = min(types[k].speed_kn for k in bombers)
-        aim = intercept(u.pos, c.estimated_pos, c.reported_course, c.reported_speed_kn, speed)
-        d = distance_nm(u.pos, aim)
+        start = _leaves_from(u, v, sum(bombers.values()) + int(sum(free_fighters.values()) * ESCORT_SHARE))
+        aim = intercept(start, c.estimated_pos, c.reported_course, c.reported_speed_kn, speed)
+        d = distance_nm(start, aim)
         keep = {k: n for k, n in bombers.items() if d <= types[k].strike_radius_nm * RANGE_MARGIN}
         if keep == bombers:
             break
@@ -497,7 +512,8 @@ def _move(tf: TaskForce, v: SideView, types: dict[str, AircraftType]) -> MoveOrd
     if not reach:
         return None
     c = min((landings or carriers) if defends(v) else (carriers or landings), key=lambda c: distance_nm(tf.pos, c.estimated_pos))
-    d = distance_nm(tf.pos, c.estimated_pos)
+    ready = sum(n for k, n in _ready(tf).items() if types[k].strike_radius_nm > 0)
+    d = max(distance_nm(p, c.estimated_pos) for p in (tf.pos, _leaves_from(tf, v, ready)))
     if d <= reach * RANGE_MARGIN:  # in range: hide if cloud is near enough to keep the target in range
         return _shelter(tf, v, ok=lambda p: distance_nm(p, c.estimated_pos) <= reach * RANGE_MARGIN)
     stand_off = reach * CLOSE_TO
@@ -529,10 +545,11 @@ def _night_deckload(tf: TaskForce, types: dict[str, AircraftType]) -> StrikeOrde
     return StrikeOrder(source_id=tf.id, parts={best[1]: best[2]}, when="below") if best else None
 
 
-def _in_reach(u: Unit, c: ContactView, planes: Planes, types: dict[str, AircraftType]) -> bool:
+def _in_reach(u: Unit, c: ContactView, planes: Planes, v: SideView) -> bool:
+    types, start = v.aircraft_types, _leaves_from(u, v, sum(planes.values()))
     speed = min(types[k].speed_kn for k in planes)
-    aim = intercept(u.pos, c.estimated_pos, c.reported_course, c.reported_speed_kn, speed)
-    return distance_nm(u.pos, aim) <= min(types[k].strike_radius_nm for k in planes) * RANGE_MARGIN
+    aim = intercept(start, c.estimated_pos, c.reported_course, c.reported_speed_kn, speed)
+    return distance_nm(start, aim) <= min(types[k].strike_radius_nm for k in planes) * RANGE_MARGIN
 
 
 def _armed_strikes(tf: TaskForce, v: SideView, targets: list[ContactView]) -> list[DeckOrder]:
@@ -548,7 +565,7 @@ def _armed_strikes(tf: TaskForce, v: SideView, targets: list[ContactView]) -> li
         planes = add_planes(*(c.deck.strike.aircraft for c in tf.carriers if c.deck and c.deck.strike and c.deck.strike.id == p.id))
         if p.when == "launch" and p.contact_id in fresh and v.is_day:
             continue  # on its way; the crew aims at the newest report
-        target = next((c for c in targets if _in_reach(tf, c, planes, v.aircraft_types)), None) if v.is_day else None
+        target = next((c for c in targets if _in_reach(tf, c, planes, v)), None) if v.is_day else None
         if target is not None:
             out.append(DeckOrder(tf_id=tf.id, ship=ship.name, action="retarget", contact_id=target.id, when="launch"))
         elif p.when != "below":
@@ -634,7 +651,7 @@ def bot_orders(v: SideView) -> Orders:
             continue
         free = _free_fighters(u, types)
         for c in targets:
-            if (k := _strike(u, c, free, types)) is not None:
+            if (k := _strike(u, c, free, v)) is not None:
                 o.strikes.append(k)
                 struck = True
                 break

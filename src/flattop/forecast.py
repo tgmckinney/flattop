@@ -15,9 +15,10 @@ from datetime import datetime, timedelta
 from pydantic import BaseModel, Field
 
 from flattop import deck, engine
+from flattop.geo import Pos
 from flattop.model import Block, GameState, Ship, Side, SurfaceAction, TaskForce, WindShift
 from flattop.resolve import AutoResolver
-from flattop.wind import wind_from
+from flattop.wind import running, wind_from
 
 WARN_MIN = 30  # how long before planes are due the player is warned of a closed deck
 
@@ -27,12 +28,14 @@ class DeckForecast(BaseModel):
     ready_at: datetime | None = None  # the strike in preparation is on deck
     away_at: datetime | None = None  # its last plane is up
     conflicts: list[str] = Field(default_factory=list)  # plain sentences for the player
+    run: list[Pos] = Field(default_factory=list)  # the start and the end of the next run into the wind; or empty
 
 
 @dataclass
 class _Track:
     forecast: DeckForecast = field(default_factory=DeckForecast)
     strike_id: str | None = None
+    run_done: bool = False
     kept_out: dict[str, datetime] = field(default_factory=dict)  # label -> when its planes first find the deck closed
 
 
@@ -74,13 +77,24 @@ def _run(state: GameState, side: Side, minutes: int) -> dict[str, _Track]:
         for _, c in _carriers(s):
             deck.deck_of(c).recent = []
         engine._upwind(s, out)
+        places = {tf.id: tf.pos for tf in s.task_forces}
         engine._move(s, s.tick_minutes / 60, out)
+        for tf, c in _carriers(s):
+            _note_run(tracks[c.name], running(tf, s.time), places[tf.id], tf.pos)
         engine._decks(s, out)
         for _, c in _carriers(s):
             _note(s, c, tracks[c.name], out)
         engine._search(s, dice, out)
         engine._strikes(s, AutoResolver(), dice, out)
     return tracks
+
+
+def _note_run(t: _Track, runs: bool, start: Pos, end: Pos) -> None:
+    """Keep the first run only."""
+    if runs and not t.run_done:
+        t.forecast.run = [(t.forecast.run or [start])[0], end]
+    elif t.forecast.run:
+        t.run_done = True
 
 
 def _note(s: GameState, c: Ship, t: _Track, out: list) -> None:

@@ -87,9 +87,15 @@ def run(start: Pos, from_deg: float, nm: float, area: Area | None = None) -> Pos
     return destination(start, from_deg, inside) if inside else start
 
 
-def launch_place(state: GameState, tf: TaskForce, launch_minutes: int, at: datetime | None = None) -> tuple[Pos, int]:
-    """Where the force is when the last plane of a strike leaves, and in how many minutes, if the crew starts at `at` (now)."""
-    if (deg := wind_from(state)) is None:
+def after_launch(tf: TaskForce, from_deg: float | None, launch_minutes: int, at: datetime, area: Area | None = None,
+                 tick: int = 10) -> tuple[Pos, int]:
+    """Where the force is when the last plane of a strike leaves, and in how many minutes, if the crew starts at `at`."""
+    if from_deg is None:
         return tf.pos, launch_minutes
-    minutes = launch_minutes + (state.tick_minutes if needs_turn(tf, deg, at or state.time) else 0)
-    return run(tf.pos, deg, run_speed(tf) * minutes / 60, state.area), minutes
+    minutes = launch_minutes + (tick if needs_turn(tf, from_deg, at) else 0)
+    return run(tf.pos, from_deg, run_speed(tf) * minutes / 60, area), minutes
+
+
+def launch_place(state: GameState, tf: TaskForce, launch_minutes: int, at: datetime | None = None) -> tuple[Pos, int]:
+    """`after_launch` with the wind of the game. `at` is now if not given."""
+    return after_launch(tf, wind_from(state), launch_minutes, at or state.time, state.area, state.tick_minutes)

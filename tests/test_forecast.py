@@ -10,7 +10,7 @@ from flattop import deck
 from flattop.engine import due_home, step
 from flattop.forecast import forecast
 from flattop.geo import destination
-from flattop.model import GameState
+from flattop.model import GameState, WindShift
 from flattop.orders import DeckOrder, Orders
 from flattop.resolve import TabletopResolver
 from flattop.scenario import load_scenario
@@ -199,3 +199,42 @@ def test_forecast_while_a_battle_waits_for_its_result(alone):
     s = step(s, minutes=10, resolver=TabletopResolver()).state
     assert s.pending
     assert [b.planes for b in forecast(s, US)["Enterprise"].blocks if b.kind == "land"] == [12]
+
+
+# --- wind --------------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def windy(alone) -> GameState:
+    """A strike of 24 for Enterprise, just ordered, on a course to the north with a southeast wind."""
+    alone.wind = [WindShift(at=alone.time, from_deg=135)]
+    tf = alone.tf("TF16")
+    tf.waypoint, tf.speed_kn = destination(tf.pos, 0, 100), 15
+    tf.route = [tf.waypoint]
+    ship = next(c for c in tf.carriers if c.name == "Enterprise")
+    deck.start_strike(alone, ship, "A-K1", {"SBD": 24}, aim=destination(tf.pos, 0, 120))
+    return alone
+
+
+def test_the_forecast_holds_the_turn_and_the_run(windy):
+    f = forecast(windy, US)["Enterprise"]
+    s, places = windy, [windy.tf("TF16").pos]
+    for _ in range(8):  # 30 to arm, 20 to bring up, 10 to turn, 20 to launch
+        s = step(s, minutes=10, resolver=AUTO).state
+        places.append(s.tf("TF16").pos)
+    assert f.away_at == s.time and s.strikes
+    assert [b.kind for b in f.blocks if b.lane == "strike"][:5] == ["arm", "up", "turn", "launch", "flying"]
+    assert f.run == [places[5], places[8]]
+
+
+def test_no_run_in_the_forecast_without_a_strike_or_a_wind(windy):
+    calm = windy.model_copy(deep=True, update={"wind": []})
+    assert forecast(calm, US)["Enterprise"].run == []
+    windy.tf("TF16").carriers[0].deck.strike = None
+    assert forecast(windy, US)["Enterprise"].run == []
+
+
+def test_the_forecast_does_not_give_away_a_shift_of_the_wind(windy):
+    told = windy.model_copy(deep=True)
+    told.wind.append(WindShift(at=windy.time + timedelta(minutes=30), from_deg=0))
+    assert forecast(told, US) == forecast(windy, US)
