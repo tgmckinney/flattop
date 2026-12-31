@@ -1057,3 +1057,28 @@ def test_damage_spares_scouts_in_the_air(morning):
     e.deck.below, e.deck.scouts[0].up = {}, 5
     assert engine._destroy(e, 9, ("below",), random.Random(1)) == 3
     assert (e.deck.scouts[0].count, e.deck.scouts[0].up) == (5, 5)
+
+
+def _retargeted(s: GameState, *orders: dict, minutes: int = 60) -> GameState:
+    o = [DeckOrder(tf_id="TF16", ship="Enterprise", **x) for x in orders]
+    return step(s, {US: Orders(decks=o)}, minutes=minutes, resolver=AUTO).state
+
+
+@pytest.mark.parametrize("orders", [
+    [{"action": "clear"}, {"action": "retarget", "when": "below", "aim": True}],
+    [{"action": "retarget", "when": "below", "aim": True}],
+    [{"action": "retarget", "when": "below"}],
+], ids=["clear, then a new target", "new target and below", "below alone"])
+def test_below_takes_the_planes_on_deck_below(noon, orders):
+    """They stayed up, and kept the deck closed."""
+    aim = destination(noon.tf("TF16").pos, 0, 90)
+    p = arm(noon, "Enterprise", planes(24), "deck")
+    p.aim = destination(noon.tf("TF16").pos, 0, 60)
+    Run(noon, "TF16").go(60)
+    assert sum(p.up.values()) == 24
+    s = _retargeted(noon, *({**o, "aim": aim} if o.get("aim") else o for o in orders))
+    q = ship(s, "Enterprise").deck.strike
+    assert not q.up and q.when == "below" and sum(q.aircraft.values()) == 24
+    assert q.aim == (aim if any(o.get("aim") for o in orders) else p.aim)
+    r = _retargeted(s, {"action": "retarget", "when": "launch"}, minutes=90)
+    assert [m.id for m in r.strikes] == ["A-K1"] or any(e.kind == "strike_launched" for e in r.log)

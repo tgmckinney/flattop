@@ -650,9 +650,9 @@ class GameState(BaseModel):
         tod = (t or self.time).time()
         return self.daylight.sunrise <= tod < self.daylight.sunset
 
-    def front_over(self, p: Pos) -> Front | None:
+    def front_over(self, p: Pos, t: datetime | None = None) -> Front | None:
         """The thickest active weather over `p` (lowest search factor), if any."""
-        over = [f for f in self.weather if f.covers(p, self.time)]
+        over = [f for f in self.weather if f.covers(p, t or self.time)]
         return min(over, key=lambda f: f.search_factor) if over else None
 
     def tf(self, id_: str) -> TaskForce | None:

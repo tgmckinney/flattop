@@ -1,10 +1,24 @@
 """The map page: setup, the deck panel, and orders that are not sent yet."""
 
 import pytest
-from pages import NEXT, add_strike, fits_width, morning, next_phase, orders, select_tf16, type_in
+from pages import (
+    NEXT,
+    add_strike,
+    aim_on_map,
+    fill_strike,
+    fits_width,
+    morning,
+    next_phase,
+    open_strike,
+    orders,
+    select_tf16,
+    type_in,
+)
 from playwright.sync_api import expect
 from replays import finish, ready
 from test_deck import park
+
+from flattop.geo import destination
 
 
 @pytest.fixture
@@ -55,38 +69,35 @@ def test_a_strike_from_draft_to_launch(open_page, seat):
     expect(page.locator("#panel")).to_contain_text("A-K1 strike")
 
 
-def test_one_click_adds_the_strike_right_after_typing(open_page, seat):
+def test_one_click_readies_the_strike_right_after_typing(open_page, seat):
     page = open_page(f"/?seat={seat}")
-    select_tf16(page)
-    add = page.get_by_role("button", name="Add strike")
-    expect(add).to_be_disabled()
+    c = open_strike(page, by="Enterprise")
+    fill_strike(page, "Enterprise")
+    button = page.get_by_role("button", name="Ready strike")
+    expect(button).to_be_disabled()
     type_in(page, "Enterprise, SBD", 40)
-    expect(page.locator("#panel")).to_contain_text("Only 36 fit on deck")
-    expect(add).to_be_disabled()
+    expect(c.get_by_role("alert")).to_contain_text("36 fit on deck")
+    expect(button).to_be_disabled()
     type_in(page, "Enterprise, SBD", 18)
-    expect(add).to_be_enabled()
+    expect(button).to_be_enabled()
     page.keyboard.press("Tab")
     expect(page.get_by_label("Enterprise, TBF")).to_be_focused()
     type_in(page, "Enterprise, TBF", 6)
-    add.click()
+    button.click()
     expect(orders(page)).to_contain_text("18 SBD, 6 TBF from Enterprise")
 
 
 def test_a_strike_at_a_map_point_waits_on_deck_for_launch_now(open_page, seat):
     page = open_page(f"/?seat={seat}")
-    panel = select_tf16(page)
+    c = open_strike(page, by="Enterprise")
+    fill_strike(page, "Enterprise", SBD=12)
+    c.get_by_role("button", name="Hold on deck").click()
     page.get_by_label("Target", exact=True).select_option("point")
-    page.get_by_label("When armed").select_option("deck")
-    type_in(page, "Enterprise, SBD", 12)
-    page.get_by_role("button", name="Pick the point").click()
-    page.wait_for_function("!map.isMoving()")
-    x, y = page.evaluate("""() => { const p = unit("TF16").pos, q = px({ lat: p.lat + 1.5, lon: p.lon }), r = map.getContainer().getBoundingClientRect();
-        return [q.x + r.x, q.y + r.y]; }""")  # 90 nm north, inside the strike radius
-    page.mouse.click(x, y)
-    page.get_by_role("button", name="Add strike").click()
+    aim_on_map(page, destination(morning().tf("TF16").pos, 0, 90))
+    page.get_by_role("button", name="Ready strike").click()
     expect(orders(page)).to_contain_text("a map point")
     next_phase(page, 4)
-    panel.get_by_role("button", name="Launch 12 now").click()
+    select_tf16(page).get_by_role("button", name="Launch 12 now").click()
     expect(orders(page)).to_contain_text("Enterprise: launch what is on deck")
     next_phase(page)
     expect(page.locator("#panel")).to_contain_text("A-K1 strike")

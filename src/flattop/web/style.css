@@ -108,6 +108,7 @@ legend { padding: 0; font-weight: 600; }
 .maplibregl-ctrl-top-right .wind { margin-top: 24px; } /* clear of the degrees */
 .wind[hidden] { display: none; }
 .wind svg { width: 18px; height: 18px; flex: none; fill: #9fd0ea; }
+.plain-link { padding: 0; border: none; background: none; color: inherit; font: inherit; text-align: left; } .plain-link:hover { background: none; text-decoration: underline; }
 .run-end { width: 9px; height: 9px; box-sizing: border-box; border: 2px solid var(--ink); border-radius: 50%; background: #0e2233; }
 .wx-toggle button.off { color: #777; text-decoration: line-through; }
 

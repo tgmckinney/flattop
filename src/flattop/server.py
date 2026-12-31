@@ -23,6 +23,7 @@ from flattop.score import Score, score
 from flattop.sheet import Caught, engagement_sheet, planes_caught, points_per_hit, surface_sheet
 from flattop.ships import Outline, outlines
 from flattop.store import Advance, GameConfig, Mode, Preview, Role, SeatStatus, SetupView, Store, StoreError
+from flattop.strikeplan import CardQuery
 from flattop.view import SideView, WeatherView, WindView, view, weather_now, wind_now
 
 
@@ -50,6 +51,12 @@ class Created(BaseModel):
 class Submit(BaseModel):
     orders: Orders = Orders()
     advance: Advance = "phase"
+
+
+class PreviewRequest(Orders):
+    """Draft orders, and what the strike card shows."""
+
+    card: CardQuery | None = None
 
 
 class AdvanceRequest(BaseModel):
@@ -158,8 +165,8 @@ def create_app(db_path: str | None = None) -> FastAPI:
         return seat_view(token)
 
     @app.post("/api/seats/{token}/preview")
-    def preview(token: str, orders: Orders) -> Preview:
-        return store.preview(token, orders)
+    def preview(token: str, body: PreviewRequest) -> Preview:
+        return store.preview(token, body, body.card)
 
     @app.post("/api/seats/{token}/advance")
     def force_advance(token: str, body: AdvanceRequest) -> SeatView:

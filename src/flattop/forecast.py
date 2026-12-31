@@ -8,7 +8,7 @@ nothing about the enemy can show in the result.
 from __future__ import annotations
 
 import random
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
@@ -39,7 +39,8 @@ class _Track:
     kept_out: dict[str, datetime] = field(default_factory=dict)  # label -> when its planes first find the deck closed
 
 
-def _one_side(state: GameState, side: Side) -> GameState:
+def one_side(state: GameState, side: Side) -> GameState:
+    """A copy with only what this side has and knows, for a run with no enemy."""
     s = state.model_copy(update={
         "task_forces": [t for t in state.task_forces if t.side is side],
         "airbases": [b for b in state.airbases if b.side is side],
@@ -61,8 +62,9 @@ def _carriers(state: GameState) -> Iterator[tuple[TaskForce, Ship]]:
     return ((tf, c) for tf in state.task_forces for c in tf.carriers if c.deck)
 
 
-def _run(state: GameState, side: Side, minutes: int) -> dict[str, _Track]:
-    s = _one_side(state, side)
+def run(state: GameState, side: Side, minutes: int, watch: Callable[[GameState], None] | None = None) -> dict[str, _Track]:
+    """Run the engine on a copy with one side. `watch` sees the live copy after the deck work of each tick."""
+    s = one_side(state, side)
     tracks = {}
     for _, c in _carriers(s):
         p = deck.deck_of(c).strike
@@ -84,6 +86,8 @@ def _run(state: GameState, side: Side, minutes: int) -> dict[str, _Track]:
         engine._decks(s, out)
         for _, c in _carriers(s):
             _note(s, c, tracks[c.name], out)
+        if watch:
+            watch(s)
         engine._search(s, dice, out)
         engine._strikes(s, AutoResolver(), dice, out)
     return tracks
@@ -120,7 +124,7 @@ def _note(s: GameState, c: Ship, t: _Track, out: list) -> None:
 
 def forecast(state: GameState, side: Side, minutes: int = 120) -> dict[str, DeckForecast]:
     """The next `minutes` of work on each of this side's carriers, by ship name. Changes nothing."""
-    return {name: t.forecast for name, t in _run(state, side, minutes).items()}
+    return {name: t.forecast for name, t in run(state, side, minutes).items()}
 
 
 def _due_soon(state: GameState, tf: TaskForce, c: Ship) -> dict[str, tuple[str, int, datetime]]:
@@ -155,7 +159,7 @@ def deck_warnings(state: GameState) -> list[tuple[TaskForce, Ship, str]]:
                 need += [(tf, c, k, x) for k, x in soon.items() if k not in d.warned]
         if not need:
             continue
-        tracks = _run(state, side, WARN_MIN + state.tick_minutes)
+        tracks = run(state, side, WARN_MIN + state.tick_minutes)
         for tf, c, key, (label, n, when) in need:
             if (t := tracks[c.name].kept_out.get(label)) and t >= when:
                 deck.deck_of(c).warned.append(key)

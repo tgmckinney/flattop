@@ -20,8 +20,8 @@ const Upcoming = {
     const from = (m) => unit(m.source_id)?.name ?? m.source_id;
     for (const m of d.strikes) {
       const at = m.contact_id ?? "a map point", n = planesText(sum(m.aircraft));
-      if (m.phase === "outbound") add({ at: m.arrive_at, subject: "strike", side: m.side, text: `${m.id} strike over target`, detail: `${n} from ${from(m)} at ${at}` });
-      add({ at: m.return_at ?? minutesAfter(m.arrive_at, minutesBetween(m.launched_at, m.arrive_at)), subject: "strike", side: m.side, text: `${m.id} strike lands`, detail: `${n} at ${from(m)}` });
+      if (m.phase === "outbound") add({ at: m.arrive_at, subject: "strike", side: m.side, strike: m.id, text: `${m.id} strike over target`, detail: `${n} from ${from(m)} at ${at}` });
+      add({ at: m.return_at ?? minutesAfter(m.arrive_at, minutesBetween(m.launched_at, m.arrive_at)), subject: "strike", side: m.side, strike: m.id, text: `${m.id} strike lands`, detail: `${n} at ${from(m)}` });
     }
     const back = Map.groupBy(d.searches, (m) => `${m.side} ${minutesAfter(m.launched_at, (120 * m.radius_nm) / d.types[m.aircraft].speed_kn).slice(0, 16)}`);
     for (const [key, ms] of back) {
@@ -37,7 +37,7 @@ const Upcoming = {
   strike(ship, deck, forecast) {
     const p = deck.strike, now = S.d.time;
     if (!p || p.standing_down || p.clearing) return [];
-    const e = (at, text) => ({ at, text: `${p.id} strike ${text}`, n: count(p.aircraft), ship: ship.name });
+    const e = (at, text) => ({ at, text: `${p.id} strike ${text}`, n: count(p.aircraft), ship: ship.name, strike: p.id });
     const steps = [];
     if (strikeWaits(p)) steps.push(e(null, "waits for your order"));
     if (p.armed_at > now) steps.push(e(p.armed_at, "armed"));

@@ -3,25 +3,14 @@
 
 const px = (p) => pointOn(map, p);
 const inArea = (p, a = S.d.area) => !a || (p.lat >= a.south && p.lat <= a.north && (((p.lon - a.west) % 360) + 360) % 360 <= areaWidth(a));
-// Where a strike will meet a moving contact; mirrors the aim in engine._apply_strike.
-function intercept(from, c, aircraft, types, wait = 0) { // `wait`: minutes until the planes leave
-  const ks = Object.entries(aircraft).filter(([, n]) => n > 0).map(([k]) => k);
-  if (!ks.length) return c.estimated_pos;
-  const speed = Math.min(...ks.map((k) => types[k].speed_kn));
-  const start = dest(c.estimated_pos, c.reported_course, (c.reported_speed_kn * wait) / 60);
-  let aim = start;
-  for (let i = 0; i < 2; i++) aim = dest(start, c.reported_course, (c.reported_speed_kn * dist(from, aim)) / speed);
-  return aim;
-}
 // --- state -----------------------------------------------------------------------------------
 const emptyDraft = () => ({ moves: [], cap: [], decks: [], searches: [], strikes: [] });
 const S = {
   body: null, d: null, selected: null, picking: false, markers: [], pollTimer: null,
   draft: emptyDraft(),
-  forms: new Map(), // the search, the strike and the speed that are not added yet, by force
-  target: null, // a contact to strike, until the player selects a force that can launch
+  forms: new Map(), // the search and the speed that are not added yet, by force
   get form() {
-    if (!this.forms.has(this.selected)) this.forms.set(this.selected, { search: null, strike: null, speed: null });
+    if (!this.forms.has(this.selected)) this.forms.set(this.selected, { search: null, speed: null });
     return this.forms.get(this.selected);
   },
   sheets: [],
@@ -142,10 +131,13 @@ function initMap() {
     // The clouds themselves are an HTML overlay (see clouds below); this outline only shows while they are hidden.
     map.addLayer({ id: "weather-line", type: "line", source: "weather", layout: { visibility: Clouds.on ? "none" : "visible" },
       paint: { "line-color": css("--cloud"), "line-width": 1, "line-opacity": 0.6, "line-dasharray": [1, 2] } });
-    for (const id of ["areas", "lines"]) map.addSource(id, { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+    for (const id of ["areas", "lines", "strike"]) map.addSource(id, { type: "geojson", data: { type: "FeatureCollection", features: [] } });
     map.addLayer({ id: "areas-fill", type: "fill", source: "areas", paint: { "fill-color": ["get", "color"], "fill-opacity": ["get", "opacity"] } });
     map.addLayer({ id: "areas-line", type: "line", source: "areas", paint: { "line-color": ["get", "color"], "line-width": 1, "line-dasharray": [3, 2] } });
     map.addLayer({ id: "lines", type: "line", source: "lines", paint: { "line-color": ["get", "color"], "line-width": 1.6, "line-dasharray": [4, 3] } });
+    map.addLayer({ id: "strike-see", type: "fill", source: "strike", filter: ["==", ["get", "kind"], "see"], paint: { "fill-color": css("--accent"), "fill-opacity": .13 } });
+    map.addLayer({ id: "strike-see-line", type: "line", source: "strike", filter: ["==", ["get", "kind"], "see"], paint: { "line-color": css("--accent"), "line-width": 2 } });
+    map.addLayer({ id: "strike-may-line", type: "line", source: "strike", filter: ["==", ["get", "kind"], "may"], paint: { "line-color": css("--bad"), "line-width": 1.6, "line-dasharray": [3, 2.5] } });
     map.on("click", onMapClick);
     map.on("zoomend", declutter);
     map.getContainer().append(h("div", { class: "grid-labels" }));
@@ -272,12 +264,10 @@ function drawMap() {
     poly(sector(u.pos, o.bearing_from, o.bearing_to, o.radius_nm || S.d.types[o.aircraft].search_radius_nm), acc, 0.1);
   }
   for (const o of S.draft.strikes) {
-    const src = unit(o.source_id), c = S.d.contacts.find((c) => c.id === o.contact_id);
-    const run = isTf(src) ? launchOf(src, o.parts) : null, from = run?.pos ?? src.pos;
-    if (c || o.aim) line(from, o.aim ?? intercept(from, c, strikeAir(o), S.d.types, run ? run.turn + run.minutes : 0), acc);
+    const src = unit(o.source_id), to = o.aim ?? S.d.contacts.find((c) => c.id === o.contact_id)?.estimated_pos;
+    if (to && Strike.at?.order !== o) line(src.pos, to, acc); // the card draws its own
   }
   const sel = S.selected && unit(S.selected);
-  if (sel && S.form.strike?.aim && S.form.strike.target === "point") line(sel.pos, S.form.strike.aim, acc);
   if (sel && S.form.search) {
     const f = S.form.search, t = S.d.types[f.aircraft];
     if (t) poly(sector(sel.pos, f.bearing_from, f.bearing_to, t.search_radius_nm), acc, 0.05);
@@ -297,27 +287,30 @@ function drawMap() {
     add(h("div", { class: `mk target ${own ? "own" : ""}` }, h("div", { class: "sym aim" }), h("span", { class: "tag" }, `${own ? "Objective" : "Target"}: ${t.name}`)), t.pos);
   }
   for (const { run: [, end] } of runs.filter((f) => f.away_at)) add(h("div", { class: "mk", title: "Where the last plane of the strike takes off" }, h("div", { class: "run-end" })), end);
+  Strike.draw(line, add);
   for (const u of units()) {
     const sunk = isTf(u) && !u.ships.some((s) => !isSunk(s));
     const el = h("div", { class: `mk ${u.id === S.selected ? "sel" : ""} ${sunk ? "sunk" : ""}`, title: u.name },
       h("div", { class: `sym ${isTf(u) ? "tf" : "base"} ${u.side}` }),
       h("span", { class: "tag" }, isTf(u) ? u.name.replace(/\s*\(.*\)/, "") : u.name));
-    el.addEventListener("click", (e) => { e.stopPropagation(); if (S.picking === "search" && u.id !== S.selected) aimSearch(u.pos); else select(u.id); });
+    el.addEventListener("click", (e) => { e.stopPropagation(); if (S.picking === "search" && u.id !== S.selected) aimSearch(u.pos); else if (S.picking === "aim") Strike.aimAt(u.pos); else select(u.id); });
     add(el, u.pos);
   }
   for (const c of S.d.contacts) {
     const color = sideColor(enemyOf(c.side ?? S.d.side));
     const label = `${c.id}${c.target_id ? " = " + c.target_id : ""}${c.age_minutes != null ? ` · ${c.age_minutes}m` : ""}`;
-    const targeted = S.form.strike?.target === c.id && S.selected;
+    const targeted = Strike.at?.form?.target === c.id;
     const el = h("div", { class: `mk contact ${targeted ? "sel" : ""}`, style: `color:${color}`, title: `${c.description} (click to target)` },
       h("div", { class: "sym ring" }), h("span", { class: "tag" }, label));
-    el.addEventListener("click", (e) => { e.stopPropagation(); if (S.picking === "search") aimSearch(c.estimated_pos); else targetContact(c.id); });
+    el.addEventListener("click", (e) => { e.stopPropagation(); if (S.picking === "search") aimSearch(c.estimated_pos); else if (S.picking === "aim") Strike.setTarget(c.id); else targetContact(c.id); });
     add(el, c.estimated_pos);
   }
   for (const m of S.d.strikes) {
     const when = m.phase === "outbound" ? `over target ${fmtTime(m.arrive_at, false)}` : m.return_at ? `home ${fmtTime(m.return_at, false)}` : "returning";
     const pos = m.phase === "outbound" ? m.aim : (unit(m.source_id)?.pos ?? m.aim);
-    add(h("div", { class: "mk", style: `color:${sideColor(m.side)}` }, h("div", { class: "sym plane" }, "✈"), h("span", { class: "tag" }, `${m.id} ${when}`)), pos);
+    const el = h("div", { class: "mk", style: `color:${sideColor(m.side)}` }, h("div", { class: "sym plane" }, "✈"), h("span", { class: "tag" }, `${m.id} ${when}`));
+    if (mine(m)) el.addEventListener("click", (e) => { e.stopPropagation(); Strike.show({ id: m.id }); });
+    add(el, pos);
   }
   declutter();
 }
@@ -338,15 +331,10 @@ function declutter() {
   Places.layer.draw();
 }
 
-/** Aim the strike of the selected force at a contact, or keep the contact for the next force that can launch. */
+/** Open the strike card for a contact. The umpire only looks at it. */
 function targetContact(id) {
   if (!S.d.side) return void map.easeTo({ center: ll(S.d.contacts.find((c) => c.id === id).estimated_pos) });
-  const u = S.selected && unit(S.selected);
-  if (u && canStrike(u)) S.form.strike = { ...(S.form.strike ?? newStrike()), target: id };
-  else { S.target = id; toast("Select a force to launch."); }
-  Column.tab = "forces";
-  render();
-  document.querySelector('#panel select[aria-label="Target"]')?.scrollIntoView({ block: "center" });
+  if (!S.body.status.finished) Strike.open(id);
 }
 /** Does this force have planes here that can make a strike? */
 function canStrike(u) {
@@ -355,14 +343,10 @@ function canStrike(u) {
   return air.some((x) => Object.entries(x).some(([k, n]) => n > 0 && S.d.types[k]?.strike_radius_nm > 0));
 }
 function onMapClick(e) {
-  if (!S.picking || !S.selected) return;
+  if (!S.picking || !(S.selected || Strike.at)) return;
   const p = { lat: +e.lngLat.lat.toFixed(3), lon: +wrapLon(e.lngLat.lng).toFixed(3) };
   if (S.picking === "search") return aimSearch(p);
-  if (S.picking === "aim") {
-    S.form.strike.aim = p;
-    stopPicking();
-    return render();
-  }
+  if (S.picking === "aim") return Strike.aimAt(p);
   const tf = unit(S.selected);
   const speed = +($("#speed")?.value || tf.speed_kn || 12);
   S.draft.moves = S.draft.moves.filter((o) => o.tf_id !== tf.id).concat({ tf_id: tf.id, waypoint: p, speed_kn: speed });
@@ -391,13 +375,10 @@ function stopPicking() {
 // --- panel -----------------------------------------------------------------------------------
 function select(id) {
   S.selected = S.selected === id ? null : id;
+  Strike.at = null;
   if (S.selected) Column.tab = "forces";
   stopPicking();
   const u = S.selected && unit(S.selected);
-  if (S.target && u && canStrike(u)) {
-    if (S.d.contacts.some((c) => c.id === S.target)) S.form.strike = { ...(S.form.strike ?? newStrike()), target: S.target };
-    S.target = null;
-  }
   render();
   if (S.selected && Column.layout !== "situation") document.querySelector('.force-row[aria-expanded="true"]')?.scrollIntoView({ block: "nearest" });
   else if (S.selected && Column.narrow.matches) $("#card").scrollIntoView();
@@ -407,7 +388,7 @@ function newPhase() {
   stopPicking();
   S.draft = emptyDraft();
   S.forms.clear();
-  S.target = null;
+  Strike.newPhase();
 }
 
 function header() {
@@ -456,8 +437,11 @@ function draw() {
     Column.draw();
     return drawMap();
   }
+  Strike.follow();
+  Strike.check();
   const at = deckRoute();
   if (at) {
+    Strike.at = null;
     S.selected = at.tf.id;
     Column.clear(); // the same controls must not be on the page twice
     S.deckShip = at.ship.name;
@@ -468,6 +452,7 @@ function draw() {
   }
   showDeckView(null);
   if (S.d.side) Decks.request(S.draft);
+  if (S.d.side) Strike.request();
   Column.draw();
   drawMap();
 }
@@ -509,16 +494,12 @@ function routeText(move) {
     ...(r.moved_nm ? [line(`That point is on land. The force will stop ${Math.max(1, Math.round(r.moved_nm))} nm from it.`)] : [])];
 }
 // --- searches and strikes ----------------------------------------------------------------------
-const newStrike = () => ({ target: S.d.contacts[0]?.id ?? "none", aim: null, when: S.d.contacts.length ? "launch" : "below", parts: {} });
-const strikeAir = (o) => (Object.keys(o.parts ?? {}).length ? addAir(...Object.values(o.parts)) : o.aircraft ?? {});
-
-/** Search and strike forms for a base, or for a task force with these open carriers. */
+/** The search form and the way to a strike, for a base, or for a task force with these open carriers. */
 function airOrders(u, carriers) {
   const sec = h("section", {}), base = !isTf(u);
   if (S.d.isDay) sec.append(...searchForm(u, carriers));
   else sec.append(h("div", { class: "muted small" }, base ? "Searches and strikes launch in daylight only." : "Searches launch in daylight only. You can arm a strike now."));
-  if (S.d.isDay || carriers.length) sec.append(...strikeForm(u, base ? [{ name: u.name, air: u.air, limit: Infinity }]
-    : carriers.map((s) => ({ name: s.name, air: Decks.of(s.name).deck.below, limit: DECK_LIMIT[s.type], busy: !!Decks.of(s.name).deck.strike }))));
+  sec.append(strikeButton(u, isTf(u) && deckRoute() ? carriers[0] : null));
   return sec.childElementCount ? sec : "";
 }
 
@@ -578,55 +559,6 @@ function searchForm(u, carriers) {
     h("div", { class: "muted small" }, `Each plane covers ${DEG_PER_PLANE}°. A wider arc makes each ship harder to find.${f.ship ? " Scouts from a carrier need the deck." : ""}`)];
 }
 
-/** The launch of these planes from a force, with its new course if there is one. Null with no wind. */
-function launchOf(tf, parts) {
-  const draft = S.draft.moves.find((o) => o.tf_id === tf.id), points = draft?.waypoint ? Decks.routeOf(draft)?.points ?? [draft.waypoint] : [];
-  return Wind.launch(tf, parts, S.d.wind, S.d.time, draft && { points, speed_kn: draft.speed_kn });
-}
-
-/** `decks` are the places planes leave from: each open carrier, or the base itself. */
-function strikeForm(u, decks) {
-  const base = !isTf(u), can = (air) => Object.keys(air).filter((k) => air[k] > 0 && S.d.types[k]?.strike_radius_nm > 0);
-  const free = decks.filter((d) => !d.busy), types = [...new Set(free.flatMap((d) => can(d.air)))].sort();
-  if (!types.length || (base && !S.d.contacts.length)) return [];
-  const f = (S.form.strike ??= newStrike());
-  const c = S.d.contacts.find((c) => c.id === f.target);
-  const targets = [...S.d.contacts.map((c) => [c.id, `${c.id}: ${c.description}`]), !base && ["point", "Point on the map"], !base && ["none", "No target yet"]].filter(Boolean);
-  const add = (parts, air) => {
-    const target = { contact_id: c?.id ?? null, aim: f.target === "point" ? f.aim : null };
-    S.draft.strikes.push(base ? { source_id: u.id, contact_id: c.id, aircraft: air } : { source_id: u.id, ...target, parts, when: f.when });
-    const rest = Object.entries(f.parts).filter(([name, p]) => sum(p) && !decks.some((d) => d.name === name)); // typed for a sister on the map
-    S.form.strike = rest.length ? { ...f, parts: Object.fromEntries(rest) } : null;
-    render();
-  };
-  // The part that depends on the numbers. Typing redraws only this, so that the next click or Tab is not lost.
-  const verdict = () => {
-    const parts = Object.fromEntries(free.map((d) => [d.name, Object.fromEntries(Object.entries(f.parts[d.name] ?? {}).filter(([k, n]) => n > 0 && d.air[k] > 0))]).filter(([, p]) => sum(p)));
-    const air = addAir(...Object.values(parts)), chosen = Object.keys(air);
-    const run = base ? null : launchOf(u, parts), from = run?.pos ?? u.pos;
-    const aim = f.target === "point" ? f.aim : c && intercept(from, c, air, S.d.types, run ? run.turn + run.minutes : 0);
-    const reach = chosen.length ? Math.min(...chosen.map((k) => S.d.types[k].strike_radius_nm)) : null, range = aim && dist(from, aim);
-    const crowded = free.filter((d) => sum(parts[d.name]) > d.limit);
-    return [...crowded.map((d) => h("div", { class: "hit small" }, `${d.name}: ${sum(parts[d.name])} planes. Only ${d.limit} fit on deck.`)),
-      range != null && h("div", { class: `small ${reach != null && range > reach ? "hit" : "muted"}` },
-        `${reach != null ? "Intercept" : "Target"} ${range.toFixed(0)} nm, bearing ${bearing(from, aim).toFixed(0)}°` + (reach != null ? `; strike radius ${reach} nm` : "")),
-      run && h("div", { class: "small muted launch-line" }, Wind.launchText(run, S.d.wind.from_deg)),
-      h("button", { disabled: !chosen.length || crowded.length > 0 || (f.target === "point" && !f.aim), onclick: () => add(parts, air) }, "Add strike")].filter(Boolean);
-  };
-  const result = h("div", {}, verdict());
-  return [h("h2", {}, "Strike"),
-    h("div", { class: "row" }, h("label", {}, "Target ", h("select", { "aria-label": "Target", onchange: (e) => { f.target = e.target.value; if (f.target === "none") f.when = "below"; render(); } },
-      targets.map(([v, t]) => h("option", { value: v, selected: v === f.target }, t))))),
-    f.target === "point" && h("div", { class: "row" }, h("button", { class: S.picking === "aim" ? "active" : "", onclick: () => pickOnMap("aim") }, S.picking === "aim" ? "Click the map…" : "Pick the point"), h("span", { class: "small" }, f.aim ? fmtPos(f.aim) : "")),
-    h("table", { class: "strike-grid small" }, h("tr", {}, h("th", {}, ""), types.map((k) => h("th", {}, k))),
-      free.map((d) => h("tr", {}, h("th", {}, d.name), types.map((k) => h("td", {}, can(d.air).includes(k) && h("input", { type: "number", min: 0, max: d.air[k], "aria-label": `${d.name}, ${k}`, title: `${d.air[k]} ready`,
-        value: f.parts[d.name]?.[k] ?? 0, oninput: (e) => { (f.parts[d.name] ??= {})[k] = +e.target.value; result.replaceChildren(...verdict()); } })))))),
-    decks.filter((d) => d.busy).map((d) => h("div", { class: "muted small" }, `${d.name} has a strike in preparation.`)),
-    !base && h("div", { class: "row" }, h("label", {}, "When armed ", h("select", { "aria-label": "When armed", onchange: (e) => { f.when = e.target.value; render(); } },
-      [["launch", "Bring up and launch"], ["deck", "Bring up and wait on deck"], ["below", "Wait below"]].map(([v, t]) => h("option", { value: v, selected: v === f.when, disabled: v === "launch" && f.target === "none" }, t))))),
-    result].filter(Boolean).flat();
-}
-
 const headStarts = () => {
   const some = Object.entries(S.d.headStart ?? {}).filter(([, n]) => n).map(([side, n]) => `${side === "japan" ? "Japan" : "Allies"} ${n}`);
   return some.length ? ` Head start: ${some.join(", ")}.` : "";
@@ -677,7 +609,7 @@ const Repeat = {
 /** Each order that is not sent yet: the order, its text, and how to remove it. */
 function orderItems() {
   const d = S.draft;
-  const when = { launch: "", deck: ", wait on deck", below: ", wait below" };
+  const when = { launch: "", deck: ", hold on deck", below: ", hold below" };
   const target = (o) => o.contact_id ?? (o.aim ? `a map point, ${fmtPos(o.aim)},` : "no target yet,");
   return [
     ...d.moves.map((o, i) => [o, `${unit(o.tf_id).name}: ${o.waypoint ? `to ${fmtPos(o.waypoint)} at ${o.speed_kn} kn` : "stop"}`, () => d.moves.splice(i, 1)]),
@@ -685,7 +617,7 @@ function orderItems() {
     ...d.decks.map((o, i) => [o, deckOrderText(o), () => d.decks.splice(i, 1)]),
     ...d.searches.map((o, i) => [o, `${o.ship ?? unit(o.source_id).name}: search ${o.count} ${o.aircraft}, ${o.bearing_from}°–${o.bearing_to}°`, () => d.searches.splice(i, 1)]),
     ...d.strikes.map((o, i) => [o, o.parts ? `${unit(o.source_id).name}: strike ${target(o)} with ${Object.entries(o.parts).map(([s, a]) => `${airText(a)} from ${s}`).join("; ")}${when[o.when]}`
-      : `${unit(o.source_id).name}: strike ${o.contact_id} with ${airText(o.aircraft)}`, () => d.strikes.splice(i, 1)]),
+      : `${unit(o.source_id).name}: strike ${target(o)} with ${airText(o.aircraft)}`, () => d.strikes.splice(i, 1)]),
   ];
 }
 const orderText = (order) => orderItems().find(([o]) => o === order)[1];
