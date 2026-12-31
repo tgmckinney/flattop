@@ -57,7 +57,7 @@ The story to tell is the difference between what each side believed and what was
 ## Recording
 
 - The engine already works in steps of 10 minutes. After each step, the state is saved: compressed, without the log, one row for each game and step. `step()` gets an optional callback for this; it has no other effect. The only other engine change is the facts for reports (see below).
-- The state at the start of the game is saved too: at creation, or in open play when both sides are ready.
+- The state at the start of the game is saved too, when the first turn runs. The same rule gives a game in progress its first moment.
 - A tabletop result changes the state without a new step. It replaces the row of that step.
 - All rows are written in the transaction that saves the turn, so a turn and its recording cannot disagree.
 - The log is taken from the newest state, which holds every event with its time and who saw it.
@@ -105,7 +105,7 @@ In the tall format the maps stack: Allied above Japanese with the clock on the l
 - **"Show true positions"** adds outlines of the enemy's real forces, and the joining lines, to the two side maps. It is off at first.
 - Forces under a cloud, clouds and place names follow the map page. Clouds and small place names are off at first **(call)**, because they hide things at video size.
 - Reports are short sentences for a viewer, without contact numbers or coordinates: "Strike from *Shokaku* finds nothing" **(call)**. They are built from facts stored with the event, not by cutting its text.
-  - Today most events carry no such facts. The engine will add them (which strike, which ship, how many planes, what was seen). A fact may only repeat what the event's text already tells the same readers, and a test checks this **(call)**.
+  - Today most events carry no such facts. The engine will add them (which strike, which ship, how many planes, what was seen). A fact may only repeat what the event's readers know already, from its text or from their own forces, and a test checks this **(call)**.
   - Events logged before this ships show their normal text.
   - Reports are: sightings, strikes launched, strikes that find nothing, attacks, ships sunk, surface contacts and actions, enemy scouts seen, and landings started, stopped or finished. Dawn, repairs, searches that return and deck notices are not **(call)**.
 - Labels are at least 24 px high at 1920 × 1080. Labels that would overlap move apart.
