@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 from test_engine import AUTO, JP, US
 
+from flattop.balance import open_start
 from flattop.bot import (
     _night_deckload,
     _open_station,
@@ -19,13 +20,15 @@ from flattop.bot import (
 from flattop.bot_open import own_side, turn
 from flattop.engine import step
 from flattop.geo import Pos, bearing_deg, destination, distance_nm, in_sector
-from flattop.model import GameState
+from flattop.model import GameState, Side
 from flattop.openplay import Choice, build, load_phase
 from flattop.scenario import load_scenario
+from flattop.sea import is_land
 from flattop.view import ContactView, view
 
 AUGUST = load_phase("august_1942")
 MAY = load_phase("may_1942")
+OPEN_ORDERS = json.loads((Path(__file__).parent / "open_orders.json").read_text())
 
 
 def game(attacker=JP, target="milne_bay", seed=4, extras=(), clear_sky=True, phase=AUGUST) -> GameState:
@@ -198,6 +201,12 @@ def test_the_bot_never_reads_the_true_target(attacker):
     assert len(seen) == 1
 
 
+def mark(orders) -> str:
+    """4 characters of a hash of the orders of both sides."""
+    text = json.dumps([json.loads(orders[x].model_dump_json(), parse_float=lambda n: round(float(n), 4) + 0.0) for x in (US, JP)])
+    return hashlib.sha256(text.encode()).hexdigest()[:4]
+
+
 def test_eastern_solomons_orders_are_as_before():
     """The file has 4 characters of a hash for each step, made by the bot from before open play.
 
@@ -210,11 +219,29 @@ def test_eastern_solomons_orders_are_as_before():
         same = []
         for i in range(0, len(marks), 4):
             orders = {side: bot_orders(view(s, side, with_forecast=False)) for side in (US, JP)}
-            text = json.dumps([json.loads(orders[x].model_dump_json(), parse_float=lambda n: round(float(n), 4) + 0.0) for x in (US, JP)])
-            same.append(hashlib.sha256(text.encode()).hexdigest()[:4] == marks[i:i + 4])
+            same.append(mark(orders) == marks[i:i + 4])
             s = step(s, orders, minutes=0, resolver=AUTO).state
             s = step(s, minutes=s.tick_minutes, resolver=AUTO).state
         assert s.time == s.end and sum(same) / len(same) >= 0.97, f"seed {seed}: {same.count(False)} of {len(same)} steps differ"
+
+
+def hourly_marks(key: str, attacker, target: str) -> list[str]:
+    """A whole game with fresh orders each hour."""
+    s, marks = open_start(attacker, target, 1000, key), []
+    while s.time < s.end:
+        orders = {side: bot_orders(view(s, side, with_forecast=False)) for side in (US, JP)}
+        marks.append(mark(orders))
+        s = step(s, orders, minutes=60, resolver=AUTO).state
+    return marks
+
+
+@pytest.mark.parametrize("pair", OPEN_ORDERS)
+def test_open_play_orders_are_as_recorded(pair):
+    """A change to a phase file or to the bot changes the record on purpose. Any other change must not."""
+    key, attacker, target = pair.split()
+    got = hourly_marks(key, Side(attacker), target)
+    want = [OPEN_ORDERS[pair][i:i + 4] for i in range(0, len(OPEN_ORDERS[pair]), 4)]
+    assert len(got) == len(want) and sum(a == b for a, b in zip(got, want, strict=True)) >= 0.97 * len(want)
 
 
 def test_an_old_report_does_not_hold_the_searches_of_a_defender():
@@ -326,3 +353,65 @@ def test_a_known_carrier_does_not_draw_the_searches_of_a_defender_from_the_convo
     before = [_search_axis(u, v, 600) for u in units]
     v.contacts = [transports(v, Pos(lat=-6.0, lon=166.0), 180, hours=0.5, text="2 carriers, 7 warships")]
     assert [_search_axis(u, v, 600) for u in units] == before
+
+
+# --- the attacker holds the beach ------------------------------------------------------------------------------------
+
+REINFORCE = AUGUST.model_copy(update={"targets": {**AUGUST.targets, US: [*AUGUST.targets[US], AUGUST.targets[JP][0]]}})
+
+
+def own_beach_view():
+    """The Allies bring troops to Guadalcanal, which they hold. They know nothing of the enemy."""
+    v = view(alone(game(US, "guadalcanal", phase=REINFORCE), US), US)
+    v.contacts, v.log = [], []
+    return v
+
+
+def axes_of_a_day(v, unit) -> set[int]:
+    out = set()
+    for h in range(24):
+        v.time = v.time.replace(hour=h)
+        out.add(round(_search_axis(unit, v, 600)) % 360)
+    return out
+
+
+def test_an_attackers_base_on_its_own_beach_sweeps_the_enemy_side():
+    v = own_beach_view()
+    hen, ndeni = (next(b for b in v.airbases if b.id == k) for k in ("HEN", "NDE"))
+    goal = next(t.objective for t in v.task_forces if t.id == "LANDA")
+    assert axes_of_a_day(v, hen) == {round(own_side(v) + 180 + d) % 360 for d in (-60, 0, 60)}
+    assert axes_of_a_day(v, ndeni) == {round(bearing_deg(ndeni.pos, goal)) % 360}
+    v.contacts = [transports(v, Pos(lat=-9.4, lon=165.0), 0, hours=0.5, text="2 carriers, 7 warships")]
+    assert axes_of_a_day(v, hen) == {round(bearing_deg(hen.pos, v.contacts[0].estimated_pos))}  # a fresh report comes first
+
+
+def test_a_carrier_group_near_the_beach_searches_as_before():
+    v = own_beach_view()
+    goal = next(t.objective for t in v.task_forces if t.id == "LANDA")
+    tf = next(t for t in v.task_forces if t.carriers)
+    tf.pos = destination(goal, 180, 40)
+    assert axes_of_a_day(v, tf) == {round(bearing_deg(tf.pos, goal)) % 360}
+
+
+def test_empty_transports_stay_at_their_own_beach():
+    s = alone(game(US, "guadalcanal", phase=REINFORCE), US)
+    s.task_forces = [s.tf("LANDA")]
+    land = s.task_forces[0]
+    goal = land.objective
+    land.pos, land.waypoint, land.route = goal, None, []
+    for x in land.ships:
+        x.loads = 8 if x.type == "AP" else 0
+    *_, s = run(s, US, 12)
+    land = s.tf("LANDA")
+    assert not is_land(land.pos) and distance_nm(land.pos, goal) <= 15 and not (land.waypoint and land.speed_kn)
+
+
+def test_the_sweep_turns_with_the_searches_of_a_day_and_with_the_days():
+    """Dive bombers go out about every 3 hours, flying boats at dawn and dusk."""
+    v = own_beach_view()
+    hen = next(b for b in v.airbases if b.id == "HEN")
+
+    def axis(day, hour):
+        v.time = v.time.replace(day=day, hour=hour)
+        return _search_axis(hen, v, 600)
+    assert len({axis(23, h) for h in (6, 9, 12)}) == len({axis(d, 6) for d in (23, 24, 25)}) == 3

@@ -48,10 +48,12 @@ from itertools import pairwise
 
 from flattop import sea
 from flattop.bot_open import (
+    ON_TARGET_NM,
     defends,
     fresh_transports,
     likely_targets,
     own_side,
+    sweep,
     target_axis,
     transport_report,
     waiting_point,
@@ -192,6 +194,8 @@ def _search_axis(u: Unit, v: SideView, radius_nm: float = 0) -> float:
     if snoops := _recent_snoopers(v):
         return float(snoops[-1].refs["bearing"])
     if v.targets and (land := _landing_force(v)):  # the enemy comes to our landing
+        if not isinstance(u, TaskForce) and distance_nm(u.pos, land.objective) < ON_TARGET_NM:
+            return sweep(v, v.time.day + v.time.hour // 3)
         return bearing_deg(u.pos, land.objective)
     fronts = [w for w in v.weather if 0 < distance_nm(u.pos, w.centre) <= radius_nm]
     if fronts:
