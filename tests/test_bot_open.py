@@ -415,3 +415,10 @@ def test_the_sweep_turns_with_the_searches_of_a_day_and_with_the_days():
         v.time = v.time.replace(day=day, hour=hour)
         return _search_axis(hen, v, 600)
     assert len({axis(23, h) for h in (6, 9, 12)}) == len({axis(d, 6) for d in (23, 24, 25)}) == 3
+
+
+def test_japan_waits_in_water_when_only_ndeni_is_likely():
+    """No Japanese base is near Ndeni."""
+    v = view(alone(game(US, "ndeni", phase=load_phase("october_1942")), JP), JP)
+    p = waiting_point(v, [t for t in v.targets if t.key == "ndeni"])
+    assert v.area.contains(p) and not is_land(p) and bot_orders(v).moves

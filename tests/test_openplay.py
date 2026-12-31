@@ -71,7 +71,8 @@ def test_august_builds_the_same_starts():
 
 def test_phases_and_pairs():
     assert list_phases() == {"august_1942": PhaseInfo(name="August 1942", attackers=[US, JP]),
-                             "may_1942": PhaseInfo(name="May 1942 (Coral Sea)", attackers=[JP])}
+                             "may_1942": PhaseInfo(name="May 1942 (Coral Sea)", attackers=[JP]),
+                             "october_1942": PhaseInfo(name="October 1942 (Santa Cruz)", attackers=[US, JP])}
     assert PAIRS == [(US, "rekata"), (US, "shortland"), (US, "buna"), (JP, "guadalcanal"), (JP, "milne_bay"), (JP, "port_moresby")]
     with pytest.raises(ValueError, match="june_1950"):
         load_phase("june_1950")
@@ -100,6 +101,29 @@ def test_may_is_as_designed():
               for ships in [*e.ships.values(), e.force.ships if e.force else []] for s in ships}
     assert not {"Enterprise", "Hornet", "Kaga"} & (fixed | bought) and not fixed & bought
     assert sum(s.type == "AP" for s in may.landing[JP].ships) == 3
+
+
+def test_october_is_as_designed():
+    p = PHASES["october_1942"]
+    assert (p.time, p.end) == (datetime(1942, 10, 23, 4), datetime(1942, 10, 26, 23, 50))
+    assert (p.area.west, p.area.east, p.area.south, p.area.north) == (143, 170, -21, 0)
+    assert p.attackers == [US, JP]
+    assert [t.key for t in p.targets[US]] == ["guadalcanal", "ndeni", "shortland"]
+    assert [t.key for t in p.targets[JP]] == ["guadalcanal", "ndeni", "milne_bay"]
+    fixed = [s.name for t in [*p.forces, *p.landing.values()] for s in t.ships]
+    bought = [s.name for e in p.extras[US] + p.extras[JP]
+              for ships in [*e.ships.values(), e.force.ships if e.force else []] for s in ships]
+    names = fixed + bought
+    assert len(names) == len(set(names)) and not {"Hiyo", "Wasp", "Saratoga"} & set(names)
+    assert {"South Dakota", "Hiei", "Kirishima", "McCawley", "Zeilin"} <= set(fixed)
+    assert {s.name: s.deck.below for t in p.forces for s in t.ships if s.deck} == {
+        "Enterprise": {"F4F": 31, "SBD": 34, "TBF": 10}, "Hornet": {"F4F": 37, "SBD": 30, "TBF": 17},
+        "Shokaku": {"A6M": 20, "D3A": 21, "B5N": 24}, "Zuikaku": {"A6M": 20, "D3A": 23, "B5N": 20},
+        "Zuiho": {"A6M": 20, "B5N": 9}, "Junyo": {"A6M": 22, "D3A": 19, "B5N": 4}}
+    assert all(sum(s.type == "AP" for s in x.ships) == 3 for x in p.landing.values())
+    for attacker in Side:
+        for side in Side:
+            assert p.points[attacker][side] >= min(e.points for e in p.extras[side] if e.force)
 
 
 @each_phase
@@ -133,7 +157,7 @@ def test_every_start_is_fair_and_at_sea(key, attacker, target):
         s = game(attacker, target, seed, extras=every_extra(phase), phase=phase)  # `build` itself does not check points
         assert all(s.area.contains(t.pos) and not is_land(t.pos) for t in s.task_forces)
         cv = {side: [t.pos for t in s.task_forces if t.side is side and t.carriers] for side in Side}
-        assert (len(cv[US]), len(cv[JP])) == {"august_1942": (3, 2), "may_1942": (2, 2)}[key]
+        assert (len(cv[US]), len(cv[JP])) == {"august_1942": (3, 2), "may_1942": (2, 2), "october_1942": (2, 2)}[key]
         assert min(distance_nm(a, b) for a in cv[US] for b in cv[JP]) >= 350
         land = s.tf("LANDJ" if attacker is JP else "LANDA")
         hours = length_nm(land.pos, route(land.pos, land.objective, s.area)) / land.speed_kn
@@ -254,7 +278,7 @@ def test_one_open_game_for_each_pair_runs_to_the_end(key, attacker, target):
 
 
 def test_the_balance_tool_covers_every_phase_or_the_one_asked_for():
-    assert open_pairs() == EVERY and len(EVERY) == 9
+    assert open_pairs() == EVERY and len(EVERY) == 15
     assert open_pairs("may_1942") == [("may_1942", JP, t) for t in ("tulagi", "milne_bay", "port_moresby")]
     assert open_start(JP, "tulagi", 1000, "may_1942").open.objective == "Tulagi"
 
