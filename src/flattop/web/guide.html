@@ -28,6 +28,9 @@
   ul, ol { padding-left: 22px; }
   li { margin: 4px 0; }
   .note { background: var(--panel); border-left: 3px solid var(--accent); padding: 8px 12px; }
+  figure { margin: 16px 0; }
+  video { display: block; width: 100%; height: auto; border: 1px solid var(--line); background: #000; }
+  figcaption { color: var(--dim); font-size: 13px; margin-top: 6px; }
   nav ol { columns: 2; font-size: 14px; }
 </style>
 </head>
@@ -36,6 +39,13 @@
 <main>
 <h2>Solo Play Quick Guide</h2>
 <p class="lead">In solo play you command one side and the bot commands the other. Neither side sees the other's ships until it finds them.</p>
+<figure>
+  <video controls preload="none" playsinline poster="how-to-play.jpg" width="1920" height="1080" aria-label="How to play, a first game">
+    <source src="how-to-play.mp4" type="video/mp4">
+    <track kind="captions" src="how-to-play.vtt" srclang="en" label="English">
+  </video>
+  <figcaption>A first game, from the new game page to the final report (4 min 37 s). Your own game will go differently: the wind changes each time.</figcaption>
+</figure>
 <nav><ol>
   <li><a href="#start">Start a solo game</a></li>
   <li><a href="#open">Open play</a></li>
