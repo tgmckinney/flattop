@@ -226,7 +226,7 @@ function unitPanel(u) {
       h("span", { class: s.damage ? "hit" : "", title: s.damage ? (isSunk(s) ? "sunk" : `damage ${s.damage}`) : "" },
         `${s.name} ${s.type}${s.damage ? (isSunk(s) ? " (sunk)" : ` (dmg ${s.damage})`) : ""}`)])));
     const draftMove = S.draft.moves.find((o) => o.tf_id === u.id);
-    sec.append(h("div", { class: "row" }, "Speed", h("input", { id: "speed", "aria-label": "Speed", type: "number", min: 0, max: 32, value: S.form.speed ?? draftMove?.speed_kn ?? u.speed_kn,
+    sec.append(h("div", { class: "row" }, "Speed", h("input", { id: "speed", "aria-label": "Speed", type: "number", min: 0, max: 32, value: speedShown(u),
       oninput: (e) => { S.form.speed = e.target.value; }, // the panel is drawn again before the click on the map
       onchange: (e) => { if (draftMove?.waypoint && e.target.value !== "" && e.target.checkValidity()) { draftMove.speed_kn = +e.target.value; render(); } } }), "kn",
       h("button", { class: S.picking === "move" ? "active" : "", onclick: () => pickOnMap("move") },
