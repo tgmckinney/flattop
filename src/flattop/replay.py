@@ -104,6 +104,8 @@ class Shot(BaseModel):
     layout: Literal["both", "truth", "allied", "japan", "true"]
     format: Literal["wide", "tall"]
     true_positions: bool
+    searches: bool = True  # shots from before these two buttons had the searches and no key
+    legend: bool = False
 
 
 

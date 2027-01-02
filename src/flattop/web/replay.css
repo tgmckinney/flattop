@@ -20,6 +20,9 @@
 #clock { position: absolute; z-index: 8; width: 300px; padding: 15px 0 13px; background: var(--plate); text-align: center; font-family: var(--cond); font-variant-numeric: tabular-nums; pointer-events: none; }
 #clock .t { font-size: 80px; font-weight: 600; line-height: 1; color: var(--accent); }
 #clock .d { font-size: 28px; line-height: 1.2; }
+#legend { position: absolute; z-index: 8; display: grid; grid-template-columns: 74px auto; gap: 11px 16px; align-items: center; width: max-content; padding: 20px 28px 20px 22px; background: rgba(7, 19, 30, .93); font: 500 27px/1.15 var(--cond); pointer-events: none; }
+#legend[hidden] { display: none; }
+#legend svg { width: 74px; height: 38px; overflow: visible; }
 
 .rm { width: 0; height: 0; pointer-events: none; }
 .rm .sym { position: absolute; width: auto; height: auto; border: none; background: none; transform: translate(-50%, -50%); }
@@ -32,8 +35,10 @@
 .rm.old { opacity: .55; }
 .rm.outline i { width: 30px; height: 30px; transform: rotate(45deg); border: 3px solid var(--c); background: none; }
 .rm.wreck i, .rm.flight i { font: 700 40px/1 var(--cond); color: var(--c); text-shadow: 0 0 5px #000; }
+.rm.flight.home i { opacity: .75; }
 .rm .lab { position: absolute; left: 0; top: 0; white-space: nowrap; font: 600 26px/30px var(--cond); color: #fff; text-shadow: 0 0 4px #000, 0 0 4px #000, 0 0 8px #000; visibility: hidden; }
 .rm .lab.on { visibility: visible; }
+.rm.flight.home .lab { opacity: .85; }
 .rm.base .lab { font-size: 24px; font-weight: 500; }
 .replay .place, .replay .place.r1, .replay .place.r3 { font: 500 24px/28px var(--cond); }
 

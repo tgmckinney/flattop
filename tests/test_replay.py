@@ -16,7 +16,7 @@ from flattop.server import create_app
 from flattop.view import view
 
 SHOT = {"name": "First light", "time": "1942-08-24T06:00:00", "lat": -7.5, "lon": 161.0, "zoom": 6.5, "layout": "both",
-        "format": "wide", "true_positions": False}
+        "format": "wide", "true_positions": False, "searches": False, "legend": True}
 
 
 @pytest.fixture
@@ -260,6 +260,17 @@ TF11, KB = "TF 11 (Saratoga)", "Kido Butai (Shokaku, Zuikaku)"
 def test_sentence(kind, text, facts, words):
     e = Event(time="1942-08-24T10:00:00", kind=kind, visible_to=["allied"], text=text, facts=facts)
     assert sentence(e) == words
+
+
+def test_a_shot_from_before_the_search_and_key_buttons_shows_the_searches(api, db):
+    seat = new_game(api, mode="solo", solo_side="allied")["allied"]
+    s = load_scenario("eastern_solomons")
+    s.time = s.end
+    put_state(db, seat, s)
+    old = {k: v for k, v in SHOT.items() if k not in ("searches", "legend")}
+    assert api.put(f"/api/seats/{seat}/shots", json={"version": 0, "shots": [old]}).status_code == 200
+    shot = api.get(f"/api/seats/{seat}/shots").json()["shots"][0]
+    assert (shot["searches"], shot["legend"]) == (True, False)
 
 
 def test_shots_are_kept_and_shared(api, db):

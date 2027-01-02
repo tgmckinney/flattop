@@ -4,14 +4,15 @@
 const SIZES = { wide: [1920, 1080], tall: [1080, 1920] };
 const ZOOMS = [3, 11]; // of the camera
 const MIN = 60e3;
-/** For each layout and format: the maps with their place in the picture, and the place of the clock. The first map sets the zoom. */
+/** For each layout and format: the maps with their place in the picture, the place of the clock, and the left or right and the bottom edge of the key. The first map sets the zoom. */
 const LAYOUTS = {
-  both: { wide: { maps: { allied: [0, 0, 957, 1080], japan: [963, 0, 957, 1080] }, clock: [810, 938] },
-          tall: { maps: { allied: [0, 0, 1080, 957], japan: [0, 963, 1080, 957] }, clock: [390, 890] } },
-  truth: { wide: { maps: { true: [0, 0, 1194, 1080], allied: [1200, 0, 720, 537], japan: [1200, 543, 720, 537] }, clock: [28, 910] },
-           tall: { maps: { true: [0, 0, 1080, 1137], allied: [0, 1143, 537, 777], japan: [543, 1143, 537, 777] }, clock: [752, 24] } },
+  both: { wide: { maps: { allied: [0, 0, 957, 1080], japan: [963, 0, 957, 1080] }, clock: [810, 938], key: { left: 28, bottom: 1052 } },
+          tall: { maps: { allied: [0, 0, 1080, 957], japan: [0, 963, 1080, 957] }, clock: [390, 890], key: { left: 28, bottom: 866 } } },
+  truth: { wide: { maps: { true: [0, 0, 1194, 1080], allied: [1200, 0, 720, 537], japan: [1200, 543, 720, 537] }, clock: [28, 910], key: { right: 1170, bottom: 1052 } },
+           tall: { maps: { true: [0, 0, 1080, 1137], allied: [0, 1143, 537, 777], japan: [543, 1143, 537, 777] }, clock: [752, 24], key: { left: 28, bottom: 1113 } } },
   ...Object.fromEntries(["allied", "japan", "true"].map((k) => [k, {
-    wide: { maps: { [k]: [0, 0, 1920, 1080] }, clock: [28, 910] }, tall: { maps: { [k]: [0, 0, 1080, 1920] }, clock: [752, 24] } }])),
+    wide: { maps: { [k]: [0, 0, 1920, 1080] }, clock: [28, 910], key: { right: 1892, bottom: 1052 } },
+    tall: { maps: { [k]: [0, 0, 1080, 1920] }, clock: [752, 24], key: { left: 28, bottom: 1510 } } }])),
 };
 const LAYOUT_NAMES = { both: "Both views", truth: "Truth and both views", allied: "Allied", japan: "Japanese", true: "True" };
 const SPEEDS = [5, 10, 20, 60]; // minutes of game time a second
@@ -26,7 +27,7 @@ const Replay = {
   info: null, moments: [], maps: {}, start: 0,
   loaded: false, stuck: false, waits: [500, 2000, 5000], // the waits before a failed part is asked for again
   wanted: null, // a time that is not loaded yet
-  state: { time: 0, layout: "both", format: "wide", truePositions: false, playing: false, speed: 10, clouds: false, places: false, stopAtReports: false, bare: false },
+  state: { time: 0, layout: "both", format: "wide", truePositions: false, searches: true, legend: false, playing: false, speed: 10, clouds: false, places: false, stopAtReports: false, bare: false },
   camera: { center: [161, -8], zoom: 6 },
   gliding: null, // the camera move in progress
   changed: [], // called after each change
@@ -51,6 +52,7 @@ const Replay = {
     }
     if (is("layout") || is("format") || is("bare")) this.arrange();
     else if (camera) this.aim();
+    if (["legend", "layout", "format", "truePositions", "searches"].some(is)) this.legend();
     if (is("places")) for (const m of Object.values(this.maps)) { m.places.maxRank = this.state.places ? 3 : 1; m.places.draw(); }
     if (is("clouds")) for (const m of Object.values(this.maps)) m.clouds.show(this.state.clouds);
     if (is("playing") && this.state.playing) this.play();
@@ -76,6 +78,26 @@ const Replay = {
     }
     this.busy = false;
     this.aim();
+  },
+  /** The key: a row for each kind of mark that this picture can have. */
+  legend() {
+    const { layout, format, truePositions, searches, legend } = this.state, el = $("#legend"), { left, right, bottom } = LAYOUTS[layout][format].key;
+    el.hidden = !legend;
+    if (!legend) return;
+    const ours = SIDE_COLOR.allied, theirs = SIDE_COLOR.japan, sides = layout !== "true", truth = layout === "true" || layout === "truth";
+    const diamond = (style) => `<rect x="25" y="7" width="24" height="24" transform="rotate(45 37 19)" ${style}/>`;
+    const plane = (x, opacity) => `<text x="${x}" y="33" text-anchor="middle" font-size="40" fill="${ours}" opacity="${opacity}">✈</text>`;
+    const rows = [
+      [diamond(`fill="${ours}" stroke="#fff" stroke-width="3"`), "Ships, where they really are"],
+      [`<circle cx="37" cy="19" r="17" fill="none" stroke="${theirs}" stroke-width="4" stroke-dasharray="9 6"/>`, "Report: where one side thinks they are"],
+      sides && truePositions && [diamond(`fill="none" stroke="${theirs}" stroke-width="3"`), "Enemy ships that this side cannot see"],
+      (truth || truePositions) && [`<line x1="4" y1="19" x2="70" y2="19" stroke="${theirs}" stroke-width="5" stroke-linecap="round" stroke-dasharray="0.1 11"/>`, "How wrong the report is"],
+      [`${plane(18, 1)}<line x1="40" y1="19" x2="74" y2="19" stroke="${ours}" stroke-width="3" stroke-dasharray="9 6"/>`, "Strike on its way to its target"],
+      [plane(37, 0.75), "Strike on its way home"],
+      sides && searches && [`<path d="M6 19 L66 2 Q72 19 66 36 Z" fill="${ours}" fill-opacity=".15" stroke="${ours}" stroke-width="2" stroke-dasharray="6 4"/>`, "Area that search planes look at"],
+    ].filter(Boolean);
+    el.innerHTML = rows.map(([svg, text]) => `<svg viewBox="0 0 74 38" aria-hidden="true">${svg}</svg><span>${text}</span>`).join("");
+    Object.assign(el.style, { left: `${left ?? right - el.offsetWidth}px`, top: `${bottom - el.offsetHeight}px` });
   },
   aim(except) {
     this.busy = true;
@@ -112,7 +134,7 @@ const Replay = {
     $("#clock .t").textContent = hhmm(t).replace(":", "");
     $("#clock .d").textContent = `${dayMonth(t)} ${new Date(t).getUTCFullYear()}${a.is_day ? "" : ", night"}`;
     for (const m of this.shown()) {
-      m.draw(a, b, share, { truePositions: this.state.truePositions, note: m.side ? this.news(m.side, t) : "" });
+      m.draw(a, b, share, { truePositions: this.state.truePositions, searches: this.state.searches, note: m.side ? this.news(m.side, t) : "" });
       if (this.state.clouds) m.clouds.draw(a.weather);
       m.blow(a.wind);
       if (!this.state.playing || a !== this.drawn) m.places.draw();
@@ -212,12 +234,13 @@ const Controls = {
         button("Hide controls", set({ bare: true }), "Key H. Press H again to show them.")),
       h("div", { class: "row" }, segs("Layout", LAYOUT_NAMES, "layout"), segs("Format", { wide: "YouTube", tall: "Short" }, "format"),
         h("button", { type: "button", "data-toggle": "truePositions", onclick: set(() => ({ truePositions: !Replay.state.truePositions })) }, "Show true positions"),
+        ...[["searches", "Show searches"], ["legend", "Show key"]].map(([k, text]) => h("button", { type: "button", "data-toggle": k, onclick: set(() => ({ [k]: !Replay.state[k] })) }, text)),
         h("label", {}, "Speed", h("select", { onchange: (e) => Replay.set({ speed: +e.target.value }) },
           SPEEDS.map((n) => h("option", { value: n, selected: n === Replay.state.speed }, `${n} min a second`)))),
         check("Stop at reports", "stopAtReports"), check("Clouds", "clouds"), check("Small place names", "places")),
       h("div", { class: "row" }, button("Add shot", () => Shots.add(), "Keep the time, the camera and the layout"),
         button("Previous shot", () => Shots.previous(), "Key Page Up"), button("Next shot", () => Shots.next(), "Key Page Down"),
-        h("span", { class: "small muted" }, "Keys: Space play, ← → 10 min (with Shift 1 h), Page Up and Page Down shots, T switch layout, 1 to 5 layouts, P true positions, H controls")),
+        h("span", { class: "small muted" }, "Keys: Space play, ← → 10 min (with Shift 1 h), Page Up and Page Down shots, T switch layout, 1 to 5 layouts, P true positions, S searches, K key, H controls")),
       h("ol", { id: "shots", hidden: true }),
       h("div", { id: "loading", class: "row small", role: "status", hidden: true }, this.loading = h("span", {}), this.again = button("Try again", () => Replay.more())),
       h("div", { class: "row small muted" },

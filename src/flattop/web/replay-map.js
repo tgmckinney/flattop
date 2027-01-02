@@ -48,7 +48,9 @@ class ReplayMap {
       for (const id of ["r-areas", "r-lines"]) this.map.addSource(id, { type: "geojson", data: { type: "FeatureCollection", features: [] } });
       this.map.addLayer({ id: "r-fill", type: "fill", source: "r-areas", paint: { "fill-color": ["get", "color"], "fill-opacity": ["get", "opacity"] } });
       this.map.addLayer({ id: "r-edge", type: "line", source: "r-areas", paint: { "line-color": ["get", "color"], "line-width": 1.5, "line-opacity": 0.7, "line-dasharray": [3, 2] } });
-      this.map.addLayer({ id: "r-lines", type: "line", source: "r-lines", paint: { "line-color": ["get", "color"], "line-width": 3, "line-dasharray": [3, 2] } });
+      this.map.addLayer({ id: "r-errors", type: "line", source: "r-lines", filter: ["==", ["get", "join"], true], layout: { "line-cap": "round" },
+        paint: { "line-color": ["get", "color"], "line-width": 4, "line-opacity": 0.75, "line-dasharray": [0.01, 2.6] } });
+      this.map.addLayer({ id: "r-lines", type: "line", source: "r-lines", filter: ["==", ["get", "join"], false], paint: { "line-color": ["get", "color"], "line-width": 3, "line-dasharray": [3, 2] } });
       loadLand(this.map).catch(() => {});
       this.ready = true;
       this.sendShapes();
@@ -81,7 +83,7 @@ class ReplayMap {
 
   // --- drawing -----------------------------------------------------------------------------------
   /** Show the time that is `share` of the way from moment `a` to moment `b`. */
-  draw(a, b, share, { truePositions, note }) {
+  draw(a, b, share, { truePositions, searches, note }) {
     const seen = new Set();
     this.lines = []; this.areas = [];
     const put = (id, rank, at, { color, symbol = "", label = "", cls = "", turn = null }) => {
@@ -123,11 +125,11 @@ class ReplayMap {
         const about = truth[a.about[c.id]];
         if (about && (!this.side || truePositions)) this.lines.push({ color: enemy, join: true, points: [ll(at), ll(about)] });
       }
-      if (this.side) for (const s of now.arcs) this.areas.push({ color, opacity: 0.05, ring: sector(s.origin, s.bearing_from, s.bearing_to, s.radius_nm) });
+      if (this.side && searches) for (const s of now.arcs) this.areas.push({ color, opacity: 0.05, ring: sector(s.origin, s.bearing_from, s.bearing_to, s.radius_nm) });
       for (const f of now.flights) {
         const at = between(f.pos, later.get(f.id)?.pos ?? f.pos, share);
-        put(f.id, "flight", at, { color, symbol: "✈", label: planesText(f.planes), turn: bearing(at, f.to) });
-        this.lines.push({ color, join: false, points: [ll(at), ll(f.to)] });
+        put(f.id, "flight", at, { color, symbol: "✈", label: planesText(f.planes), turn: bearing(at, f.to), cls: f.outbound ? "" : "home" });
+        if (f.outbound) this.lines.push({ color, join: false, points: [ll(at), ll(f.to)] });
       }
     }
     for (const [id, m] of this.marks) if (!seen.has(id)) { m.marker.remove(); this.marks.delete(id); }
@@ -140,7 +142,7 @@ class ReplayMap {
     if (!this.ready) return;
     const send = (id, features) => this.map.getSource(id).setData({ type: "FeatureCollection", features });
     send("r-areas", this.areas.map(({ color, opacity, ring }) => ({ type: "Feature", properties: { color, opacity }, geometry: { type: "Polygon", coordinates: [ring] } })));
-    send("r-lines", this.lines.map(({ color, points }) => ({ type: "Feature", properties: { color }, geometry: { type: "LineString", coordinates: points } })));
+    send("r-lines", this.lines.map(({ color, join, points }) => ({ type: "Feature", properties: { color, join }, geometry: { type: "LineString", coordinates: points } })));
   }
 
   /** Put each label right, left, below or above its mark, where nothing is in the way. The more important marks go first. */
@@ -148,9 +150,10 @@ class ReplayMap {
     if (this.el.classList.contains("away")) return;
     const over = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
     const marks = [...this.marks.values()].map((m) => ({ m, p: this.point(m.at) })).sort((a, b) => a.m.rank - b.m.rank);
-    const fixed = [$(".name", this.el), $(".note", this.el)].filter((e) => e.offsetWidth).map((e) => [e.offsetLeft, e.offsetTop, e.offsetLeft + e.offsetWidth, e.offsetTop + e.offsetHeight]);
-    const c = $("#clock"), cx = c.offsetLeft - this.el.offsetLeft, cy = c.offsetTop - this.el.offsetTop;
-    const taken = [...fixed, [cx, cy, cx + c.offsetWidth, cy + c.offsetHeight], ...marks.map(({ p }) => [p.x - 17, p.y - 15, p.x + 17, p.y + 15])];
+    const boxOf = (e, x = 0, y = 0) => [e.offsetLeft - x, e.offsetTop - y, e.offsetLeft - x + e.offsetWidth, e.offsetTop - y + e.offsetHeight], there = (e) => e.offsetWidth;
+    const fixed = [$(".name", this.el), $(".note", this.el), $(".wind", this.el)].filter(there).map((e) => boxOf(e));
+    const above = [$("#clock"), $("#legend")].filter(there).map((e) => boxOf(e, this.el.offsetLeft, this.el.offsetTop));
+    const taken = [...fixed, ...above, ...marks.map(({ p }) => [p.x - 17, p.y - 15, p.x + 17, p.y + 15])];
     const { clientWidth: width, clientHeight: height } = this.map.getContainer();
     const inside = (b) => b[0] >= 0 && b[1] >= 0 && b[2] <= width && b[3] <= height;
     for (const { m, p } of marks) {
