@@ -170,6 +170,24 @@ def test_courses_stand_out_on_the_light_chart(open_page, game):
         assert (sea + 0.05) / (light(color) + 0.05) >= 3
 
 
+@pytest.mark.parametrize("ordered", [False, True])
+def test_the_speed_stays_when_another_tab_hides_its_box(open_page, game, ordered):
+    """In the Tabs layout the player can look at another tab between "Set waypoint" and the click on the map."""
+    page = ready(open_page(game(under_way=True)))
+    page.get_by_label("Layout", exact=True).select_option(label="Tabs")
+    page.get_by_role("tab", name="Forces").click()
+    select_tf16(page)
+    if ordered:
+        send_to(page, SOUTH, 9)
+    else:
+        page.locator("#speed").fill("27")
+    page.get_by_role("button", name="Set waypoint").click()
+    page.get_by_role("tab", name="Weather").click()
+    expect(page.locator("#speed")).to_have_count(0)
+    click_map(page, SOUTH)
+    assert page.evaluate("S.draft.moves.map((m) => m.speed_kn)") == [9 if ordered else 27]
+
+
 @pytest.mark.parametrize("button", ["Next phase (60 min)", "Stop", "Set waypoint"])
 def test_a_click_right_after_a_new_speed_works(open_page, game, button):
     """The box tells its new value when the mouse goes down on the button. That must not spoil the click."""

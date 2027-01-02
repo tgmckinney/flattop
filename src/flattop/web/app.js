@@ -342,13 +342,15 @@ function canStrike(u) {
   const air = isTf(u) ? u.ships.filter((s) => isCarrier(s) && s.deck && deckOpen(s)).map((s) => Decks.of(s.name).deck).filter((d) => !d.strike).map((d) => d.below) : [u.air];
   return air.some((x) => Object.entries(x).some(([k, n]) => n > 0 && S.d.types[k]?.strike_radius_nm > 0));
 }
+/** The speed in the box of a force: what the player typed, else the drafted order, else the speed now. */
+const speedShown = (tf) => S.form.speed ?? S.draft.moves.find((o) => o.tf_id === tf.id)?.speed_kn ?? tf.speed_kn;
 function onMapClick(e) {
   if (!S.picking || !(S.selected || Strike.at)) return;
   const p = { lat: +e.lngLat.lat.toFixed(3), lon: +wrapLon(e.lngLat.lng).toFixed(3) };
   if (S.picking === "search") return aimSearch(p);
   if (S.picking === "aim") return Strike.aimAt(p);
   const tf = unit(S.selected);
-  const speed = +($("#speed")?.value || tf.speed_kn || 12);
+  const shown = speedShown(tf), speed = shown === "" ? tf.speed_kn || 12 : +shown; // another tab can hide the box
   S.draft.moves = S.draft.moves.filter((o) => o.tf_id !== tf.id).concat({ tf_id: tf.id, waypoint: p, speed_kn: speed });
   stopPicking();
   render();
