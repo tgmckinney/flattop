@@ -29,8 +29,8 @@ const Shots = {
   },
   /** What the page shows now. */
   now(name) {
-    const { time, layout, format, truePositions } = Replay.state, { center, zoom } = Replay.camera;
-    return { name, time: new Date(Math.round(time / 1000) * 1000).toISOString().slice(0, 19), lat: center[1], lon: wrapLon(center[0]), zoom, layout, format, true_positions: truePositions };
+    const { time, layout, format, truePositions, searches, legend } = Replay.state, { center, zoom } = Replay.camera;
+    return { name, time: new Date(Math.round(time / 1000) * 1000).toISOString().slice(0, 19), lat: center[1], lon: wrapLon(center[0]), zoom, layout, format, true_positions: truePositions, searches, legend };
   },
   change(edit) {
     if (this.version === null) return toast("The shots are not loaded. Load them first.");
@@ -57,7 +57,7 @@ const Shots = {
     const s = this.list[i];
     if (!s) return;
     this.at = i;
-    Replay.set({ time: ms(s.time), layout: s.layout, format: s.format, truePositions: s.true_positions, playing: false });
+    Replay.set({ time: ms(s.time), layout: s.layout, format: s.format, truePositions: s.true_positions, searches: s.searches, legend: s.legend, playing: false });
     Replay.glide({ center: ll(s), zoom: s.zoom });
     this.mark();
   },
@@ -94,7 +94,7 @@ const Keys = {
     const act = {
       " ": this.toggle("playing"), ArrowLeft: () => this.minutes(e.shiftKey ? -60 : -10), ArrowRight: () => this.minutes(e.shiftKey ? 60 : 10),
       PageDown: () => Shots.next(), PageUp: () => Shots.previous(),
-      t: this.swap, p: this.toggle("truePositions"), h: this.toggle("bare"), ...(bare ? { Tab: this.swap } : {}),
+      t: this.swap, p: this.toggle("truePositions"), s: this.toggle("searches"), k: this.toggle("legend"), h: this.toggle("bare"), ...(bare ? { Tab: this.swap } : {}),
       ...Object.fromEntries(Object.keys(LAYOUT_NAMES).map((layout, i) => [String(i + 1), () => Replay.set({ layout })])),
     }[e.key.length === 1 ? e.key.toLowerCase() : e.key];
     if (!act) return;

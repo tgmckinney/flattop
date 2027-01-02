@@ -42,7 +42,7 @@ def at(page: Page, time: str, **more) -> None:
 
 
 def test_a_shot_brings_back_the_picture(page):
-    at(page, "12:30", layout="truth", format="tall", truePositions=True, camera={"center": [162, -7.5], "zoom": 7.25})
+    at(page, "12:30", layout="truth", format="tall", truePositions=True, searches=False, legend=True, camera={"center": [162, -7.5], "zoom": 7.25})
     page.get_by_role("button", name="Add shot").click()
     page.evaluate("Shots.saving")
     page.reload()
@@ -51,6 +51,7 @@ def test_a_shot_brings_back_the_picture(page):
     still(page)
     s = state(page)
     assert (s["layout"], s["format"], s["truePositions"], s["playing"]) == ("truth", "tall", True, False)
+    assert (s["searches"], s["legend"]) == (False, True)
     assert s["time"] == page.evaluate("Date.parse('1942-08-23T12:30Z')")
     for c in cameras(page):
         assert (c["lon"], c["lat"], c["zoom"]) == pytest.approx((162, -7.5, 7.25), abs=0.001)
@@ -107,6 +108,13 @@ def test_keys(page):
         assert state(page)["layout"] == layout
     key("p")
     assert state(page)["truePositions"]
+    key("s")
+    assert not state(page)["searches"]
+    key("k")
+    assert state(page)["legend"]
+    expect(page.locator("#legend")).to_be_visible()
+    key("k")
+    expect(page.locator("#legend")).to_be_hidden()
     key("Space")
     assert state(page)["playing"]
     key("Space")

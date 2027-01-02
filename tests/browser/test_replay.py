@@ -1,9 +1,13 @@
 import re
+from datetime import timedelta
 
 import pytest
 from pages import morning
 from playwright.sync_api import expect
 from replays import across_180, cameras, finish, labels, ready, staged_end
+
+from flattop.geo import destination
+from flattop.model import StrikeMission
 
 
 @pytest.fixture(scope="module")
@@ -106,6 +110,78 @@ def test_true_positions_show_on_both_sides(open_page, site):
     assert page.evaluate(joins) == 1
     page.evaluate("Replay.set({ truePositions: false, layout: 'truth' })")
     assert page.evaluate("() => Replay.maps.true.lines.filter((l) => l.join).length") == 1
+
+
+def strikes(out: bool):
+    """A strike of 12 planes from TF 16 that is in the air for the whole last hour."""
+    def change(s):
+        tf = s.tf("TF16")
+        long = {"arrive_at": s.time + timedelta(hours=3)} if out else {"arrive_at": s.time, "return_at": s.time + timedelta(hours=3), "phase": "inbound"}
+        s.strikes.append(StrikeMission(id="A-K9", side="allied", source_id="TF16", aircraft={"SBD": 12}, aim=destination(tf.pos, 0, 150),
+                                       launched_at=s.time - timedelta(minutes=10), **long))
+    return change
+
+
+@pytest.mark.parametrize("out", [True, False])
+def test_only_a_strike_on_its_way_out_has_a_line(open_page, site, out):
+    page = ready(open_page(f"/replay.html?seat={staged_end(site, strikes(out))}"))
+    flight = page.locator('.pane[data-kind="allied"] .rm.flight')
+    expect(flight).to_have_count(1)
+    expect(flight.locator(".lab")).to_have_text("12 planes")
+    assert page.evaluate("Replay.maps.allied.lines.filter((l) => !l.join).length") == int(out)
+    seen = float(flight.locator("i").evaluate("(e) => getComputedStyle(e).opacity"))
+    assert seen == 1 if out else 0.7 <= seen < 1
+
+
+def test_the_error_of_a_report_does_not_look_like_a_flight(open_page, over):
+    page = ready(open_page(over))
+    error, flight = page.evaluate("""() => ["r-errors", "r-lines"].map((id) => { const m = Replay.maps.true.map;
+      return { dash: m.getPaintProperty(id, "line-dasharray"), filter: m.getFilter(id) }; })""")
+    assert error["dash"] != flight["dash"]
+    assert (error["filter"][-1], flight["filter"][-1]) == (True, False)
+
+
+def test_the_searches_can_be_hidden(open_page, over):
+    page = ready(open_page(over))
+    page.evaluate("Replay.set({ time: Date.parse('1942-08-23T07:00Z') })")
+    wedges = "Replay.maps.japan.areas.length"
+    assert page.evaluate(wedges) > 0
+    button = page.get_by_role("button", name="Show searches")
+    expect(button).to_have_attribute("aria-pressed", "true")
+    button.click()
+    expect(button).to_have_attribute("aria-pressed", "false")
+    assert page.evaluate(wedges) == 0
+
+
+def test_the_key_explains_what_the_picture_has(open_page, over):
+    page = ready(open_page(over))
+    key = page.locator("#legend")
+    expect(key).to_be_hidden()
+    page.get_by_role("button", name="Show key").click()
+    expect(key).to_be_visible()
+    expect(key).to_contain_text("Report: where one side thinks they are")
+    expect(key).to_contain_text("Area that search planes look at")
+    expect(key).not_to_contain_text("How wrong the report is")
+    page.evaluate("Replay.set({ truePositions: true, searches: false })")
+    expect(key).to_contain_text("How wrong the report is")
+    expect(key).to_contain_text("Enemy ships that this side cannot see")
+    expect(key).not_to_contain_text("search planes")
+    page.evaluate("Replay.set({ truePositions: false, layout: 'true' })")
+    expect(key).to_contain_text("How wrong the report is")
+    expect(key).not_to_contain_text("cannot see")
+
+
+@pytest.mark.parametrize("shape", ["wide", "tall"])
+def test_the_key_covers_no_text(open_page, over, shape):
+    page = ready(open_page(over))
+    for layout in ("both", "truth", "allied", "japan", "true"):
+        for t in ("23T12:00", "24T09:00"):
+            page.evaluate("([layout, format, t]) => Replay.set({ layout, format, legend: true, truePositions: true, time: Date.parse(`1942-08-${t}Z`) })", [layout, shape, t])
+            covered = page.evaluate("""() => { const k = document.querySelector('#legend').getBoundingClientRect(), s = document.querySelector('#stage').getBoundingClientRect();
+              const out = [...document.querySelectorAll('.pane:not(.away) :is(.name, .note, .wind, .rm .lab.on), #clock')].filter((e) => { const r = e.getBoundingClientRect();
+                return r.width && r.x < k.right - 1 && k.x < r.right - 1 && r.y < k.bottom - 1 && k.y < r.bottom - 1; }).map((e) => e.className || e.id);
+              return k.x < s.x || k.right > s.right || k.y < s.y || k.bottom > s.bottom ? [...out, "outside"] : out; }""")
+            assert covered == [], (layout, t)
 
 
 def where(page, kind: str, id_: str) -> list[float]:
@@ -214,7 +290,7 @@ def test_playback_can_stop_at_each_report(open_page, over):
 def test_labels_are_large_and_apart(open_page, over):
     page = ready(open_page(over))
     page.evaluate("Replay.set({ layout: 'truth', time: Date.parse('1942-08-23T12:00Z') })")
-    sizes = page.evaluate("[...document.querySelectorAll('.rm .lab, .name, .note, #clock *')].map((e) => parseFloat(getComputedStyle(e).fontSize))")
+    sizes = page.evaluate("[...document.querySelectorAll('.rm .lab, .name, .note, #clock *, #legend')].map((e) => parseFloat(getComputedStyle(e).fontSize))")
     assert sizes and min(sizes) >= 24
     overlaps = page.evaluate("""() => Replay.shown().flatMap((m) => {
       const rs = [...m.el.querySelectorAll('.rm .lab')].filter((e) => getComputedStyle(e).visibility === 'visible').map((e) => [e.textContent, e.getBoundingClientRect()]);
@@ -236,9 +312,9 @@ def test_no_label_is_cut_at_the_edge_of_its_map(open_page, over, shape):
 @pytest.mark.parametrize("layout", ["both", "truth", "allied", "japan", "true"])
 def test_a_short_keeps_its_lowest_fifth_clear(open_page, over, layout):
     page = ready(open_page(over))
-    page.evaluate("(layout) => Replay.set({ layout, format: 'tall', time: Date.parse('1942-08-23T14:00Z') })", layout)
+    page.evaluate("(layout) => Replay.set({ layout, format: 'tall', legend: true, truePositions: true, time: Date.parse('1942-08-23T14:00Z') })", layout)
     low = page.evaluate("""() => { const s = document.querySelector('#stage').getBoundingClientRect();
-      return [...document.querySelectorAll('.name, .note, #clock')].filter((e) => e.offsetParent && getComputedStyle(e).visibility === 'visible' && e.textContent)
+      return [...document.querySelectorAll('.name, .note, #clock, #legend')].filter((e) => e.offsetParent && getComputedStyle(e).visibility === 'visible' && e.textContent)
         .map((e) => (e.getBoundingClientRect().bottom - s.y) / s.height); }""")
     assert low and max(low) <= 0.8
 
